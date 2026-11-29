@@ -386,7 +386,7 @@ export default function StockTakeReportPage() {
               <table className="moduleTable">
                 <thead>
                   <tr>
-                    <th aria-label={t("expand")} />
+                    <th aria-label={t("expand")} data-disable-column-sort="" />
                     <th>{t("time")}</th>
                     <th>{t("user")}</th>
                     <th>{t("warehouse")}</th>

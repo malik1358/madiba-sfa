@@ -685,7 +685,7 @@ export default function ExpectedCollectionPage() {
                 <table className="moduleTable moduleBiTable">
                   <thead>
                     <tr>
-                      <th aria-label={t("expand")} />
+                      <th aria-label={t("expand")} data-disable-column-sort="" />
                       <BiExcelHead label={t("salesman")} filterKey="salesmanName" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("customerCode")} filterKey="customerCode" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("customer")} filterKey="customerName" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />

@@ -259,10 +259,11 @@ export function resolveTallySalesRouting(order = {}, pricingRegion = DEFAULT_PRI
     };
   }
 
+  // Jeddah has no dedicated godown yet — ship from Riyadh W/H 2.
   const godownByRegion = {
     riyadh: "RIYADH W/H 2",
     dammam: "DAMMAM W/H 1",
-    jeddah: "JEDDAH W/H 1",
+    jeddah: "RIYADH W/H 2",
   };
 
   return {
@@ -585,7 +586,7 @@ export function buildTallyOrderExportRows({
     const vatRate = Number.isFinite(Number(line.vatRate))
       ? Math.max(0, Number(line.vatRate))
       : vatRateForProduct(line);
-    const discount = discountAmountPerUnit(listRate, rate);
+    const discount = discountPercentFromRates(listRate, rate);
     const unit = resolveItemUnit(line, unitMap);
     const amount = Number.isFinite(lineValue) && lineValue > 0
       ? round2(lineValue)
@@ -640,7 +641,8 @@ export function buildTallyOrderExportRows({
   vatRow["Voucher Number"] = voucherNo;
   vatRow["Ref.Date"] = orderDateText;
   vatRow["Charge.Ledgers VAT/Freight"] = TALLY_VAT_LEDGER;
-  vatRow.Amount = vatTotal;
+  // Amount (column U) stays blank on the VAT ledger row for Tally import.
+  vatRow.Amount = "";
   vatRow["VAT PERC"] = vatPercent;
   return [...itemRows, vatRow];
 }

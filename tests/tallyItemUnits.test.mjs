@@ -80,7 +80,7 @@ test("export rows use the Tally voucher columns", () => {
   assert.equal(rows[0]["Charge.Ledgers VAT/Freight"], "");
   assert.equal(rows.length, 2);
   assert.equal(rows[1]["Charge.Ledgers VAT/Freight"], "Output VAT 15% - Non Food Division");
-  assert.equal(rows[1].Amount, 27);
+  assert.equal(rows[1].Amount, "");
   assert.equal(rows[1]["Voucher Type Name"], "DAMMAM W/S CREDIT");
   assert.equal(rows[1]["CUSTOMER NAME"], "");
   assert.equal(rows[1]["Item Name"], "");
@@ -99,6 +99,25 @@ test("export rows use the Tally voucher columns", () => {
   assert.equal(rows[0].Amount, 180);
   assert.equal(rows[0]["VAT PERC"], 15);
   assert.equal(rows[1]["VAT PERC"], 15);
+});
+
+test("Jeddah export uses the Riyadh godown until Jeddah has its own", () => {
+  assert.equal(
+    resolveTallySalesRouting({ salesman_code: "ALI" }, "jeddah").godown,
+    "RIYADH W/H 2",
+  );
+  assert.equal(
+    resolveTallySalesRouting({ salesman_code: "ALI" }, "riyadh").godown,
+    "RIYADH W/H 2",
+  );
+  const rows = buildTallyOrderExportRows({
+    order: { customer_name: "JED CUST", salesman_name: "ALI" },
+    lines: [{ item_code: "A1", item_name: "PAPER", quantity: 1, rate: 100, category: "PAPER" }],
+    orderNumber: "J1",
+    pricingRegion: "jeddah",
+    paymentType: "credit",
+  });
+  assert.equal(rows[0].godown, "RIYADH W/H 2");
 });
 
 test("VAT PERC stays blank when the line has no VAT", () => {
@@ -120,7 +139,7 @@ test("VAT PERC stays blank when the line has no VAT", () => {
   assert.equal(rows[0]["VAT PERC"], "");
 });
 
-test("catalog list rate is the item rate and discount is the per-unit gap", () => {
+test("catalog list rate is the item rate and discount is the percent gap", () => {
   const lines = withTallyCatalogRates(
     [{ item_code: "A005425", quantity: 100, rate: 55.81, line_value: 5581 }],
     {
@@ -138,10 +157,10 @@ test("catalog list rate is the item rate and discount is the per-unit gap", () =
 
   assert.equal(lines[0].wholesaleRate, 64.48);
   assert.equal(rows[0]["Item Rate"], 64.48);
-  assert.equal(rows[0].Discount, 8.67);
+  assert.equal(rows[0].Discount, 13.45);
   assert.equal(rows[0].Amount, 5581);
   assert.equal(rows[0]["SALES TEAM"], "SM13");
-  assert.equal(rows.at(-1).Amount, 837.15);
+  assert.equal(rows.at(-1).Amount, "");
   assert.equal(rows.at(-1)["Charge.Ledgers VAT/Freight"], "Output VAT 15% - Non Food Division");
 });
 

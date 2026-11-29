@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   columnFiltersAreActive,
+  isSortableHeaderCell,
   rowTextsMatchColumnFilters,
   sortTableRowGroups,
   shouldShowTableRowGroup,
@@ -167,4 +168,25 @@ test("amount-plus-delta cells sort by the amount, not the percent text", () => {
     sortTableRowGroups([up, plain, down], 0, "desc"),
     [plain, up, down],
   );
+});
+
+test("empty expand/action headers are not sortable", () => {
+  const empty = {
+    childNodes: [],
+    dataset: { columnFilterLabel: "Column 1" },
+    hasAttribute: () => false,
+  };
+  const labeled = {
+    childNodes: [{ nodeType: 3, textContent: "DATE" }],
+    dataset: {},
+    hasAttribute: () => false,
+  };
+  const disabled = {
+    childNodes: [{ nodeType: 3, textContent: "Actions" }],
+    dataset: { disableColumnSort: "" },
+    hasAttribute: (name) => name === "data-disable-column-sort",
+  };
+  assert.equal(isSortableHeaderCell(empty), false);
+  assert.equal(isSortableHeaderCell(labeled), true);
+  assert.equal(isSortableHeaderCell(disabled), false);
 });

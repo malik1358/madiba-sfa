@@ -4,11 +4,17 @@ import { useEffect } from "react";
 import {
   getFilterableHeaderCells,
   groupTableBodyRows,
+  isSortableHeaderCell,
   isSortableReportTable,
   sortTableRowGroups,
 } from "../lib/tableColumnFilter";
 
 function installSortButton(header) {
+  if (!isSortableHeaderCell(header)) {
+    header.querySelector(":scope > .moduleReportSortButton")?.remove();
+    header.removeAttribute("aria-sort");
+    return;
+  }
   if (header.querySelector(":scope > .moduleReportSortButton")) return;
   const button = document.createElement("button");
   button.type = "button";

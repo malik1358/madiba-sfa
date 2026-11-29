@@ -66,19 +66,33 @@ export function tableHasCustomHeaderFilters(table) {
     .some((element) => isCustomHeaderFilterControl(element));
 }
 
-export function headerCellLabel(cell) {
+function headerCellVisibleText(cell) {
   if (!cell) return "";
-  if (cell.dataset?.columnFilterLabel) return cell.dataset.columnFilterLabel;
   const parts = [...(cell.childNodes || [])]
     .filter((node) => {
       if (node.nodeType === 3) return true;
       if (node.nodeType !== 1) return false;
       return !node.classList?.contains("moduleTableColumnFilterInput")
-        && !node.classList?.contains("moduleReportSortButton");
+        && !node.classList?.contains("moduleReportSortButton")
+        && !node.classList?.contains("moduleExcelColumnFilter");
     })
     .map((node) => String(node.textContent || "").replace(/\s+/g, " ").trim())
     .filter(Boolean);
   return parts.join(" ").trim();
+}
+
+export function headerCellLabel(cell) {
+  if (!cell) return "";
+  if (cell.dataset?.columnFilterLabel) return cell.dataset.columnFilterLabel;
+  return headerCellVisibleText(cell);
+}
+
+/** Empty action / expand columns stay in the header list for index alignment, but must not get a sort button. */
+export function isSortableHeaderCell(cell) {
+  if (!cell) return false;
+  if (typeof cell.hasAttribute === "function" && cell.hasAttribute("data-disable-column-sort")) return false;
+  if (cell.dataset?.disableColumnSort != null && cell.dataset.disableColumnSort !== "false") return false;
+  return Boolean(headerCellVisibleText(cell));
 }
 
 export function getFilterableHeaderCells(table) {

@@ -477,7 +477,7 @@ export default function LedgerInvoicesPage() {
                   <table className="moduleTable moduleBiTable">
                     <thead>
                       <tr>
-                        <th />
+                        <th aria-label={t("expand")} data-disable-column-sort="" />
                         <BiExcelHead label={t("date")} filterKey="invoiceDate" options={dayFilters.options} filters={dayFilters.filters} onChange={dayFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("invoices")} filterKey="invoiceCount" options={dayFilters.options} filters={dayFilters.filters} onChange={dayFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("reversed")} filterKey="reversedCount" options={dayFilters.options} filters={dayFilters.filters} onChange={dayFilters.setFilter} allLabel={t("all")} />
@@ -566,7 +566,7 @@ export default function LedgerInvoicesPage() {
                   <table className="moduleTable moduleBiTable">
                     <thead>
                       <tr>
-                        <th />
+                        <th aria-label={t("expand")} data-disable-column-sort="" />
                         <BiExcelHead label={t("month")} filterKey="monthKey" options={monthFilters.options} filters={monthFilters.filters} onChange={monthFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("invoices")} filterKey="invoiceCount" options={monthFilters.options} filters={monthFilters.filters} onChange={monthFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("reversed")} filterKey="reversedCount" options={monthFilters.options} filters={monthFilters.filters} onChange={monthFilters.setFilter} allLabel={t("all")} />

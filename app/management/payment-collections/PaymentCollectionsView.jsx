@@ -116,7 +116,7 @@ const TEXT = {
   salesmanFilter: { en: "Filter salesman", ar: "تصفية المندوب" },
   salesman: { en: "Salesman", ar: "المندوب" },
   cityArea: { en: "City / Area", ar: "المدينة / المنطقة" },
-  amount: { en: "Due Amount", ar: "المبلغ المستحق" },
+  amount: { en: "Total Receivable Amount", ar: "إجمالي المبلغ المستحق" },
   cashBucket: { en: "Cash", ar: "نقدي" },
   receivedLast10Days: { en: "Received (Last 10 Days)", ar: "المحصل (آخر 10 أيام)" },
   avgPayingDays: { en: "Avg Paying Days", ar: "متوسط أيام الدفع" },
@@ -671,14 +671,14 @@ function formatLastUpdateText(row, t) {
   const savedAt = row?.latest_collection?.saved_at ? formatKsaDateTime(row.latest_collection.saved_at) : "-";
   const amount = Number(row?.latest_collection?.amount_received || 0);
   const amountText = amount > 0 ? formatMoney(amount) : "0";
-  return `${savedAt} | ${t("amount")}: ${amountText}`;
+  return `${savedAt} | ${t("amountReceived")}: ${amountText}`;
 }
 
 function formatVisitHistoryItem(visit, t) {
   const savedAt = visit?.saved_at ? formatDateOnly(visit.saved_at) : "-";
   const outcome = formatOutcomeLabel(visit?.visit_outcome || visit?.payment_status, t);
   const amount = Number(visit?.amount_received || 0);
-  return `${savedAt} | ${outcome} | ${t("amount")}: ${formatMoney(amount)}`;
+  return `${savedAt} | ${outcome} | ${t("amountReceived")}: ${formatMoney(amount)}`;
 }
 
 function normalizeSalesmanKey(value) {

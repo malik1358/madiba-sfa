@@ -28,7 +28,7 @@ function buildCustomerSummaryRow(row, section, priorityByCode) {
     City: String(row.city || "").trim(),
     Area: String(row.area || "").trim(),
     Section: section,
-    "Due Amount": roundAmount(isNotDue ? row.total_not_due_amount : row.total_due_amount),
+    "Total Receivable Amount": roundAmount(isNotDue ? row.total_not_due_amount : row.total_due_amount),
     Cash: roundAmount(row.outstanding_cash),
     "Received (Last 10 Days)": roundAmount(row.received_last_10_days),
     "Avg Paying Days": row.avg_days_to_pay == null || row.avg_days_to_pay === ""

@@ -38,6 +38,7 @@ import {
   formatSalesOrderNumber,
   salesOrderNumberNeedsLiveLookup,
 } from "./salesOrderNumber.js";
+import { sortSalesOrderItemsByPunchOrder } from "./salesOrderItems.js";
 import { formatOrderSalesmanLabel } from "./orderSalesman.js";
 import { isQueuedPendingOrderId } from "./queuedSalesOrders.js";
 import {
@@ -280,9 +281,11 @@ export function mapSavedOrderLinesToPdfLines(lines = [], {
   const cashDiscountMap = pricingCatalog?.cashDiscountMap || {};
   const valueDiscountMap = pricingCatalog?.valueDiscountMap || {};
   const resolvedPayment = normalizePaymentType(paymentType);
-  const schemeApplications = evaluateOrderSchemes(lines, pricingCatalog?.schemes || []);
+  // Punch/entry order (identity id), never alphabetical by item name.
+  const orderedLines = sortSalesOrderItemsByPunchOrder(lines);
+  const schemeApplications = evaluateOrderSchemes(orderedLines, pricingCatalog?.schemes || []);
 
-  return (Array.isArray(lines) ? lines : []).map((line) => {
+  return orderedLines.map((line) => {
     const existing = fallbackPdfLine(line);
     const code = String(line?.item_code || "").trim().toUpperCase();
     const catalogWholesale = lookupPositiveRate(regionPriceMap, code, 0);

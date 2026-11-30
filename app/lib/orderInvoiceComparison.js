@@ -4,6 +4,7 @@ import { extractPdfText } from "./extractPdfText.js";
 import { updateMasterUnitsFromInvoicePdf } from "./tallyItemUnits.js";
 import { ATTACHMENT_BUCKETS } from "./storage/attachmentKeys.js";
 import { readOrderInvoiceFile } from "./storage/attachmentRecords.js";
+import { SALES_ORDER_ITEMS_PUNCH_ORDER } from "./salesOrderItems.js";
 
 export const INVOICE_BUCKET = ATTACHMENT_BUCKETS.orderInvoices;
 
@@ -12,7 +13,7 @@ export async function loadOrderLines(admin, orderId) {
     .from("sales_order_items")
     .select("item_code,item_name,quantity,rate")
     .eq("order_id", orderId)
-    .order("item_name");
+    .order(SALES_ORDER_ITEMS_PUNCH_ORDER);
 
   if (error) throw error;
   return data || [];

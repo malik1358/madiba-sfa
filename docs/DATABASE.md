@@ -134,7 +134,7 @@ Orphan `mobile_field_snapshot_v1:*` rows in `system_settings` are removed after 
 
 Field order numbers are allotted offline per salesman as a short letter prefix + sequence (e.g. `P01`; `PA01` when first letters collide — see `app/lib/salesmanOrderNumber.js` / `offlineOrderNumber.js`). The client sends `orderNumber` with the save payload; `/api/sales-orders` persists it when available or allots the next series number if the device's number is stale or taken. Queued order PDFs mark the number as pending sync until the server confirms it. The API must not replace it with the bigint `id`. Legacy rows may still use the numeric id string or older `NAME-0001` values as `order_number`. Blank or id-equal accidental numbers are repaired to the salesman series via `repair_order_numbers` / `ensureStoredOrderNumber` (never write the bigint id as a new `order_number`). When re-saving such a legacy row, the client must keep that stored number (not allot a new short series value).
 
-`sales_order_items`: `order_id`, `item_code` unique per order, `item_name`, `category`, `quantity`, `rate`, `line_value`.
+`sales_order_items`: identity `id` (punch/entry order for PDF and Tally Excel), `order_id`, `item_code` unique per order, `item_name`, `category`, `quantity`, `rate`, `line_value`.
 
 `orders` / `order_lines`: legacy. `orders.status` includes `DRAFT`, `SUBMITTED`, `ACCEPTED`, `PROCESSING`, `DELIVERED`, `CANCELLED`. `order_lines.recommendation_type` is `NEW`, `BUY_MORE`, or `REORDER`.
 

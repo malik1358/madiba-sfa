@@ -49,6 +49,7 @@ import {
   unitMapFromItems,
   withTallyCatalogRates,
 } from "../../lib/tallyItemUnits";
+import { SALES_ORDER_ITEMS_PUNCH_ORDER } from "../../lib/salesOrderItems";
 import { loadPricePayload } from "../../lib/pricePayload";
 import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
 import { PENDING_ORDER_STATUSES } from "../../lib/pendingOrdersQuery";
@@ -875,7 +876,7 @@ export default function PendingOrdersPage() {
         .from("sales_order_items")
         .select("id,item_code,item_name,category,quantity,rate,line_value")
         .eq("order_id", orderId)
-        .order("item_name");
+        .order(SALES_ORDER_ITEMS_PUNCH_ORDER);
 
       if (linesError) throw linesError;
 
@@ -1313,7 +1314,7 @@ export default function PendingOrdersPage() {
       .from("sales_order_items")
       .select("id,item_code,item_name,category,quantity,rate,line_value")
       .eq("order_id", orderId)
-      .order("item_name");
+      .order(SALES_ORDER_ITEMS_PUNCH_ORDER);
 
     if (linesError) throw linesError;
 

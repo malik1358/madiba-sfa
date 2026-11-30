@@ -18,6 +18,7 @@ import {
   resolveWarehouseInvoiceFixedRecipients,
   warehouseInvoicePricingRegion,
 } from "./warehouseInvoiceRecipients.js";
+import { SALES_ORDER_ITEMS_PUNCH_ORDER } from "./salesOrderItems.js";
 
 const META_PAGE = 1000;
 
@@ -129,7 +130,7 @@ export async function buildOrderCopyPdfAttachment(admin, orderId, {
     .from("sales_order_items")
     .select("id,item_code,item_name,category,quantity,rate,line_value")
     .eq("order_id", id)
-    .order("item_name");
+    .order(SALES_ORDER_ITEMS_PUNCH_ORDER);
   if (linesError) throw linesError;
   if (!lines?.length) throw new Error("Order has no line items.");
 

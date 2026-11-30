@@ -870,7 +870,7 @@ export async function POST(request) {
         .from("sales_order_items")
         .select("id,item_code,item_name,category,quantity,rate,line_value")
         .eq("order_id", orderId)
-        .order("item_name");
+        .order("id");
       if (linesError) throw linesError;
       if (!existingLines?.length) {
         return NextResponse.json({ success: false, error: "This order has no line items to reprice." }, { status: 400 });

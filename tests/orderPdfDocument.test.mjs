@@ -82,6 +82,18 @@ test("mapSavedOrderLinesToPdfLines keeps stored totals when catalog does not mat
   assert.equal(line.lineTotalInclVat, 1656);
 });
 
+test("mapSavedOrderLinesToPdfLines keeps punch order by identity id", () => {
+  const mapped = mapSavedOrderLinesToPdfLines([
+    { id: 30, item_code: "Z1", item_name: "Zebra", quantity: 1, rate: 5, line_value: 5 },
+    { id: 10, item_code: "A1", item_name: "Apple", quantity: 2, rate: 5, line_value: 10 },
+    { id: 20, item_code: "M1", item_name: "Mango", quantity: 3, rate: 5, line_value: 15 },
+  ]);
+  assert.deepEqual(
+    mapped.map((line) => line.item_code),
+    ["A1", "M1", "Z1"],
+  );
+});
+
 test("mapSavedOrderLinesToPdfLines applies zero VAT to vinyl gloves", () => {
   const lines = mapSavedOrderLinesToPdfLines([
     {

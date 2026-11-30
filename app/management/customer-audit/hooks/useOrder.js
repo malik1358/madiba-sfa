@@ -290,8 +290,9 @@ export function useOrder({
         setLoadedOrderStatus(String(order.status || 'DRAFT').toUpperCase());
         const { data: lines, error: lineError } = await supabase
           .from('sales_order_items')
-          .select('item_code, quantity')
-          .eq('order_id', order.id);
+          .select('id, item_code, quantity')
+          .eq('order_id', order.id)
+          .order('id');
 
         if (cancelled) return;
         if (lineError) throw lineError;

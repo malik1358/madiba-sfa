@@ -27,6 +27,7 @@ import {
 } from "./eodStock.js";
 import { loadMasterUnitConvMap } from "./masterUnitQtyServer.js";
 import { assertOrderQuantityControls } from "./orderQuantityControlsServer.js";
+import { SALES_ORDER_ITEMS_PUNCH_ORDER } from "./salesOrderItems.js";
 import {
   formatSalesmanOrderNumber,
   maxSequenceForPrefix,
@@ -344,7 +345,7 @@ async function loadSubmittedOrderSnapshot(admin, link) {
       .from("sales_order_items")
       .select("item_code,item_name,quantity,rate,line_value")
       .eq("order_id", orderId)
-      .order("item_name"),
+      .order(SALES_ORDER_ITEMS_PUNCH_ORDER),
   ]);
   if (orderError) throw orderError;
   if (linesError) throw linesError;

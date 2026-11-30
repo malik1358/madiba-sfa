@@ -2704,6 +2704,77 @@ test("customer 1691 rebuilds missing JNFD/015 sale from CN 801 so the ledger sho
   );
 });
 
+test("pickFullMissingReferencedSales remaps Saleem JNFD/004 onto customer 1691 CN", () => {
+  // Production: sale JNFD/004 lives under wrong code "Saleem"; CN 816 is on 1691.
+  // Without remapping, 1691 only shows CN 816 in Sales Returns (Applied To JNFD/015).
+  const cnLines = [
+    {
+      transaction_date: "2026-11-14",
+      voucher_number: "816",
+      voucher_type: "Credit Note",
+      reference: "JNFD/004",
+      customer_code: "1691",
+      customer_name: "Saleem Arabia Trading Company,",
+      item_code: "A005514",
+      quantity: -600,
+      sales_amount: -6280.8,
+    },
+    {
+      transaction_date: "2026-11-14",
+      voucher_number: "816",
+      voucher_type: "Credit Note",
+      reference: "JNFD/004",
+      customer_code: "1691",
+      customer_name: "Saleem Arabia Trading Company,",
+      item_code: "A004240",
+      quantity: -40,
+      sales_amount: -502.9,
+    },
+  ];
+  const historyRows = [
+    {
+      transaction_date: "2026-10-06",
+      voucher_number: "JNFD/004",
+      voucher_type: "JEDDAH W/S CREDIT",
+      customer_code: "Saleem",
+      customer_name: "Al Arabia Trading Company",
+      import_batch_id: 10,
+      item_code: "A005514",
+      quantity: 600,
+      sales_amount: 6280.8,
+    },
+    {
+      transaction_date: "2026-10-06",
+      voucher_number: "JNFD/004",
+      voucher_type: "JEDDAH W/S CREDIT",
+      customer_code: "Saleem",
+      customer_name: "Al Arabia Trading Company",
+      import_batch_id: 10,
+      item_code: "A004240",
+      quantity: 40,
+      sales_amount: 502.9,
+    },
+  ];
+
+  const extra = pickFullMissingReferencedSales(cnLines, historyRows);
+  assert.equal(extra.length, 2);
+  assert.ok(extra.every((row) => row.voucher_number === "JNFD/004"));
+  assert.ok(extra.every((row) => row.customer_code === "1691"));
+  assert.ok(extra.every((row) => row.remapped_missing_sale_customer === true));
+
+  const ledger = buildPaymentSettlementLedger({
+    transactions: [...cnLines, ...extra],
+    receipts: [],
+    outstandingInvoices: [],
+    todayIso: "2026-11-30",
+  });
+  assert.equal(
+    ledger.reversedInvoices.some((row) => row.voucher_number === "JNFD/004" && row.credit_note_voucher === "816"),
+    true,
+  );
+  assert.equal(ledger.creditNotes.some((row) => row.voucher_number === "816"), false);
+});
+
 test("1261C CN 192 Ref 3128 does not invent a phantom when 3128 never existed", () => {
   // Production: CN 192 (2026-05-05, −13,140 excl) names Ref 3128, but invoice
   // 3128 is in no sales_raw batch and not on outstanding. CN-mirror invented

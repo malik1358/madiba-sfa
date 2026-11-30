@@ -620,49 +620,80 @@ export function resolveMisnamedCreditNoteSale(bundle = {}, transactions = []) {
  * newest import batch for each missing voucher (not only the CN's item codes).
  * Customer 1258C NFD/107: CN 93 returns two TVs; the real invoice is 10 lines
  * / 456,823 excl VAT in later batches.
+ * Jeddah uploads sometimes park the sale under a wrong customer code (Saleem)
+ * while the CN lands on 1691 — accept a unique foreign-customer voucher and
+ * remap the lines onto the CN customer (JNFD/004 / JNFD/005).
  */
 export function pickFullMissingReferencedSales(activeRows = [], historyRows = []) {
   const source = Array.isArray(activeRows) ? activeRows : [];
   const missing = new Set(missingReferencedSalesVouchers(source));
   if (!missing.size) return [];
 
-  /** @type {Map<string, Set<string>>} */
-  const customersByRef = new Map();
+  /** @type {Map<string, { code: string, name: string }>} */
+  const cnCustomerByRef = new Map();
   source.forEach((row) => {
     if (!isCreditNoteTransaction(row)) return;
     const customer = normalizeRef(row?.customer_code);
     if (!customer) return;
+    const displayCode = String(row?.customer_code || "").trim();
+    const displayName = String(row?.customer_name || "").trim();
     parseCreditNoteReferences(row?.reference).forEach((ref) => {
       if (!ref || !missing.has(ref)) return;
-      const set = customersByRef.get(ref) || new Set();
-      set.add(customer);
-      customersByRef.set(ref, set);
+      if (!cnCustomerByRef.has(ref)) {
+        cnCustomerByRef.set(ref, { code: displayCode || customer, name: displayName });
+      }
     });
   });
 
   /** @type {Map<string, { batch: number, rows: object[] }>} */
-  const chosen = new Map();
+  const byCustomerVoucher = new Map();
   (Array.isArray(historyRows) ? historyRows : []).forEach((row) => {
     if (isCreditNoteTransaction(row)) return;
     const voucher = normalizeRef(row?.voucher_number);
     if (!voucher || !missing.has(voucher)) return;
     const customer = normalizeRef(row?.customer_code);
-    const allowedCustomers = customersByRef.get(voucher);
-    if (allowedCustomers?.size && customer && !allowedCustomers.has(customer)) return;
     const key = `${customer}\u0000${voucher}`;
     const batch = Number(row?.import_batch_id) || 0;
-    const current = chosen.get(key);
+    const current = byCustomerVoucher.get(key);
     if (!current || batch > current.batch) {
-      chosen.set(key, { batch, rows: [row] });
+      byCustomerVoucher.set(key, { batch, rows: [row] });
       return;
     }
     if (batch === current.batch) current.rows.push(row);
   });
 
+  /** @type {Map<string, { rows: object[], remapTo: { code: string, name: string } | null }>} */
+  const chosen = new Map();
+  missing.forEach((voucher) => {
+    const cnCustomer = cnCustomerByRef.get(voucher) || null;
+    const cnKey = normalizeRef(cnCustomer?.code);
+    const sameCustomer = [];
+    const foreign = [];
+    byCustomerVoucher.forEach((group, key) => {
+      const sep = key.indexOf("\u0000");
+      const customer = sep >= 0 ? key.slice(0, sep) : "";
+      const groupVoucher = sep >= 0 ? key.slice(sep + 1) : key;
+      if (groupVoucher !== voucher) return;
+      if (cnKey && customer === cnKey) sameCustomer.push(group);
+      else foreign.push({ customer, group });
+    });
+
+    if (sameCustomer.length) {
+      const best = sameCustomer.sort((left, right) => right.batch - left.batch)[0];
+      chosen.set(voucher, { rows: best.rows, remapTo: null });
+      return;
+    }
+
+    // Unique wrong-code sale (Saleem vs 1691) — remap onto the CN customer.
+    if (foreign.length === 1 && cnCustomer?.code) {
+      chosen.set(voucher, { rows: foreign[0].group.rows, remapTo: cnCustomer });
+    }
+  });
+
   const extra = [];
-  chosen.forEach((group) => {
+  chosen.forEach((entry) => {
     const seen = new Set();
-    group.rows.forEach((row) => {
+    entry.rows.forEach((row) => {
       const lineKey = [
         dateOnly(row?.transaction_date) || "",
         normalizeRef(row?.item_code || row?.item_name),
@@ -671,7 +702,16 @@ export function pickFullMissingReferencedSales(activeRows = [], historyRows = []
       ].join("|");
       if (seen.has(lineKey)) return;
       seen.add(lineKey);
-      extra.push(row);
+      if (!entry.remapTo) {
+        extra.push(row);
+        return;
+      }
+      extra.push({
+        ...row,
+        customer_code: entry.remapTo.code || row?.customer_code || "",
+        customer_name: entry.remapTo.name || row?.customer_name || "",
+        remapped_missing_sale_customer: true,
+      });
     });
   });
   return extra;

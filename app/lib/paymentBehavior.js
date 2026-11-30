@@ -663,12 +663,16 @@ export function pickFullMissingReferencedSales(activeRows = [], historyRows = []
 /**
  * When a credit note names a sales voucher that never landed in `active_sales`
  * (Jeddah JNFD uploads often ship CNs only), rebuild that sale so the customer
- * ledger / settlement can show it. Lines mirror the CN items; any Tally open
- * residual from the outstanding file is added so Machine Open matches pending
- * after the named CN settles (customer 1691 JNFD/015 + CN 801).
+ * ledger / settlement can show it — but only when the outstanding file still
+ * carries that bill. Lines mirror the CN items; any Tally open residual is
+ * added so Machine Open matches pending after the named CN settles (customer
+ * 1691 JNFD/015 + CN 801).
  * Prefer `pickFullMissingReferencedSales` from `sales_raw` first when the full
  * voucher exists in a later batch — CN mirroring understates Sales (1258C
  * NFD/107 was ~303,775 from CN+outstanding residual vs real 456,823).
+ * A bare CN Ref to a voucher that is in neither `sales_raw` nor outstanding
+ * (1261C CN 192 → 3128) must not invent a phantom that immediately voids and
+ * hides the credit note from Balance Confirmation / the ledger.
  */
 export function augmentTransactionsWithMissingReferencedSales(
   transactions = [],
@@ -749,6 +753,12 @@ export function augmentTransactionsWithMissingReferencedSales(
     // Only rebuild when a CN names the missing voucher. Bare outstanding-only
     // bills already appear as Tally open rows without inventing item lines.
     if (!bundle?.lines?.length) return;
+
+    // Historic sales_raw recovery is the caller's job (pickFullMissing…).
+    // Without an outstanding row for this Ref, a CN-only mirror invents a
+    // phantom that same-day reverses (1261C CN 192 → Invoice 3128) and drops
+    // both from Balance Confirmation — looking like the CN "did not upload".
+    if (!outstanding) return;
 
     // Wrong Ref. No. (37 instead of 1371) must not invent a phantom invoice when
     // a unique same-day same-amount sale already exists for this customer.

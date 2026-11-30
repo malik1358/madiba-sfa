@@ -2636,6 +2636,90 @@ test("customer 1691 rebuilds missing JNFD/015 sale from CN 801 so the ledger sho
   );
 });
 
+test("1261C CN 192 Ref 3128 does not invent a phantom when 3128 never existed", () => {
+  // Production: CN 192 (2026-05-05, −13,140 excl) names Ref 3128, but invoice
+  // 3128 is in no sales_raw batch and not on outstanding. CN-mirror invented
+  // Invoice 3128, immediately reversed it, and Balance Confirmation hid both —
+  // so an upload of CN 192 looked like it "did not land".
+  const rows = [
+    {
+      transaction_date: "2026-05-05",
+      voucher_number: "192",
+      voucher_type: "Credit Note",
+      reference: "3128",
+      customer_code: "1261C",
+      customer_name: "Skyfront Trading Company",
+      salesman_name: "AHMED NABIL",
+      item_code: "A003932",
+      quantity: -1080,
+      sales_amount: -1020,
+    },
+    {
+      transaction_date: "2026-05-05",
+      voucher_number: "192",
+      voucher_type: "Credit Note",
+      reference: "3128",
+      customer_code: "1261C",
+      customer_name: "Skyfront Trading Company",
+      salesman_name: "AHMED NABIL",
+      item_code: "A003928",
+      quantity: -10800,
+      sales_amount: -6000,
+    },
+    {
+      transaction_date: "2026-05-05",
+      voucher_number: "192",
+      voucher_type: "Credit Note",
+      reference: "3128",
+      customer_code: "1261C",
+      customer_name: "Skyfront Trading Company",
+      salesman_name: "AHMED NABIL",
+      item_code: "A003929",
+      quantity: -11016,
+      sales_amount: -6120,
+    },
+    {
+      transaction_date: "2026-11-11",
+      voucher_number: "RNFD/718",
+      voucher_type: "RIYADH W/S CREDIT",
+      customer_code: "1261C",
+      customer_name: "Skyfront Trading Company",
+      salesman_name: "ABADALLA ANTHANATH",
+      item_code: "A006297",
+      quantity: 10,
+      sales_amount: 5000,
+    },
+  ];
+
+  const augmented = augmentTransactionsWithMissingReferencedSales(rows, []);
+  assert.equal(
+    augmented.some((row) => String(row.voucher_number) === "3128" && row.synthetic_missing_sale),
+    false,
+  );
+
+  const ledger = buildPaymentSettlementLedger({
+    transactions: rows,
+    receipts: [],
+    outstandingInvoices: [],
+    todayIso: "2026-11-30",
+  });
+  assert.equal(ledger.invoices.some((row) => String(row.voucher_number) === "3128"), false);
+  assert.equal(ledger.reversedInvoices.some((row) => String(row.voucher_number) === "3128"), false);
+
+  const may = (ledger.datewise || []).find((day) => day.date === "2026-05-05");
+  assert.ok(may, "May 5 datewise row must exist");
+  assert.ok(
+    (may.credit_notes || []).some((note) => String(note.voucher_number) === "192"),
+    "CN 192 must stay visible on datewise",
+  );
+  const lines = flattenLedgerLinesExcludingReversed(ledger.datewise || []);
+  assert.equal(lines.some((row) => row.kind === "Invoice" && row.voucher === "3128"), false);
+  assert.ok(
+    lines.some((row) => row.kind === "Credit Note" && String(row.voucher) === "192"),
+    "CN 192 must remain on the ledger export",
+  );
+});
+
 test("1114C CN Ref 37 does not invent a phantom when sale 1371 matches same day/amount", () => {
   // Production: CN 25 Ref "37" (-2,347.50) on 2025-10-11 while sale 1371 is the
   // real bill (2,347.50). Synthesizing Invoice 37 made Delete fail with

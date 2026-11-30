@@ -147,9 +147,26 @@ function normalizeRef(value) {
 }
 
 /**
+ * Tally sometimes writes the same voucher as BR/2/NFD/425 on a credit-note
+ * Ref. No. while sales store BR2/NFD/425 (no slash after the letter prefix).
+ * Keep both forms so named CN matching does not miss the real bill.
+ */
+export function voucherRefAliases(value) {
+  const raw = normalizeRef(value);
+  if (!raw) return [];
+  const aliases = new Set([raw]);
+  // BR/2/NFD/425 → BR2/NFD/425
+  aliases.add(raw.replace(/([A-Z]+)\/(\d+)\//g, "$1$2/"));
+  // BR2/NFD/425 → BR/2/NFD/425
+  aliases.add(raw.replace(/([A-Z]+)(\d+)\//g, "$1/$2/"));
+  return [...aliases].filter(Boolean);
+}
+
+/**
  * Split a credit-note Ref. No. into invoice vouchers.
  * Tally often packs two same-day voids as `NFD/1341-1340` (customer 1424 CN 447).
  * Comma/semicolon lists are also accepted. A single voucher is returned as-is.
+ * Each chunk also expands BR/2 ↔ BR2 style aliases.
  */
 export function parseCreditNoteReferences(reference = "") {
   const raw = normalizeRef(reference);
@@ -163,11 +180,11 @@ export function parseCreditNoteReferences(reference = "") {
     if (ranged) {
       const prefix = ranged[1].toUpperCase();
       for (const num of ranged[2].split("-")) {
-        if (num) out.push(normalizeRef(`${prefix}${num}`));
+        if (num) out.push(...voucherRefAliases(`${prefix}${num}`));
       }
       continue;
     }
-    out.push(normalizeRef(chunk));
+    out.push(...voucherRefAliases(chunk));
   }
   return [...new Set(out.filter(Boolean))];
 }

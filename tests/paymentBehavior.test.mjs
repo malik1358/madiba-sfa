@@ -1870,6 +1870,74 @@ test("parseCreditNoteReferences splits Tally compound refs like NFD/1341-1340", 
   assert.deepEqual(parseCreditNoteReferences(""), []);
 });
 
+test("parseCreditNoteReferences aliases BR/2/NFD/425 with sales voucher BR2/NFD/425", () => {
+  // Customer 1159 CN 155 names BR/2/NFD/425 while active sales store BR2/NFD/425.
+  const fromCn = parseCreditNoteReferences("BR/2/NFD/425");
+  const fromSale = parseCreditNoteReferences("BR2/NFD/425");
+  assert.ok(fromCn.includes("BR2/NFD/425"));
+  assert.ok(fromCn.includes("BR/2/NFD/425"));
+  assert.ok(fromSale.includes("BR2/NFD/425"));
+  assert.ok(fromSale.includes("BR/2/NFD/425"));
+});
+
+test("1159 CN 155 names BR/2/NFD/425 and voids sales BR2/NFD/425", () => {
+  const rows = [
+    {
+      transaction_date: "2026-04-13",
+      voucher_number: "BR2/NFD/425",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1159",
+      item_code: "LP00298",
+      quantity: 2,
+      sales_amount: 360,
+    },
+    {
+      transaction_date: "2026-04-13",
+      voucher_number: "BR2/NFD/425",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1159",
+      item_code: "LP00299",
+      quantity: 2,
+      sales_amount: 510,
+    },
+    {
+      transaction_date: "2026-04-15",
+      voucher_number: "155",
+      voucher_type: "Credit Note",
+      reference: "BR/2/NFD/425",
+      customer_code: "1159",
+      item_code: "LP00298",
+      quantity: -2,
+      sales_amount: -360,
+    },
+    {
+      transaction_date: "2026-04-15",
+      voucher_number: "155",
+      voucher_type: "Credit Note",
+      reference: "BR/2/NFD/425",
+      customer_code: "1159",
+      item_code: "LP00299",
+      quantity: -2,
+      sales_amount: -510,
+    },
+  ];
+  const ledger = buildPaymentSettlementLedger({
+    transactions: rows,
+    receipts: [],
+    outstandingInvoices: [],
+    todayIso: "2026-11-30",
+  });
+  assert.ok(ledger.reversedInvoices.some((row) => row.voucher_number === "BR2/NFD/425"));
+  const apr15 = (ledger.datewise || []).find((day) => day.date === "2026-04-15");
+  assert.ok(
+    (apr15?.credit_notes || []).some((note) => (
+      String(note.voucher_number) === "155"
+      && /BR2\/NFD\/425/i.test(String(note.status || ""))
+    )),
+    "CN 155 should reverse BR2/NFD/425 on datewise",
+  );
+});
+
 test("compound Ref. No. credit note reverses both named same-day invoices (1424 CN 447)", () => {
   const ledger = buildPaymentSettlementLedger({
     transactions: [

@@ -69,8 +69,9 @@ async function attachMissingReferencedSalesFromRaw(admin, customerCodes, transac
   )];
   const historyRows = [];
   try {
-    for (const chunk of chunkList(missing, MISSING_VOUCHER_CHUNK)) {
+    async function fetchChunk(chunk, { filterCustomer }) {
       let from = 0;
+      const out = [];
       while (true) {
         let query = admin
           .from("sales_raw")
@@ -78,19 +79,41 @@ async function attachMissingReferencedSalesFromRaw(admin, customerCodes, transac
           .in("voucher_number", chunk)
           .order("id", { ascending: true })
           .range(from, from + SALES_PAGE_SIZE - 1);
-        if (codeList.length === 1) {
-          query = query.eq("customer_code", codeList[0]);
-        } else if (codeList.length > 1) {
-          query = query.in("customer_code", codeList);
+        if (filterCustomer) {
+          if (codeList.length === 1) {
+            query = query.eq("customer_code", codeList[0]);
+          } else if (codeList.length > 1) {
+            query = query.in("customer_code", codeList);
+          }
         }
         const { data, error } = await query;
         if (error) {
-          if (isMissingTableError(error)) return source;
+          if (isMissingTableError(error)) return null;
           throw error;
         }
-        historyRows.push(...(data || []));
+        out.push(...(data || []));
         if (!data || data.length < SALES_PAGE_SIZE) break;
         from += SALES_PAGE_SIZE;
+      }
+      return out;
+    }
+
+    for (const chunk of chunkList(missing, MISSING_VOUCHER_CHUNK)) {
+      const scoped = await fetchChunk(chunk, { filterCustomer: true });
+      if (scoped == null) return source;
+      historyRows.push(...scoped);
+      const found = new Set(
+        scoped
+          .map((row) => String(row?.voucher_number || "").trim().toUpperCase())
+          .filter(Boolean),
+      );
+      const stillMissing = chunk.filter(
+        (voucher) => !found.has(String(voucher || "").trim().toUpperCase()),
+      );
+      if (stillMissing.length) {
+        const unscoped = await fetchChunk(stillMissing, { filterCustomer: false });
+        if (unscoped == null) return source;
+        historyRows.push(...unscoped);
       }
     }
   } catch (error) {

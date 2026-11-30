@@ -704,8 +704,10 @@ async function fetchMissingReferencedSalesFromRaw(admin, customerCode, voucherNu
 
   const codeCandidates = buildCustomerHistoryCodeCandidates(customerCode);
   const rows = [];
-  for (const chunk of chunkList(vouchers, MISSING_VOUCHER_CHUNK)) {
+
+  async function fetchChunk(chunk, { filterCustomer }) {
     let from = 0;
+    const out = [];
     while (true) {
       let query = admin
         .from("sales_raw")
@@ -713,16 +715,35 @@ async function fetchMissingReferencedSalesFromRaw(admin, customerCode, voucherNu
         .in("voucher_number", chunk)
         .order("id", { ascending: true })
         .range(from, from + MISSING_VOUCHER_PAGE - 1);
-      if (codeCandidates.length === 1) {
-        query = query.eq("customer_code", codeCandidates[0]);
-      } else if (codeCandidates.length > 1) {
-        query = query.in("customer_code", codeCandidates);
+      if (filterCustomer) {
+        if (codeCandidates.length === 1) {
+          query = query.eq("customer_code", codeCandidates[0]);
+        } else if (codeCandidates.length > 1) {
+          query = query.in("customer_code", codeCandidates);
+        }
       }
       const { data, error } = await query;
       if (error) throw error;
-      rows.push(...(data || []));
+      out.push(...(data || []));
       if (!data || data.length < MISSING_VOUCHER_PAGE) break;
       from += MISSING_VOUCHER_PAGE;
+    }
+    return out;
+  }
+
+  for (const chunk of chunkList(vouchers, MISSING_VOUCHER_CHUNK)) {
+    const scoped = await fetchChunk(chunk, { filterCustomer: true });
+    rows.push(...scoped);
+    const found = new Set(
+      scoped
+        .map((row) => String(row?.voucher_number || "").trim().toUpperCase())
+        .filter(Boolean),
+    );
+    const stillMissing = chunk.filter((voucher) => !found.has(String(voucher || "").trim().toUpperCase()));
+    // Jeddah JNFD sales sometimes land under a wrong code (Saleem) while the CN
+    // is on 1691 — pull by voucher only so pickFull can remap the customer.
+    if (stillMissing.length) {
+      rows.push(...await fetchChunk(stillMissing, { filterCustomer: false }));
     }
   }
   return rows;

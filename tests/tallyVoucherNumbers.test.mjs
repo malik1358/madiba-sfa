@@ -18,48 +18,48 @@ test("voucher series maps city and payment to the seeded prefixes", () => {
     "DNFD",
   );
   assert.equal(
-    resolveTallyVoucherSeries({ pricingRegion: "jeddah", paymentType: "cash" }).prefix,
-    "JC",
+    resolveTallyVoucherSeries({ pricingRegion: "jeddah", paymentType: "cash" }).seedLast,
+    25,
   );
   assert.equal(
     resolveTallyVoucherSeries({ pricingRegion: "jeddah", paymentType: "credit" }).prefix,
     "JNFD",
   );
   assert.equal(
-    resolveTallyVoucherSeries({ pricingRegion: "riyadh", paymentType: "cash" }).prefix,
-    "RC",
+    resolveTallyVoucherSeries({ pricingRegion: "riyadh", paymentType: "cash" }).seedLast,
+    171,
   );
   assert.equal(
-    resolveTallyVoucherSeries({ pricingRegion: "riyadh", paymentType: "credit" }).prefix,
-    "RNFD",
+    resolveTallyVoucherSeries({ pricingRegion: "riyadh", paymentType: "credit" }).seedLast,
+    806,
   );
   assert.equal(
-    resolveTallyVoucherSeries({ pricingRegion: "riyadh", channel: "retail" }).prefix,
-    "RNFR",
+    resolveTallyVoucherSeries({ pricingRegion: "riyadh", channel: "retail" }).seedLast,
+    5,
   );
   assert.equal(
-    resolveTallyVoucherSeries({ pricingRegion: "riyadh", channel: "store" }).prefix,
-    "RS",
+    resolveTallyVoucherSeries({ pricingRegion: "riyadh", channel: "store" }).seedLast,
+    375,
   );
   assert.equal(
     resolveTallyVoucherSeries({
       pricingRegion: "riyadh",
       routing: { costCenter: "BM" },
-    }).prefix,
-    "NFD",
+    }).seedLast,
+    2309,
   );
 });
 
 test("next voucher numbers after the seed are four digits", () => {
   assert.equal(nextTallyVoucherNumber("dammam_cash"), "DC/0073");
   assert.equal(nextTallyVoucherNumber("dammam_credit"), "DNFD/0138");
-  assert.equal(nextTallyVoucherNumber("jeddah_cash"), "JC/0008");
+  assert.equal(nextTallyVoucherNumber("jeddah_cash"), "JC/0026");
   assert.equal(nextTallyVoucherNumber("jeddah_credit"), "JNFD/0014");
-  assert.equal(nextTallyVoucherNumber("riyadh_cash"), "RC/0148");
-  assert.equal(nextTallyVoucherNumber("riyadh_retail"), "RNFR/0002");
-  assert.equal(nextTallyVoucherNumber("riyadh_store"), "RS/0290");
-  assert.equal(nextTallyVoucherNumber("riyadh_credit"), "RNFD/0681");
-  assert.equal(nextTallyVoucherNumber("non_food"), "NFD/2175");
+  assert.equal(nextTallyVoucherNumber("riyadh_cash"), "RC/0172");
+  assert.equal(nextTallyVoucherNumber("riyadh_retail"), "RNFR/0006");
+  assert.equal(nextTallyVoucherNumber("riyadh_store"), "RS/0376");
+  assert.equal(nextTallyVoucherNumber("riyadh_credit"), "RNFD/0807");
+  assert.equal(nextTallyVoucherNumber("non_food"), "NFD/2310");
   assert.equal(formatTallyVoucherNumber("RC", 9), "RC/0009");
 });
 

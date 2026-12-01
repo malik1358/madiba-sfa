@@ -10,13 +10,13 @@ export const TALLY_VOUCHER_PAD = 4;
 export const TALLY_VOUCHER_SERIES = Object.freeze({
   dammam_cash: { seriesKey: "dammam_cash", prefix: "DC", seedLast: 72 },
   dammam_credit: { seriesKey: "dammam_credit", prefix: "DNFD", seedLast: 137 },
-  jeddah_cash: { seriesKey: "jeddah_cash", prefix: "JC", seedLast: 7 },
+  jeddah_cash: { seriesKey: "jeddah_cash", prefix: "JC", seedLast: 25 },
   jeddah_credit: { seriesKey: "jeddah_credit", prefix: "JNFD", seedLast: 13 },
-  riyadh_cash: { seriesKey: "riyadh_cash", prefix: "RC", seedLast: 147 },
-  riyadh_retail: { seriesKey: "riyadh_retail", prefix: "RNFR", seedLast: 1 },
-  riyadh_store: { seriesKey: "riyadh_store", prefix: "RS", seedLast: 289 },
-  riyadh_credit: { seriesKey: "riyadh_credit", prefix: "RNFD", seedLast: 680 },
-  non_food: { seriesKey: "non_food", prefix: "NFD", seedLast: 2174 },
+  riyadh_cash: { seriesKey: "riyadh_cash", prefix: "RC", seedLast: 171 },
+  riyadh_retail: { seriesKey: "riyadh_retail", prefix: "RNFR", seedLast: 5 },
+  riyadh_store: { seriesKey: "riyadh_store", prefix: "RS", seedLast: 375 },
+  riyadh_credit: { seriesKey: "riyadh_credit", prefix: "RNFD", seedLast: 806 },
+  non_food: { seriesKey: "non_food", prefix: "NFD", seedLast: 2309 },
 });
 
 export function resolveTallyVoucherSeries({

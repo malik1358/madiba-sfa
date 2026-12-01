@@ -1864,9 +1864,18 @@ test("customer 1177 partial credit notes stay on the named invoices", () => {
 });
 
 test("parseCreditNoteReferences splits Tally compound refs like NFD/1341-1340", () => {
-  assert.deepEqual(parseCreditNoteReferences("NFD/1341-1340"), ["NFD/1341", "NFD/1340"]);
-  assert.deepEqual(parseCreditNoteReferences("DNFD/095"), ["DNFD/095"]);
-  assert.deepEqual(parseCreditNoteReferences("NFD/1340, NFD/1341"), ["NFD/1340", "NFD/1341"]);
+  const compound = parseCreditNoteReferences("NFD/1341-1340");
+  assert.ok(compound.includes("NFD/1341"));
+  assert.ok(compound.includes("NFD/1340"));
+  // Slash aliases stay paired with the compact form.
+  assert.ok(compound.includes("NFD1341"));
+  assert.ok(compound.includes("NFD1340"));
+  const dnfd = parseCreditNoteReferences("DNFD/095");
+  assert.ok(dnfd.includes("DNFD/095"));
+  assert.ok(dnfd.includes("DNFD095"));
+  const listed = parseCreditNoteReferences("NFD/1340, NFD/1341");
+  assert.ok(listed.includes("NFD/1340"));
+  assert.ok(listed.includes("NFD/1341"));
   assert.deepEqual(parseCreditNoteReferences(""), []);
 });
 
@@ -1878,6 +1887,167 @@ test("parseCreditNoteReferences aliases BR/2/NFD/425 with sales voucher BR2/NFD/
   assert.ok(fromCn.includes("BR/2/NFD/425"));
   assert.ok(fromSale.includes("BR2/NFD/425"));
   assert.ok(fromSale.includes("BR/2/NFD/425"));
+});
+
+test("parseCreditNoteReferences aliases NFD1533 with sales voucher NFD/1533", () => {
+  // Customer 1171C CN 499 Ref NFD1533 (no slash) vs sale NFD/1533.
+  const fromCn = parseCreditNoteReferences("NFD1533");
+  const fromSale = parseCreditNoteReferences("NFD/1533");
+  assert.ok(fromCn.includes("NFD1533"));
+  assert.ok(fromCn.includes("NFD/1533"));
+  assert.ok(fromSale.includes("NFD1533"));
+  assert.ok(fromSale.includes("NFD/1533"));
+});
+
+test("1171C CN 498/499 Ref NFD1534/NFD1533 reverse sales NFD/1534 and NFD/1533", () => {
+  // Compact CN refs without slash must still claim the slashed sales vouchers,
+  // leaving same-day reissues NFD/1539 and NFD/1540 open.
+  const transactions = [
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1533",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "SWIVEL",
+      quantity: 160,
+      sales_amount: 1120,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1533",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "TRANSPORTATION",
+      quantity: 1,
+      sales_amount: 700,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1534",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "SWIVEL",
+      quantity: 160,
+      sales_amount: 1120,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1534",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "TRANSPORTATION",
+      quantity: 1,
+      sales_amount: 700,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1539",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "SWIVEL",
+      quantity: 160,
+      sales_amount: 770,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1539",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "TRANSPORTATION",
+      quantity: 1,
+      sales_amount: 700,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1540",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "SWIVEL",
+      quantity: 160,
+      sales_amount: 770,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "NFD/1540",
+      voucher_type: "SALES-NON FOOD DIVISION",
+      customer_code: "1171C",
+      item_code: "TRANSPORTATION",
+      quantity: 1,
+      sales_amount: 700,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "498",
+      voucher_type: "Credit Note",
+      reference: "NFD1534",
+      customer_code: "1171C",
+      item_code: "SWIVEL",
+      quantity: -160,
+      sales_amount: -1120,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "498",
+      voucher_type: "Credit Note",
+      reference: "NFD1534",
+      customer_code: "1171C",
+      item_code: "TRANSPORTATION",
+      quantity: -1,
+      sales_amount: -700,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "499",
+      voucher_type: "Credit Note",
+      reference: "NFD1533",
+      customer_code: "1171C",
+      item_code: "SWIVEL",
+      quantity: -160,
+      sales_amount: -1120,
+    },
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "499",
+      voucher_type: "Credit Note",
+      reference: "NFD1533",
+      customer_code: "1171C",
+      item_code: "TRANSPORTATION",
+      quantity: -1,
+      sales_amount: -700,
+    },
+  ];
+
+  assert.deepEqual(missingReferencedSalesVouchers(transactions), []);
+
+  const ledger = buildPaymentSettlementLedger({
+    transactions,
+    receipts: [],
+    outstandingInvoices: [],
+  });
+  const reversed = new Map(
+    (ledger.reversedInvoices || []).map((row) => [row.voucher_number, row.credit_note_voucher]),
+  );
+  assert.equal(reversed.get("NFD/1533"), "499");
+  assert.equal(reversed.get("NFD/1534"), "498");
+  assert.equal(reversed.has("NFD/1539"), false);
+  assert.equal(reversed.has("NFD/1540"), false);
+  // Full immediate voids leave creditNotes empty; pairing lives on reversedInvoices.
+  assert.equal((ledger.creditNotes || []).length, 0);
+  assert.ok(ledger.invoices.some((row) => row.voucher_number === "NFD/1539"));
+  assert.ok(ledger.invoices.some((row) => row.voucher_number === "NFD/1540"));
+});
+
+test("missingReferencedSalesVouchers prefers NFD/1533 when CN names NFD1533", () => {
+  const missing = missingReferencedSalesVouchers([
+    {
+      transaction_date: "2026-08-25",
+      voucher_number: "499",
+      voucher_type: "Credit Note",
+      reference: "NFD1533",
+      sales_amount: -1820,
+    },
+  ]);
+  assert.deepEqual(missing, ["NFD/1533"]);
 });
 
 test("1159 CN 155 names BR/2/NFD/425 and voids sales BR2/NFD/425", () => {

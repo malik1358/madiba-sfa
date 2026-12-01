@@ -15,11 +15,12 @@ export function hasCataloguePrice(value) {
 }
 
 /**
- * Madiba catalogue codes are one letter plus digits (A003944) or local-product
- * LP + digits (LP00656). Sheet totals and other series (ITEMCOUNT, NC00143) stay out.
+ * Madiba catalogue codes are one letter plus digits (A003944), local-product
+ * LP + digits (LP00656), or the same with a slash variant (A005215/1).
+ * Sheet totals and other series (ITEMCOUNT, NC00143, A005215-OLD) stay out.
  */
 export function isCatalogueProductCode(value) {
-  return /^(?:[A-Z]|LP)\d{4,8}$/.test(normalizeCatalogueCode(value));
+  return /^(?:[A-Z]|LP)\d{4,8}(?:\/\d{1,4})?$/.test(normalizeCatalogueCode(value));
 }
 
 export function isVisibleCatalogueItem(item, price) {

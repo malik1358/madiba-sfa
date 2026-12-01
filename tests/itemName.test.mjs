@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { normalizeImportedItemName, parseCodePrefixedItemLabel } from '../app/lib/itemName.js';
+import {
+  canonicalizeCatalogItemRow,
+  normalizeImportedItemName,
+  parseCodePrefixedItemLabel,
+} from '../app/lib/itemName.js';
 
 test('parseCodePrefixedItemLabel splits slash SKUs used as Tally CODE_NAME', () => {
   assert.deepEqual(
@@ -21,6 +25,31 @@ test('parseCodePrefixedItemLabel splits slash SKUs used as Tally CODE_NAME', () 
     },
   );
   assert.equal(parseCodePrefixedItemLabel('A004831').split, false);
+});
+
+test('canonicalizeCatalogItemRow collapses slash CODE_NAME item_code duplicates', () => {
+  const full = 'A005215/1_MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)';
+  assert.deepEqual(
+    canonicalizeCatalogItemRow({
+      item_code: full,
+      item_name: full,
+      category: 'Sundry',
+    }),
+    {
+      item_code: 'A005215/1',
+      item_name: 'MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)',
+      category: 'Sundry',
+      canonicalizedFromCodeName: true,
+    },
+  );
+
+  assert.equal(
+    canonicalizeCatalogItemRow({
+      item_code: 'A005215/1',
+      item_name: 'MADIBA LUGGAGE TROLLEY BAG PP 3PCS Set 18-22-26',
+    }).canonicalizedFromCodeName,
+    false,
+  );
 });
 
 test('normalizeImportedItemName removes repeated markers with single-letter prefixes', () => {

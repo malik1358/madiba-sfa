@@ -40,3 +40,42 @@ export function parseCodePrefixedItemLabel(value) {
     split: false,
   };
 }
+
+/**
+ * Collapse Tally CODE_NAME values stored as item_code (e.g. A005215/1_NAME)
+ * down to the short code + display name so New Order / catalogue merges do not
+ * show the same SKU twice (stock on the long key, price on the short key).
+ */
+export function canonicalizeCatalogItemRow(item = {}) {
+  const rawCode = String(item?.item_code || "").replace(/^`/, "").trim();
+  const rawName = String(item?.item_name || "").trim();
+  if (!rawCode) {
+    return {
+      ...item,
+      item_code: "",
+      item_name: rawName,
+      canonicalizedFromCodeName: false,
+    };
+  }
+
+  const parsed = parseCodePrefixedItemLabel(rawCode);
+  if (!parsed.split) {
+    return {
+      ...item,
+      item_code: parsed.itemCode,
+      item_name: rawName || parsed.itemName,
+      canonicalizedFromCodeName: false,
+    };
+  }
+
+  const nameLooksLikeCodeOrLabel = !rawName
+    || rawName.toUpperCase() === rawCode.toUpperCase()
+    || rawName.toUpperCase() === parsed.itemCode;
+
+  return {
+    ...item,
+    item_code: parsed.itemCode,
+    item_name: nameLooksLikeCodeOrLabel ? parsed.itemName : rawName,
+    canonicalizedFromCodeName: true,
+  };
+}

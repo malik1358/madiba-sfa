@@ -181,6 +181,58 @@ test("Tally Location Summary reads Quantity from column B for one city", () => {
   assert.equal(wideTally.rows.find((row) => row.itemCode === "16-INCH PORTABLE VENTILATION FAN").cities.riyadh.qty, 6);
 });
 
+test("slash SKU CODE_NAME labels split into short stock codes", () => {
+  assert.deepEqual(
+    splitEodItemLabel("A005215/1_MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)"),
+    {
+      code: "A005215/1",
+      name: "MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)",
+    },
+  );
+  assert.deepEqual(
+    splitEodItemLabel("A005215/2 MADIBA LUGGAGE TROLLEY BAG PP 3PCS Set 19-23-27"),
+    {
+      code: "A005215/2",
+      name: "MADIBA LUGGAGE TROLLEY BAG PP 3PCS Set 19-23-27",
+    },
+  );
+
+  const parsed = parseEodStockSheets([{
+    name: "Riyadh-Region",
+    matrix: [
+      ["ABC LTD"],
+      ["Riyadh-Region"],
+      ["Location Summary"],
+      ["1-Jan-26 to 1-Dec-26"],
+      ["Particulars", "1-Jan-26 to 1-Dec-26"],
+      ["", "Closing Balance"],
+      ["", "Quantity", "(Alt. Units)"],
+      ["A005215/1_MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)", 52.67],
+      ["A005215/2_MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (19-23-27)", 106],
+    ],
+  }]);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.rows.find((row) => row.itemCode === "A005215/1").cities.riyadh.qty, 52.67);
+  assert.equal(parsed.rows.find((row) => row.itemCode === "A005215/2").cities.riyadh.qty, 106);
+
+  const availability = buildEodStockAvailability({
+    stockDate: "2026-12-01",
+    uploadedAt: "2026-12-01T12:00:00.000Z",
+    rows: [{
+      itemCode: "A005215/1_MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)",
+      cities: { riyadh: { qty: 52.67 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
+    }],
+  });
+  assert.equal(countryEodStockQty(availability, "A005215/1"), 52.67);
+  assert.equal(
+    countryEodStockQty(
+      availability,
+      "A005215/1_MADIBA LUGGAGE TROLLEY BAG PP (#5215) 3PCS/SET (SIZE 18-22-26)",
+    ),
+    52.67,
+  );
+});
+
 test("space-joined CODE NAME labels split into clean codes", () => {
   assert.deepEqual(splitEodItemLabel("A006566 GLASS JAR 1750ML X 24PCS PER CTN (XT-2)"), {
     code: "A006566",

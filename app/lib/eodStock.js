@@ -360,7 +360,10 @@ function findTallyLocationLayout(matrix, sheetName = "") {
 export function splitEodItemLabel(value) {
   const text = String(value ?? "").trim();
   if (!text) return { code: "", name: "" };
-  const match = text.match(/^([A-Za-z][A-Za-z0-9-]{2,30})_+\s*(.+)$/);
+  // Underscore CODE_NAME labels. Allow slash/dot SKUs such as A005215/1_NAME —
+  // the older [A-Za-z0-9-] class left those full strings as stock keys and
+  // duplicated New Order rows against the short price-sheet codes.
+  const match = text.match(/^([A-Za-z][A-Za-z0-9./-]{2,40})_+\s*(.+)$/);
   if (match) {
     return {
       code: match[1].toUpperCase(),
@@ -369,7 +372,8 @@ export function splitEodItemLabel(value) {
   }
   // Space-joined "CODE NAME" exports (e.g. "A006566 GLASS JAR 1750ML ..."). The code
   // must be letters followed by 3+ digits so product names like "A4 PAPER" stay names.
-  const spaceMatch = text.match(/^([A-Za-z]{1,4}\d{3,10})\s+(.+)$/);
+  // Slash variants (A005215/1 NAME) are accepted the same way.
+  const spaceMatch = text.match(/^([A-Za-z]{1,4}\d{3,10}(?:\/\d{1,4})?)\s+(.+)$/);
   if (spaceMatch) {
     return {
       code: spaceMatch[1].toUpperCase(),
@@ -1149,7 +1153,7 @@ export function availableEodStockQty(availability, pricingRegion, itemCode) {
   if (!stock.active) return null;
   const city = String(pricingRegion || "").trim().toLowerCase();
   if (!EOD_STOCK_CITIES.includes(city)) return null;
-  const code = String(itemCode || "").trim().toUpperCase();
+  const code = extractEodStockItemCode(itemCode);
   if (!code) return 0;
   return Math.max(0, roundEodQty(stock.byCity?.[city]?.[code] || 0));
 }
@@ -1161,7 +1165,7 @@ export function availableEodStockQty(availability, pricingRegion, itemCode) {
 export function countryEodStockQty(availability, itemCode) {
   const stock = normalizeEodStockAvailability(availability);
   if (!stock.active) return null;
-  const code = String(itemCode || "").trim().toUpperCase();
+  const code = extractEodStockItemCode(itemCode);
   if (!code) return 0;
   let total = 0;
   for (const city of EOD_STOCK_CITIES) {

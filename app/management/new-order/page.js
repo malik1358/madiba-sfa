@@ -86,6 +86,7 @@ import {
   formatEodStockAvailableLabel,
   isEodStockQtyOverAvailable,
 } from "../../lib/eodStock.js";
+import { canonicalizeCatalogItemRow } from "../../lib/itemName.js";
 import {
   buildOrderUnitOptions,
   orderQtyInUnit,
@@ -705,14 +706,26 @@ export default function NewOrderPage() {
     const excludedCodes = new Set();
 
     (itemsMaster || []).forEach((item) => {
-      const code = normalizeCode(item.item_code);
+      const canonical = canonicalizeCatalogItemRow(item);
+      const code = normalizeCode(canonical.item_code);
       if (!code) return;
       const historyFallback = historyCategoryLookup.get(code) || {};
+      const existing = itemMap.get(code);
       const nextItem = {
-        ...item,
+        ...(existing || {}),
+        ...canonical,
         item_code: code,
-        item_name: pickCatalogItemName([historyFallback.item_name, item.item_name], code),
-        category: pickCatalogCategory(historyFallback.category, item.category) || "Unclassified",
+        // Prefer a real display name over a leftover Tally CODE_NAME label.
+        item_name: pickCatalogItemName([
+          historyFallback.item_name,
+          existing?.item_name,
+          canonical.item_name,
+        ], code),
+        category: pickCatalogCategory(
+          historyFallback.category,
+          existing?.category,
+          canonical.category,
+        ) || "Unclassified",
         source: "ITEM_MASTER",
       };
 

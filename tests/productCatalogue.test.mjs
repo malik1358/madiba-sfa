@@ -194,12 +194,17 @@ test("catalogue only displays finite positive regional prices while New Order ke
   assert.equal(isCatalogueProductCode("A003944"), true);
   assert.equal(isCatalogueProductCode("b000122"), true);
   assert.equal(isCatalogueProductCode("LP00656"), true);
+  assert.equal(isCatalogueProductCode("A005215/1"), true);
+  assert.equal(isCatalogueProductCode("a005215/4"), true);
   assert.equal(isCatalogueProductCode("ITEMCOUNT"), false);
   assert.equal(isCatalogueProductCode("NC00143"), false);
+  assert.equal(isCatalogueProductCode("A005215-OLD"), false);
   assert.equal(isVisibleCatalogueItem({ item_code: "A003944" }, 10), true);
   assert.equal(isVisibleCatalogueItem({ item_code: "LP00656" }, 85), true);
+  assert.equal(isVisibleCatalogueItem({ item_code: "A005215/1" }, 142), true);
   assert.equal(isVisibleCatalogueItem({ item_code: "A003944" }, 0), false);
   assert.equal(isVisibleCatalogueItem({ item_code: "NC00143" }, 55), false);
+  assert.equal(isVisibleCatalogueItem({ item_code: "A005215/1" }, 0), false);
   const source = fs.readFileSync(new URL("../app/management/new-order/page.js", import.meta.url), "utf8");
   const selector = source.slice(source.indexOf("  const filteredItems = useMemo("), source.indexOf("  const groupedItems = useMemo("))
     .replace("const filteredItems =", "result =");

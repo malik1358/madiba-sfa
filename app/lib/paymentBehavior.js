@@ -150,6 +150,8 @@ function normalizeRef(value) {
  * Tally sometimes writes the same voucher as BR/2/NFD/425 on a credit-note
  * Ref. No. while sales store BR2/NFD/425 (no slash after the letter prefix).
  * Keep both forms so named CN matching does not miss the real bill.
+ * Also bridge compact PREFIX123 ↔ PREFIX/123 (customer 1171C CN 498/499
+ * Ref NFD1534 / NFD1533 vs sales NFD/1534 / NFD/1533).
  */
 export function voucherRefAliases(value) {
   const raw = normalizeRef(value);
@@ -159,6 +161,14 @@ export function voucherRefAliases(value) {
   aliases.add(raw.replace(/([A-Z]+)\/(\d+)\//g, "$1$2/"));
   // BR2/NFD/425 → BR/2/NFD/425
   aliases.add(raw.replace(/([A-Z]+)(\d+)\//g, "$1/$2/"));
+  // NFD/1533 → NFD1533
+  if (/^[A-Z]+\/\d+$/.test(raw)) {
+    aliases.add(raw.replace("/", ""));
+  }
+  // NFD1533 → NFD/1533
+  if (/^[A-Z]+\d+$/.test(raw)) {
+    aliases.add(raw.replace(/^([A-Z]+)(\d+)$/, "$1/$2"));
+  }
   return [...aliases].filter(Boolean);
 }
 
@@ -565,9 +575,25 @@ export function missingReferencedSalesVouchers(transactions = []) {
       return;
     }
     const voucher = normalizeRef(row?.voucher_number || row?.reference);
-    if (voucher) present.add(voucher);
+    if (!voucher) return;
+    // Present set includes slash aliases so NFD1533 is not "missing" when
+    // active sales already hold NFD/1533 (and the reverse).
+    voucherRefAliases(voucher).forEach((alias) => present.add(alias));
   });
-  return [...needed].filter((ref) => !present.has(ref));
+  const missing = [];
+  const emitted = new Set();
+  for (const ref of needed) {
+    if (present.has(ref)) continue;
+    const aliases = voucherRefAliases(ref);
+    if (aliases.some((alias) => present.has(alias))) continue;
+    // Prefer PREFIX/123 for sales_raw lookups (stored voucher_number form).
+    const preferred = aliases.find((alias) => alias.includes("/")) || ref;
+    if (emitted.has(preferred)) continue;
+    aliases.forEach((alias) => emitted.add(alias));
+    emitted.add(preferred);
+    missing.push(preferred);
+  }
+  return missing;
 }
 
 /**
@@ -740,7 +766,8 @@ export function augmentTransactionsWithMissingReferencedSales(
   source.forEach((row) => {
     if (isCreditNoteTransaction(row)) return;
     const voucher = normalizeRef(row?.voucher_number || row?.reference);
-    if (voucher) existingSaleRefs.add(voucher);
+    if (!voucher) return;
+    voucherRefAliases(voucher).forEach((alias) => existingSaleRefs.add(alias));
   });
 
   const outstandingByRef = new Map();
@@ -1127,10 +1154,10 @@ export function findImmediateCreditNoteReversals(
   }
 
   function noteRefsInvoice(note, invoice) {
-    const named = parseCreditNoteReferences(note.reference);
-    const invoiceRef = normalizeRef(invoice.voucher_number);
-    if (!named.length || !invoiceRef) return false;
-    return named.includes(invoiceRef);
+    const named = new Set(parseCreditNoteReferences(note.reference));
+    const invoiceAliases = voucherRefAliases(invoice.voucher_number);
+    if (!named.size || !invoiceAliases.length) return false;
+    return invoiceAliases.some((alias) => named.has(alias));
   }
 
   function invoiceRefsNote(invoice, note) {

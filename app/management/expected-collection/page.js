@@ -18,8 +18,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Expected Collection", ar: "التحصيل المتوقع" },
   subtitle: {
-    en: "Current month stays the strict BM+Rest estimate. Never-paid / avg >120 use company avg in forward months only; electronics is in months but not the current-month estimate. Legal stays outside.",
-    ar: "الشهر الحالي يبقى تقدير مواد البناء+الباقي الصارم. من لم يسدد ومتوسط >120 يستخدمان متوسط الشركة في أشهر لاحقة فقط؛ الإلكترونيات في الأشهر لكن ليس في تقدير الشهر الحالي. القانوني خارج الأشهر.",
+    en: "Late (overdue before as-of) sits above Current; Current is the rest of this month. Late + Current = strict BM+Rest. Never-paid / avg >120 use company avg in forward months only; electronics is in months but not the current-month estimate. Legal stays outside.",
+    ar: "المتأخر (قبل تاريخ حتى) فوق الحالي؛ الحالي باقي هذا الشهر. المتأخر + الحالي = مواد البناء+الباقي الصارم. من لم يسدد ومتوسط >120 يستخدمان متوسط الشركة في أشهر لاحقة فقط؛ الإلكترونيات في الأشهر لكن ليس في تقدير الشهر الحالي. القانوني خارج الأشهر.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: {
@@ -57,6 +57,7 @@ const TEXT = {
   month: { en: "Month", ar: "الشهر" },
   newInMonth: { en: "New in month", ar: "جديد في الشهر" },
   currentMonth: { en: "Current", ar: "الحالي" },
+  lateMonth: { en: "Late", ar: "متأخر" },
   laterMonth: { en: "Later", ar: "لاحق" },
   detailFor: { en: "Detail for", ar: "التفاصيل لـ" },
   balance: { en: "Outstanding balance", ar: "رصيد المستحقات" },
@@ -83,8 +84,8 @@ const TEXT = {
   signIn: { en: "Please login again.", ar: "يرجى تسجيل الدخول مرة أخرى." },
   all: { en: "All", ar: "الكل" },
   hint: {
-    en: "November/current month is the strict expected-collection estimate (BM+Rest, avg ≤120, overdue still open). Avg days used is max(lifetime, last paid), floored at 60 when both are under 60. Never-paid and avg >120 are scheduled with Rest-dominant company avg (BM and Electronics books excluded) into forward months so they do not inflate the current estimate. Electronics appears in months but is pushed forward when it would otherwise sit in the current month. Legal queue stays outside.",
-    ar: "شهر نوفمبر/الحالي هو تقدير التحصيل الصارم (مواد بناء+الباقي، متوسط ≤120، المتأخر المفتوح). متوسط الأيام المستخدم هو الأعلى بين متوسط العمر وأيام آخر سداد، بحد أدنى 60 إذا كان كلاهما أقل من 60. من لم يسدد ومتوسط >120 يُجدولان بمتوسط عملاء الباقي (بدون مواد بناء والإلكترونيات) في أشهر لاحقة حتى لا يضخّما التقدير الحالي. الإلكترونيات تظهر في الأشهر وتُدفع لاحقاً إن كانت ستقع في الشهر الحالي. الطابور القانوني خارج الشبكة.",
+    en: "Late is overdue open invoices (approx pay before as-of) deducted from the current month and shown as its own row above Current. Current is the remaining due this month. Late + Current still equals the strict BM+Rest estimate (avg ≤120). Avg days used is max(lifetime, last paid), floored at 60 when both are under 60. Never-paid and avg >120 are scheduled with Rest-dominant company avg (BM and Electronics books excluded) into forward months. Electronics appears in months but is pushed forward when it would otherwise sit in the current month. Legal queue stays outside.",
+    ar: "المتأخر هو الفواتير المفتوحة المتأخرة (تقريبي السداد قبل تاريخ حتى) مخصوم من الشهر الحالي ويظهر صفاً منفصلاً فوق الحالي. الحالي هو المتبقي المستحق هذا الشهر. المتأخر + الحالي يساويان تقدير مواد البناء+الباقي الصارم (متوسط ≤120). متوسط الأيام المستخدم هو الأعلى بين متوسط العمر وأيام آخر سداد، بحد أدنى 60 إذا كان كلاهما أقل من 60. من لم يسدد ومتوسط >120 يُجدولان بمتوسط عملاء الباقي في أشهر لاحقة. الإلكترونيات تظهر في الأشهر وتُدفع لاحقاً إن كانت ستقع في الشهر الحالي. الطابور القانوني خارج الشبكة.",
   },
 };
 
@@ -118,8 +119,10 @@ function formatMaybe(value) {
   return String(value);
 }
 
-function monthLabel(monthKey) {
-  const text = String(monthKey || "").slice(0, 7);
+function monthLabel(monthKey, { lateLabel = "Late" } = {}) {
+  const key = String(monthKey || "").trim();
+  if (key === "late") return lateLabel;
+  const text = key.slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(text)) return "—";
   const [year, month] = text.split("-");
   const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -192,9 +195,11 @@ export default function ExpectedCollectionPage() {
         throw new Error(payload?.error || "Unable to load the report.");
       }
       setReport(payload);
-      const firstMonth = Array.isArray(payload?.months) && payload.months[0]
-        ? payload.months[0].monthKey
-        : String(payload?.monthEnd || "").slice(0, 7);
+      const monthList = Array.isArray(payload?.months) ? payload.months : [];
+      const currentMonth = monthList.find((month) => month?.isCurrent);
+      const firstMonth = currentMonth?.monthKey
+        || monthList[0]?.monthKey
+        || String(payload?.monthEnd || "").slice(0, 7);
       setSelectedMonthKey(firstMonth || "");
       setExpandedKeys(new Set());
     } catch (err) {
@@ -217,11 +222,13 @@ export default function ExpectedCollectionPage() {
     if (months.length) {
       return months.map((month) => {
         const tags = [];
+        if (month.isLate) tags.push(t("lateMonth"));
         if (month.isCurrent) tags.push(t("currentMonth"));
         if (month.isNearTerm === false) tags.push(t("laterMonth"));
+        const label = monthLabel(month.monthKey, { lateLabel: t("lateMonth") });
         return {
           monthKey: month.monthKey,
-          monthLabel: `${monthLabel(month.monthKey)}${tags.length ? ` (${tags.join(", ")})` : ""}`,
+          monthLabel: month.isLate ? label : `${label}${tags.length ? ` (${tags.join(", ")})` : ""}`,
           monthEnd: month.monthEnd || "",
           customerCount: month.customerCount ?? 0,
           invoiceCount: month.invoiceCount ?? 0,
@@ -229,6 +236,7 @@ export default function ExpectedCollectionPage() {
           restTotal: month.restTotal || 0,
           total: month.total || 0,
           isCurrent: Boolean(month.isCurrent),
+          isLate: Boolean(month.isLate),
           isNearTerm: month.isNearTerm !== false,
         };
       });
@@ -245,6 +253,7 @@ export default function ExpectedCollectionPage() {
       restTotal: report.restTotal || 0,
       total: report.total || 0,
       isCurrent: true,
+      isLate: false,
       isNearTerm: true,
     }];
   }, [months, report, t]);
@@ -360,9 +369,12 @@ export default function ExpectedCollectionPage() {
         customerCount: report?.customerCount || 0,
         invoiceCount: report?.invoiceCount || 0,
         isCurrent: true,
+        isLate: false,
       };
     }
-    return months.find((month) => month.monthKey === selectedMonthKey) || months[0];
+    return months.find((month) => month.monthKey === selectedMonthKey)
+      || months.find((month) => month.isCurrent)
+      || months[0];
   }, [months, selectedMonthKey, report]);
 
   const rows = useMemo(
@@ -536,10 +548,14 @@ export default function ExpectedCollectionPage() {
                   <tbody>
                     {visibleHorizonRows.map((month, index) => {
                       const active = month.monthKey === activeMonth?.monthKey;
+                      const rowClass = [
+                        active || month.isCurrent ? "moduleBiMonthCell--current" : "",
+                        month.isLate ? "moduleBiMonthCell--down" : "",
+                      ].filter(Boolean).join(" ") || undefined;
                       return (
                         <tr
                           key={month.monthKey || month.monthEnd || index}
-                          className={active ? "moduleBiMonthCell--current" : undefined}
+                          className={rowClass}
                         >
                           <td>
                             <button
@@ -547,8 +563,8 @@ export default function ExpectedCollectionPage() {
                               className="moduleInlineButton"
                               onClick={() => selectMonth(month.monthKey)}
                             >
-                              {monthLabel(month.monthKey)}
-                              {month.isCurrent ? ` (${t("currentMonth")})` : ""}
+                              {monthLabel(month.monthKey, { lateLabel: t("lateMonth") })}
+                              {month.isLate ? "" : month.isCurrent ? ` (${t("currentMonth")})` : ""}
                               {month.isNearTerm === false ? ` (${t("laterMonth")})` : ""}
                             </button>
                           </td>
@@ -638,7 +654,7 @@ export default function ExpectedCollectionPage() {
 
           <section className="moduleSection">
             <div className="moduleSectionHeader">
-              <h2>{t("detailFor")}: {monthLabel(activeMonth?.monthKey)}</h2>
+              <h2>{t("detailFor")}: {monthLabel(activeMonth?.monthKey, { lateLabel: t("lateMonth") })}</h2>
               <span>{visibleRows.length}</span>
               {months.map((month) => (
                 <button
@@ -648,8 +664,8 @@ export default function ExpectedCollectionPage() {
                   aria-pressed={month.monthKey === activeMonth?.monthKey}
                   onClick={() => selectMonth(month.monthKey)}
                 >
-                  {monthLabel(month.monthKey)}
-                  {month.isCurrent ? ` (${t("currentMonth")})` : ""}
+                  {monthLabel(month.monthKey, { lateLabel: t("lateMonth") })}
+                  {month.isLate ? "" : month.isCurrent ? ` (${t("currentMonth")})` : ""}
                   {month.isNearTerm === false ? ` (${t("laterMonth")})` : ""}
                 </button>
               ))}

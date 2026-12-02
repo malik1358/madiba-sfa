@@ -35,7 +35,11 @@ import {
   patchCollectionQueuesWithOptimisticVisit,
   resolveCollectionVisitNumberForDay,
 } from "../../lib/collectionOffline";
-import { listOfflineQueue } from "../../lib/offlineSyncQueue";
+import {
+  isCollectionVisitQueueItem,
+  listOfflineQueue,
+  requeueFailedOfflineItems,
+} from "../../lib/offlineSyncQueue";
 import {
   fetchCollectionQueuesCached,
   collectionQueuesHaveRows,
@@ -321,8 +325,8 @@ const TEXT = {
     ar: "عرض قائمة التحصيل المحفوظة أثناء إعادة الاتصال بالخادم.",
   },
   pendingSyncBanner: {
-    en: "visits waiting to sync",
-    ar: "زيارات بانتظار المزامنة",
+    en: "visits waiting to sync (Funds Received keeps retrying until the server has the money)",
+    ar: "زيارات بانتظار المزامنة (استلام المبلغ يستمر بالمحاولة حتى يصل للخادم)",
   },
   pendingSyncBadge: { en: "Pending sync", ar: "بانتظار المزامنة" },
   cacheRefreshing: {
@@ -609,8 +613,15 @@ async function buildVisitReportText(row, t) {
 }
 
 async function countCollectionPendingSync() {
-  const pending = await listOfflineQueue("pending");
-  return pending.filter((item) => item.metadata?.type === "collection_visit").length;
+  const [pending, failed] = await Promise.all([
+    listOfflineQueue("pending"),
+    listOfflineQueue("failed"),
+  ]);
+  return [...pending, ...failed].filter(isCollectionVisitQueueItem).length;
+}
+
+async function requeueFailedCollectionVisits() {
+  return requeueFailedOfflineItems(isCollectionVisitQueueItem);
 }
 
 const COLLECTION_TRANSLATE_TIMEOUT_MS = 2500;
@@ -1618,13 +1629,25 @@ export default function PaymentCollectionsView({ view = "due" }) {
     // "No saved collection queue" error stayed up. Reload whenever reconnect
     // finds an error, an offline banner, or an empty queue.
     const onOnline = () => {
-      void refreshPendingSyncCount();
-      const needsReload = Boolean(errorRef.current)
-        || queueOfflineRef.current
-        || !queueHasRows(queuesRef.current);
-      if (needsReload) {
-        void loadQueue(activeRowKeyRef.current);
-      }
+      void (async () => {
+        try {
+          await requeueFailedCollectionVisits();
+          const supabase = getSupabaseClient();
+          const session = supabase ? await resolveAuthSession(supabase, 4000) : null;
+          if (session?.access_token) {
+            await processOfflineQueue(async () => session.access_token);
+          }
+        } catch {
+          // Best-effort: still refresh the pending count below.
+        }
+        await refreshPendingSyncCount();
+        const needsReload = Boolean(errorRef.current)
+          || queueOfflineRef.current
+          || !queueHasRows(queuesRef.current);
+        if (needsReload) {
+          void loadQueue(activeRowKeyRef.current);
+        }
+      })();
     };
 
     window.addEventListener("madiba-mobile-snapshot-hydrated", onSnapshotHydrated);

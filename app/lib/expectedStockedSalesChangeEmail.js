@@ -324,7 +324,7 @@ export function buildExpectedStockedSalesChangeEmail({
   <p style="margin:0 0 16px;"><a href="${escapeHtml(reportUrl)}">Open Expected Stocked Sales report</a></p>
   ${moverTable("Items that increased expected sales", change.increases, itemLimit)}
   ${moverTable("Items that decreased expected sales", change.decreases, itemLimit)}
-  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. LP* excluded. Sent only when the GP &gt; 0% expected sales total changes.</p>
+  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items (codes not starting with A) excluded. Sent only when the GP &gt; 0% expected sales total changes.</p>
 </div>`;
 
   const textLines = [

@@ -10,10 +10,14 @@ import {
 } from "../app/lib/expectedStockedSales.js";
 import { resolveCanonicalItemCode } from "../app/lib/itemCodeAliases.js";
 
-test("LP item codes are local products", () => {
+test("non-A item codes are local products", () => {
   assert.equal(isLocalProductItemCode("LP00318"), true);
   assert.equal(isLocalProductItemCode("lp100"), true);
+  assert.equal(isLocalProductItemCode("TIMBER"), true);
+  assert.equal(isLocalProductItemCode("B000122"), true);
   assert.equal(isLocalProductItemCode("A004101"), false);
+  assert.equal(isLocalProductItemCode("A005215/1"), false);
+  assert.equal(isLocalProductItemCode("a004075"), false);
 });
 
 test("detects seasonal calendar months from company peaks above median", () => {
@@ -87,6 +91,10 @@ test("buildExpectedStockedSalesReport applies GP, LP, and seasonal filters", () 
     { transaction_date: "2026-05-20", item_code: "LP001", item_name: "Local", category: "Building Material", quantity: 10, sales_amount: 1000, profit_amount: 300 },
     { transaction_date: "2026-09-20", item_code: "LP001", item_name: "Local", category: "Building Material", quantity: 50, sales_amount: 5000, profit_amount: 1500 },
 
+    // Word-code local item (no A prefix) — excluded.
+    { transaction_date: "2026-05-22", item_code: "TIMBER", item_name: "Timber Wood 100mm", category: "Building Material", quantity: 10, sales_amount: 2000, profit_amount: 600 },
+    { transaction_date: "2026-09-22", item_code: "TIMBER", item_name: "Timber Wood 100mm", category: "Building Material", quantity: 40, sales_amount: 8000, profit_amount: 2400 },
+
     // Current incomplete month — ignored.
     { transaction_date: "2026-11-02", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 5, sales_amount: 50, profit_amount: 10 },
   ];
@@ -97,6 +105,7 @@ test("buildExpectedStockedSalesReport applies GP, LP, and seasonal filters", () 
   assert.equal(report.summary.itemCount, 2);
   assert.equal(report.rows.some((row) => row.itemCode === "A300"), false);
   assert.equal(report.rows.some((row) => row.itemCode.startsWith("LP")), false);
+  assert.equal(report.rows.some((row) => row.itemCode === "TIMBER"), false);
 
   const pen = report.rows.find((row) => row.itemCode === "A100");
   assert.equal(pen.expectedMonth, "2026-06");

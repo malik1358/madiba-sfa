@@ -2,7 +2,7 @@
  * Expected monthly sales if every qualifying item is in stock.
  * Per item: second-highest completed monthly net sales after excluding
  * company seasonal peak months. Items need lifetime GP% > 10%.
- * Local-product codes (LP*) are excluded.
+ * Local items (codes that do not start with A) are excluded.
  */
 
 import { monthKeyFromDateKey, salesDateKey } from "./categoryGrowth.js";
@@ -75,9 +75,14 @@ export function normalizeExpectedStockedItemCode(value) {
   return normalizeReportItemCode(value);
 }
 
-/** Local products (building / local pack) — excluded from this report. */
+/**
+ * Local / non-import catalogue items — excluded from this report.
+ * Import SKUs use A-prefix codes (A004101, A005215/1). Anything else
+ * (LP*, TIMBER, B…, word codes) is treated as local and dropped.
+ */
 export function isLocalProductItemCode(value) {
-  return /^LP/i.test(normalizeExpectedStockedItemCode(value));
+  const code = normalizeExpectedStockedItemCode(value);
+  return !code || !code.startsWith("A");
 }
 
 /**

@@ -12,6 +12,39 @@ import { addDaysToDateKey } from "./scheduleDateWindow.js";
 export const EXPECTED_COLLECTION_HORIZON_MONTHS = 3;
 export const EXPECTED_COLLECTION_MAX_MONTHS = 12;
 export const EXPECTED_COLLECTION_COMPANY_AVG_FALLBACK_DAYS = 60;
+/** Synthetic horizon row key for overdue invoices deducted from the current month. */
+export const EXPECTED_COLLECTION_LATE_MONTH_KEY = "late";
+
+/**
+ * Split current-month rows into overdue (approx pay before as-of) vs still due this month.
+ * Late amounts are shown as their own horizon row above Current; KPI/current total stays
+ * late + remaining (strict BM+Rest estimate unchanged).
+ */
+export function splitExpectedCollectionCurrentMonthLates(rows = [], {
+  asOf = "",
+  currentMonthKey = "",
+  currentMonthEnd = "",
+} = {}) {
+  const asOfDay = String(asOf || currentMonthEnd || "").slice(0, 10);
+  const lateRows = [];
+  const currentRows = [];
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    const pay = String(row?.approxPayDate || "").slice(0, 10);
+    if (asOfDay && /^\d{4}-\d{2}-\d{2}$/.test(pay) && pay < asOfDay) {
+      lateRows.push({ ...row, isLate: true });
+    } else {
+      currentRows.push(row);
+    }
+  });
+  const priorMonthKey = shiftMonthKey(String(currentMonthKey || "").slice(0, 7), -1);
+  const priorMonthEnd = priorMonthKey ? (lastDayOfMonth(priorMonthKey) || "") : "";
+  return {
+    lateRows: sortExpectedCollectionRows(lateRows),
+    currentRows: sortExpectedCollectionRows(currentRows),
+    asOf: asOfDay,
+    priorMonthEnd,
+  };
+}
 
 function money(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -683,18 +716,63 @@ export function buildExpectedCollectionHorizonReport(invoices = [], options = {}
   );
   const horizonMonths = resolveExpectedCollectionMonthEnds(options.monthEnd, monthCount);
 
-  const months = horizonMonths.map((horizon) => {
+  const asOfDay = String(
+    options.asOf || options.todayIso || String(options.monthEnd || "").slice(0, 10),
+  ).slice(0, 10);
+
+  const months = [];
+  horizonMonths.forEach((horizon) => {
     const rows = sortExpectedCollectionRows(classified.rowsByMonth.get(horizon.monthKey) || []);
-    return {
+    if (horizon.isCurrent) {
+      const { lateRows, currentRows, priorMonthEnd } = splitExpectedCollectionCurrentMonthLates(rows, {
+        asOf: asOfDay,
+        currentMonthKey: horizon.monthKey,
+        currentMonthEnd: horizon.monthEnd,
+      });
+      if (lateRows.length) {
+        months.push({
+          ...summarizeExpectedCollectionRows(lateRows, {
+            monthKey: EXPECTED_COLLECTION_LATE_MONTH_KEY,
+            monthEnd: priorMonthEnd || asOfDay,
+            afterMonthEnd: "",
+            offset: -1,
+            isCurrent: false,
+          }),
+          isLate: true,
+          isNearTerm: true,
+          sourceMonthKey: horizon.monthKey,
+        });
+      }
+      months.push({
+        ...summarizeExpectedCollectionRows(currentRows, {
+          monthKey: horizon.monthKey,
+          monthEnd: horizon.monthEnd,
+          afterMonthEnd: horizon.afterMonthEnd,
+          offset: horizon.offset,
+          isCurrent: true,
+        }),
+        isLate: false,
+        isNearTerm: horizon.isNearTerm,
+        // Strict current-month estimate still includes overdue (late + remaining).
+        strictTotal: money(
+          lateRows.reduce((sum, row) => sum + Number(row.amount || 0), 0)
+          + currentRows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
+        ),
+        strictRows: sortExpectedCollectionRows([...lateRows, ...currentRows]),
+      });
+      return;
+    }
+    months.push({
       ...summarizeExpectedCollectionRows(rows, {
         monthKey: horizon.monthKey,
         monthEnd: horizon.monthEnd,
         afterMonthEnd: horizon.afterMonthEnd,
         offset: horizon.offset,
-        isCurrent: horizon.isCurrent,
+        isCurrent: false,
       }),
+      isLate: false,
       isNearTerm: horizon.isNearTerm,
-    };
+    });
   });
 
   let cumulativeTotal = 0;
@@ -726,22 +804,34 @@ export function buildExpectedCollectionHorizonReport(invoices = [], options = {}
     };
   });
 
-  const current = withCumulative[0] || summarizeExpectedCollectionRows([], {
-    monthEnd: String(options.monthEnd || "").slice(0, 10),
-    isCurrent: true,
-  });
+  const currentMonth = withCumulative.find((month) => month.isCurrent)
+    || withCumulative[0]
+    || summarizeExpectedCollectionRows([], {
+      monthEnd: String(options.monthEnd || "").slice(0, 10),
+      isCurrent: true,
+    });
+  const strictRows = Array.isArray(currentMonth.strictRows)
+    ? currentMonth.strictRows
+    : (currentMonth.rows || []);
+  const strictTotal = Number.isFinite(Number(currentMonth.strictTotal))
+    ? money(currentMonth.strictTotal)
+    : money(Number(currentMonth.total || 0));
+  const strictBmTotal = money(strictRows.reduce((sum, row) => sum + Number(row.bmValue || 0), 0));
+  const strictRestTotal = money(strictRows.reduce((sum, row) => sum + Number(row.restValue || 0), 0));
+  const strictCustomerCodes = new Set(strictRows.map((row) => row.customerCode).filter(Boolean));
   const excludedTotal = money(Number(classified.excluded.legal.pendingAmount || 0));
   const expectedInMonths = cumulativeTotal;
   const laterTotal = money(expectedInMonths - nearTermTotal);
 
   return {
-    monthEnd: current.monthEnd,
-    total: current.total,
-    bmTotal: current.bmTotal,
-    restTotal: current.restTotal,
-    customerCount: current.customerCount,
-    invoiceCount: current.invoiceCount,
-    rows: current.rows,
+    monthEnd: currentMonth.monthEnd,
+    // Top-level current figures stay KPI-aligned (late + remaining).
+    total: strictTotal,
+    bmTotal: strictBmTotal,
+    restTotal: strictRestTotal,
+    customerCount: strictCustomerCodes.size,
+    invoiceCount: strictRows.length,
+    rows: strictRows,
     months: withCumulative,
     companyAvgDays: classified.companyAvgDays,
     reconciliation: {

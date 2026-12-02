@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import {
   buildExpectedCollectionDetailRows,
   buildExpectedCollectionHorizonReport,
+  EXPECTED_COLLECTION_LATE_MONTH_KEY,
   groupExpectedCollectionRowsByCustomer,
   groupExpectedCollectionRowsBySalesman,
   resolveCompanyAvgCollectionDays,
   resolveExpectedCollectionMonthEnds,
+  splitExpectedCollectionCurrentMonthLates,
 } from "../app/lib/expectedCollectionReport.js";
 import { buildCustomerCategoryMixFromSalesRows } from "../app/lib/expectedCollectionReportServer.js";
 import { isOpenInvoiceExpectedThisMonth } from "../app/lib/kpiUploadSummaryCategories.js";
@@ -289,26 +291,94 @@ test("buildExpectedCollectionHorizonReport splits current and next two months", 
       ["1003", { buildingMaterial: 50, electronics: 0, rest: 50 }],
     ]),
     monthEnd: "2026-11-30",
+    asOf: "2026-11-30",
   });
 
-  assert.equal(report.months.length, 3);
+  // Approx pay 2026-11-14 is before asOf → Late row above Current.
+  assert.equal(report.months.length, 4);
   assert.equal(report.total, 1000);
   assert.equal(report.invoiceCount, 1);
+  assert.equal(report.months[0].monthKey, EXPECTED_COLLECTION_LATE_MONTH_KEY);
+  assert.equal(report.months[0].isLate, true);
   assert.equal(report.months[0].total, 1000);
   assert.equal(report.months[0].cumulativeTotal, 1000);
-  assert.equal(report.months[1].total, 400);
-  assert.equal(report.months[1].rows[0].refNo, "DEC");
-  assert.equal(report.months[1].cumulativeTotal, 1400);
-  assert.equal(report.months[2].total, 250);
-  assert.equal(report.months[2].cumulativeTotal, 1650);
-  assert.equal(report.months[2].cumulativeInvoiceCount, 3);
-  assert.equal(report.months[2].cumulativeCustomerCount, 3);
+  assert.equal(report.months[1].isCurrent, true);
+  assert.equal(report.months[1].total, 0);
+  assert.equal(report.months[1].strictTotal, 1000);
+  assert.equal(report.months[2].total, 400);
+  assert.equal(report.months[2].rows[0].refNo, "DEC");
+  assert.equal(report.months[2].cumulativeTotal, 1400);
+  assert.equal(report.months[3].total, 250);
+  assert.equal(report.months[3].cumulativeTotal, 1650);
+  assert.equal(report.months[3].cumulativeInvoiceCount, 3);
+  assert.equal(report.months[3].cumulativeCustomerCount, 3);
   assert.equal(report.reconciliation.totalPending, 1650);
   assert.equal(report.reconciliation.expectedInMonths, 1650);
   assert.equal(report.reconciliation.nearTermTotal, 1650);
   assert.equal(report.reconciliation.laterTotal, 0);
   assert.equal(report.reconciliation.excludedTotal, 0);
   assert.equal(report.reconciliation.accountedTotal, 1650);
+});
+
+test("splitExpectedCollectionCurrentMonthLates deducts overdue before as-of", () => {
+  const split = splitExpectedCollectionCurrentMonthLates([
+    { refNo: "LATE", approxPayDate: "2026-11-20", amount: 500, customerCode: "1" },
+    { refNo: "DUE", approxPayDate: "2026-12-15", amount: 300, customerCode: "2" },
+    { refNo: "TODAY", approxPayDate: "2026-12-02", amount: 100, customerCode: "3" },
+  ], {
+    asOf: "2026-12-02",
+    currentMonthKey: "2026-12",
+    currentMonthEnd: "2026-12-31",
+  });
+  assert.deepEqual(split.lateRows.map((row) => row.refNo), ["LATE"]);
+  assert.deepEqual(split.currentRows.map((row) => row.refNo).sort(), ["DUE", "TODAY"]);
+  assert.equal(split.priorMonthEnd, "2026-11-30");
+});
+
+test("buildExpectedCollectionHorizonReport keeps due-this-month on Current and overdue on Late", () => {
+  const report = buildExpectedCollectionHorizonReport([
+    {
+      customer_code: "1001",
+      customer_name: "Already late",
+      salesman: "Ahmed",
+      ref_no: "LATE1",
+      invoice_date: "2026-09-20",
+      pending_amount: 800,
+    },
+    {
+      customer_code: "1002",
+      customer_name: "Due later in Dec",
+      salesman: "Ahmed",
+      ref_no: "DUE1",
+      invoice_date: "2026-10-20",
+      pending_amount: 500,
+    },
+  ], {
+    avgDaysByCustomer: new Map([
+      ["1001", 60],
+      ["1002", 60],
+    ]),
+    customerMix: new Map([
+      ["1001", { buildingMaterial: 100, electronics: 0, rest: 0 }],
+      ["1002", { buildingMaterial: 0, electronics: 0, rest: 100 }],
+    ]),
+    monthEnd: "2026-12-31",
+    asOf: "2026-12-02",
+  });
+
+  // 1001: 2026-09-20 + 60 = 2026-11-19 → Late
+  // 1002: 2026-10-20 + 60 = 2026-12-19 → Current
+  const late = report.months.find((month) => month.isLate);
+  const current = report.months.find((month) => month.isCurrent);
+  assert.ok(late);
+  assert.ok(current);
+  assert.equal(late.total, 800);
+  assert.equal(late.rows[0].refNo, "LATE1");
+  assert.equal(current.total, 500);
+  assert.equal(current.rows[0].refNo, "DUE1");
+  assert.equal(report.total, 1300);
+  assert.equal(current.strictTotal, 1300);
+  assert.equal(report.months[0].monthKey, EXPECTED_COLLECTION_LATE_MONTH_KEY);
 });
 
 test("resolveCompanyAvgCollectionDays means eligible customer avgs", () => {
@@ -412,14 +482,23 @@ test("buildExpectedCollectionHorizonReport keeps current month strict and forwar
   });
 
   assert.equal(report.companyAvgDays, 60);
-  // Current month stays strict BM+Rest only: 1000 (N1) + 400 (E1 BM) = 1400
-  assert.equal(report.months[0].total, 1400);
+  // Strict current = Late + Current remaining: 1000 (N1) + 400 (E1 BM) = 1400
+  // N1 approx 2026-11-14 and E1 BM approx 2026-11-10 are both before asOf 11-20 → Late
+  const late = report.months.find((month) => month.isLate);
+  const current = report.months.find((month) => month.isCurrent);
+  assert.ok(late);
+  assert.ok(current);
+  assert.equal(late.total, 1400);
+  assert.equal(current.total, 0);
+  assert.equal(current.strictTotal, 1400);
   assert.equal(report.total, 1400);
   // Proxies + electronics are forwarded out of November (asOf 11-20 + 60 → Jan 19)
   assert.equal(report.reconciliation.proxyPlaced.neverPaid.pendingAmount, 500);
   assert.equal(report.reconciliation.proxyPlaced.avgOver120.pendingAmount, 700);
-  assert.equal(report.months[0].rows.some((row) => row.refNo === "NP1"), false);
-  assert.equal(report.months[0].rows.some((row) => row.placementReason === "electronics"), false);
+  assert.equal(late.rows.some((row) => row.refNo === "NP1"), false);
+  assert.equal(late.rows.some((row) => row.placementReason === "electronics"), false);
+  assert.equal(current.rows.some((row) => row.refNo === "NP1"), false);
+  assert.equal(current.rows.some((row) => row.placementReason === "electronics"), false);
   const january = report.months.find((month) => month.monthKey === "2027-01");
   assert.ok(january);
   assert.equal(january.total, 1800); // 500 + 700 + 600 electronics

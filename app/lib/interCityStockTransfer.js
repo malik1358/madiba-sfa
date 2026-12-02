@@ -54,6 +54,7 @@ export function normalizeInterCityItemCode(value) {
 /**
  * Drop Tally section titles (e.g. NON FOOD DIVISION, RIYADH W/H 1), non-catalogue
  * codes, and building-material items (category/name — same as catalogue / Missing Photos).
+ * Category may come from EOD, recent sales, or items_master fallback.
  */
 export function isInterCityExcludedItem({
   itemCode = "",
@@ -72,6 +73,32 @@ export function isInterCityExcludedItem({
 export function categoryByItemCodeFromSales(saleRows = []) {
   const byCode = new Map();
   (saleRows || []).forEach((row) => {
+    const code = normalizeInterCityItemCode(row?.item_code || row?.itemCode);
+    const category = String(row?.category || "").trim();
+    if (!code || !category || byCode.has(code)) return;
+    byCode.set(code, category);
+  });
+  return byCode;
+}
+
+/** Merge category maps; earlier maps win so sales can override master fallback. */
+export function mergeItemCategoryMaps(...maps) {
+  const byCode = new Map();
+  (maps || []).forEach((source) => {
+    if (!(source instanceof Map)) return;
+    source.forEach((category, code) => {
+      const normalizedCode = normalizeInterCityItemCode(code);
+      const normalizedCategory = String(category || "").trim();
+      if (!normalizedCode || !normalizedCategory || byCode.has(normalizedCode)) return;
+      byCode.set(normalizedCode, normalizedCategory);
+    });
+  });
+  return byCode;
+}
+
+export function categoryByItemCodeFromMaster(masterRows = []) {
+  const byCode = new Map();
+  (masterRows || []).forEach((row) => {
     const code = normalizeInterCityItemCode(row?.item_code || row?.itemCode);
     const category = String(row?.category || "").trim();
     if (!code || !category || byCode.has(code)) return;
@@ -126,7 +153,8 @@ export function stockQtyPositive(value) {
 /**
  * Items with stock in one place and none in the other:
  * Riyadh ↔ Dammam, Riyadh warehouse → Store (Dukan), and Store → Riyadh warehouse.
- * Building-material items (category or name pattern) are omitted. LP* alone is not BM.
+ * Building-material items (category or name pattern) are omitted. LP* alone is not BM;
+ * use sales/items_master category or timber/board name patterns (e.g. Red Meranti).
  * @returns {{ riyadhToDammam: object[], dammamToRiyadh: object[], riyadhToStore: object[], storeToRiyadh: object[] }}
  */
 export function findInterCityStockImbalances(stockRows = [], { categoryByCode = null } = {}) {
@@ -400,17 +428,19 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
   });
 }
 
-export function summarizeInterCityStockCoverage(stockRows = []) {
+export function summarizeInterCityStockCoverage(stockRows = [], options = {}) {
   let riyadhItems = 0;
   let dammamItems = 0;
   let storeItems = 0;
   let bothItems = 0;
   let skippedNonCatalogue = 0;
+  const categories = options.categoryByCode instanceof Map ? options.categoryByCode : null;
   (stockRows || []).forEach((row) => {
     const itemCode = normalizeInterCityItemCode(row?.itemCode || row?.item_code);
     const itemName = String(row?.itemName || row?.item_name || itemCode).trim() || itemCode;
     if (!itemCode) return;
-    if (isInterCityExcludedItem({ itemCode, itemName, category: row?.category || "" })) {
+    const category = String(row?.category || categories?.get(itemCode) || "").trim();
+    if (isInterCityExcludedItem({ itemCode, itemName, category })) {
       skippedNonCatalogue += 1;
       return;
     }
@@ -431,18 +461,25 @@ export function summarizeInterCityStockCoverage(stockRows = []) {
 export function buildInterCityStockTransferReport({
   stockRows = [],
   saleRows = [],
+  masterCategoryRows = [],
+  categoryByCode: categoryByCodeOverride = null,
   now = new Date(),
   stockDate = "",
   citiesPresent = [],
   fileName = "",
 } = {}) {
   const window = resolveInterCitySalesWindow({ now });
-  const categoryByCode = categoryByItemCodeFromSales(saleRows);
+  const categoryByCode = categoryByCodeOverride instanceof Map
+    ? categoryByCodeOverride
+    : mergeItemCategoryMaps(
+      categoryByItemCodeFromSales(saleRows),
+      categoryByItemCodeFromMaster(masterCategoryRows),
+    );
   const windowSaleRows = (saleRows || []).filter((row) => {
     const date = String(row?.transaction_date || "").trim().slice(0, 10);
     return date && date >= window.fromDate && date <= window.toDate;
   });
-  const coverage = summarizeInterCityStockCoverage(stockRows);
+  const coverage = summarizeInterCityStockCoverage(stockRows, { categoryByCode });
   const imbalances = findInterCityStockImbalances(stockRows, { categoryByCode });
   const peaks = buildPeakWeeklySalesByItemCity(windowSaleRows);
   const riyadhToDammam = decorateInterCityTransferRows(imbalances.riyadhToDammam, peaks);

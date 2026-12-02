@@ -56,6 +56,16 @@ test('isBuildingMaterialItem hides unclassified boards, ladders, and fans', () =
     category: 'Unclassified',
   }), true);
   assert.equal(isBuildingMaterialItem({
+    item_code: 'LP00030',
+    item_name: 'Red Meranti 52 X 26 X 430',
+    category: 'Unclassified',
+  }), true);
+  assert.equal(isBuildingMaterialItem({
+    item_code: 'LP00039',
+    item_name: 'Softwood 2X2"X4mtr (Austria/Germany)',
+    category: 'Unclassified',
+  }), true);
+  assert.equal(isBuildingMaterialItem({
     item_code: 'LP00268',
     item_name: 'Steel Mesh 1X2MtrX3MM',
     category: 'Unclassified',

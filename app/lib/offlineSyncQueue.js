@@ -161,6 +161,42 @@ export async function countPendingOfflineQueue() {
   return rows.length;
 }
 
+export function isCollectionVisitQueueItem(item) {
+  const type = String(item?.metadata?.type || "").trim().toLowerCase();
+  if (type === "collection_visit") return true;
+  return String(item?.url || "").includes("/api/payment-collections");
+}
+
+/** Pending + failed — used so abandoned collection syncs stay visible. */
+export async function countUnresolvedOfflineQueue() {
+  const [pending, failed] = await Promise.all([
+    listOfflineQueue("pending"),
+    listOfflineQueue("failed"),
+  ]);
+  return pending.length + failed.length;
+}
+
+/**
+ * Move failed queue rows back to pending so money-critical collection visits
+ * keep retrying after a deploy or reconnect. Optional predicate filters rows.
+ */
+export async function requeueFailedOfflineItems(predicate = null) {
+  const failed = await listOfflineQueue("failed");
+  let count = 0;
+  for (const item of failed) {
+    if (typeof predicate === "function" && !predicate(item)) continue;
+    await markQueueItem(item, {
+      status: "pending",
+      lastError: String(item.lastError || "").trim(),
+    });
+    count += 1;
+  }
+  if (count > 0 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("madiba-offline-queue-changed"));
+  }
+  return count;
+}
+
 export async function getOfflineQueueItem(queueId) {
   const id = String(queueId || "").trim();
   if (!id) return null;
@@ -213,9 +249,13 @@ async function rebuildFormData(item) {
     formData.append(key, String(value ?? ""));
   });
 
+  const missingFileNames = [];
   for (const file of item.files || []) {
     const stored = await readBlobPart(file.blobId);
-    if (!stored?.buffer) continue;
+    if (!stored?.buffer) {
+      missingFileNames.push(String(file.name || file.fileName || "attachment"));
+      continue;
+    }
     const fileName = stored.fileName || file.fileName || `${file.name}.bin`;
     const mimeType = resolveUploadContentType(
       {
@@ -226,6 +266,12 @@ async function rebuildFormData(item) {
     );
     const blob = new Blob([stored.buffer], { type: mimeType });
     formData.append(file.name, blob, fileName);
+  }
+
+  // Prefer saving the money/visit fields over abandoning the whole sync when
+  // IndexedDB lost a receipt blob (Funds Received still posts without the file).
+  if (missingFileNames.length > 0 && isCollectionVisitQueueItem(item)) {
+    formData.append("offlineAttachmentMissing", missingFileNames.join(","));
   }
 
   return formData;
@@ -321,10 +367,15 @@ export async function processOfflineQueue(getAccessToken, options = {}) {
       processed += 1;
     } catch (error) {
       failed += 1;
+      const attempts = Number(item.attempts || 0) + 1;
+      // Never abandon collection visits: WhatsApp can already show the save while
+      // a flaky upload keeps failing. Marking "failed" hid them from the pending
+      // badge so the 10k Funds Received looked like it disappeared.
+      const keepRetrying = isCollectionVisitQueueItem(item);
       await markQueueItem(item, {
-        attempts: Number(item.attempts || 0) + 1,
+        attempts,
         lastError: String(error?.message || error || "Sync failed"),
-        status: Number(item.attempts || 0) >= 4 ? "failed" : "pending",
+        status: keepRetrying || attempts < 5 ? "pending" : "failed",
       });
     }
   }

@@ -152,8 +152,8 @@ function cacheKeyFor(customerCode, scope, { fullHistory = false } = {}) {
   }
 
   const historySuffix = fullHistory ? ":full" : "";
-  // s26: pre-history receipts (before first sale) stay unmatched — 1620 NSTC JVs.
-  return `customer_history_cache:${normalizeCode(customerCode)}:${scopeHash.toString(36)}:s26${historySuffix}`;
+  // s27: force reload after 1171C CN 498/499 ↔ NFD/1533–1534 restore (was s26).
+  return `customer_history_cache:${normalizeCode(customerCode)}:${scopeHash.toString(36)}:s27${historySuffix}`;
 }
 
 function parseJson(value) {

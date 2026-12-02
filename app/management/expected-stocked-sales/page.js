@@ -18,8 +18,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Expected Stocked Sales", ar: "المبيعات المتوقعة مع توفر المخزون" },
   subtitle: {
-    en: "Expected monthly sales if every qualifying item is in stock: each item’s second-highest completed month after company seasonal peaks are removed. Main view uses lifetime GP above 10%; a second view includes every item sold at a profit (GP above 0%). Local products (LP*) are excluded.",
-    ar: "المبيعات الشهرية المتوقعة إذا توفرت كل الأصناف المؤهلة: ثاني أعلى شهر مكتمل لكل صنف بعد استبعاد أشهر الذروة الموسمية. العرض الرئيسي لهامش أعلى من 10%، وعرض ثانٍ لكل صنف بُيع بربح (هامش أعلى من 0%). أصناف LP* مستثناة.",
+    en: "Expected monthly sales if every qualifying item is in stock: each item’s second-highest completed month after company seasonal peaks are removed. Main view uses lifetime GP above 10%; a second view includes every item sold at a profit (GP above 0%). Local items (codes not starting with A) are excluded.",
+    ar: "المبيعات الشهرية المتوقعة إذا توفرت كل الأصناف المؤهلة: ثاني أعلى شهر مكتمل لكل صنف بعد استبعاد أشهر الذروة الموسمية. العرض الرئيسي لهامش أعلى من 10%، وعرض ثانٍ لكل صنف بُيع بربح (هامش أعلى من 0%). الأصناف المحلية (الأكواد التي لا تبدأ بـ A) مستثناة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },

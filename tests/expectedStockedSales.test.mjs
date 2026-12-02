@@ -10,11 +10,15 @@ import {
 } from "../app/lib/expectedStockedSales.js";
 import { resolveCanonicalItemCode } from "../app/lib/itemCodeAliases.js";
 
-test("non-A item codes are local products", () => {
+test("non-A0 item codes are local products", () => {
   assert.equal(isLocalProductItemCode("LP00318"), true);
   assert.equal(isLocalProductItemCode("lp100"), true);
   assert.equal(isLocalProductItemCode("TIMBER"), true);
   assert.equal(isLocalProductItemCode("B000122"), true);
+  assert.equal(isLocalProductItemCode("ACTI9"), true);
+  assert.equal(isLocalProductItemCode("ACCESS"), true);
+  assert.equal(isLocalProductItemCode("ABS"), true);
+  assert.equal(isLocalProductItemCode("A"), true);
   assert.equal(isLocalProductItemCode("A004101"), false);
   assert.equal(isLocalProductItemCode("A005215/1"), false);
   assert.equal(isLocalProductItemCode("a004075"), false);
@@ -61,60 +65,63 @@ test("second highest month is used when at least two eligible months exist", () 
   assert.equal(picked.eligibleMonthCount, 3);
 });
 
-test("buildExpectedStockedSalesReport applies GP, LP, and seasonal filters", () => {
+test("buildExpectedStockedSalesReport applies GP, A0, and seasonal filters", () => {
   const now = new Date("2026-11-14T08:00:00+03:00");
   const rows = [
     // Company peaks in Aug/Sep/Oct so those calendar months drop.
-    { transaction_date: "2026-05-10", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 10, sales_amount: 100, profit_amount: 20 },
-    { transaction_date: "2026-06-10", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 20, sales_amount: 200, profit_amount: 40 },
-    { transaction_date: "2026-07-10", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 30, sales_amount: 300, profit_amount: 60 },
-    { transaction_date: "2026-08-10", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 80, sales_amount: 800, profit_amount: 160 },
-    { transaction_date: "2026-09-10", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 90, sales_amount: 900, profit_amount: 180 },
-    { transaction_date: "2026-10-10", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 85, sales_amount: 850, profit_amount: 170 },
+    { transaction_date: "2026-05-10", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 10, sales_amount: 100, profit_amount: 20 },
+    { transaction_date: "2026-06-10", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 20, sales_amount: 200, profit_amount: 40 },
+    { transaction_date: "2026-07-10", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 30, sales_amount: 300, profit_amount: 60 },
+    { transaction_date: "2026-08-10", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 80, sales_amount: 800, profit_amount: 160 },
+    { transaction_date: "2026-09-10", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 90, sales_amount: 900, profit_amount: 180 },
+    { transaction_date: "2026-10-10", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 85, sales_amount: 850, profit_amount: 170 },
 
-    { transaction_date: "2026-05-12", item_code: "A200", item_name: "Soap", category: "Personal Care", quantity: 5, sales_amount: 50, profit_amount: 12 },
-    { transaction_date: "2026-06-12", item_code: "A200", item_name: "Soap", category: "Personal Care", quantity: 8, sales_amount: 80, profit_amount: 20 },
-    { transaction_date: "2026-07-12", item_code: "A200", item_name: "Soap", category: "Personal Care", quantity: 6, sales_amount: 60, profit_amount: 15 },
-    { transaction_date: "2026-08-12", item_code: "A200", item_name: "Soap", category: "Personal Care", quantity: 40, sales_amount: 400, profit_amount: 100 },
-    { transaction_date: "2026-09-12", item_code: "A200", item_name: "Soap", category: "Personal Care", quantity: 50, sales_amount: 500, profit_amount: 125 },
-    { transaction_date: "2026-10-12", item_code: "A200", item_name: "Soap", category: "Personal Care", quantity: 45, sales_amount: 450, profit_amount: 110 },
+    { transaction_date: "2026-05-12", item_code: "A001200", item_name: "Soap", category: "Personal Care", quantity: 5, sales_amount: 50, profit_amount: 12 },
+    { transaction_date: "2026-06-12", item_code: "A001200", item_name: "Soap", category: "Personal Care", quantity: 8, sales_amount: 80, profit_amount: 20 },
+    { transaction_date: "2026-07-12", item_code: "A001200", item_name: "Soap", category: "Personal Care", quantity: 6, sales_amount: 60, profit_amount: 15 },
+    { transaction_date: "2026-08-12", item_code: "A001200", item_name: "Soap", category: "Personal Care", quantity: 40, sales_amount: 400, profit_amount: 100 },
+    { transaction_date: "2026-09-12", item_code: "A001200", item_name: "Soap", category: "Personal Care", quantity: 50, sales_amount: 500, profit_amount: 125 },
+    { transaction_date: "2026-10-12", item_code: "A001200", item_name: "Soap", category: "Personal Care", quantity: 45, sales_amount: 450, profit_amount: 110 },
 
-    // Low GP item — excluded.
-    { transaction_date: "2026-05-15", item_code: "A300", item_name: "Cheap", category: "Sundry", quantity: 10, sales_amount: 100, profit_amount: 5 },
-    { transaction_date: "2026-06-15", item_code: "A300", item_name: "Cheap", category: "Sundry", quantity: 10, sales_amount: 100, profit_amount: 5 },
-    { transaction_date: "2026-07-15", item_code: "A300", item_name: "Cheap", category: "Sundry", quantity: 10, sales_amount: 100, profit_amount: 5 },
-    { transaction_date: "2026-08-15", item_code: "A300", item_name: "Cheap", category: "Sundry", quantity: 40, sales_amount: 400, profit_amount: 20 },
-    { transaction_date: "2026-09-15", item_code: "A300", item_name: "Cheap", category: "Sundry", quantity: 50, sales_amount: 500, profit_amount: 25 },
-    { transaction_date: "2026-10-15", item_code: "A300", item_name: "Cheap", category: "Sundry", quantity: 45, sales_amount: 450, profit_amount: 22 },
+    // Low GP item — excluded by GP cut (still A0 so it reaches the cohort gate).
+    { transaction_date: "2026-05-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 10, sales_amount: 100, profit_amount: 5 },
+    { transaction_date: "2026-06-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 10, sales_amount: 100, profit_amount: 5 },
+    { transaction_date: "2026-07-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 10, sales_amount: 100, profit_amount: 5 },
+    { transaction_date: "2026-08-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 40, sales_amount: 400, profit_amount: 20 },
+    { transaction_date: "2026-09-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 50, sales_amount: 500, profit_amount: 25 },
+    { transaction_date: "2026-10-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 45, sales_amount: 450, profit_amount: 22 },
 
     // LP local product — excluded.
     { transaction_date: "2026-05-20", item_code: "LP001", item_name: "Local", category: "Building Material", quantity: 10, sales_amount: 1000, profit_amount: 300 },
     { transaction_date: "2026-09-20", item_code: "LP001", item_name: "Local", category: "Building Material", quantity: 50, sales_amount: 5000, profit_amount: 1500 },
 
-    // Word-code local item (no A prefix) — excluded.
+    // Word-code / non-A0 local items — excluded.
     { transaction_date: "2026-05-22", item_code: "TIMBER", item_name: "Timber Wood 100mm", category: "Building Material", quantity: 10, sales_amount: 2000, profit_amount: 600 },
     { transaction_date: "2026-09-22", item_code: "TIMBER", item_name: "Timber Wood 100mm", category: "Building Material", quantity: 40, sales_amount: 8000, profit_amount: 2400 },
+    { transaction_date: "2026-05-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 10, sales_amount: 3000, profit_amount: 900 },
+    { transaction_date: "2026-09-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 40, sales_amount: 12000, profit_amount: 3600 },
 
     // Current incomplete month — ignored.
-    { transaction_date: "2026-11-02", item_code: "A100", item_name: "Pen", category: "Stationery", quantity: 5, sales_amount: 50, profit_amount: 10 },
+    { transaction_date: "2026-11-02", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 5, sales_amount: 50, profit_amount: 10 },
   ];
 
   const report = buildExpectedStockedSalesReport(rows, { now });
   assert.deepEqual(report.season.calendarMonths, ["08", "09", "10"]);
   assert.equal(report.incompleteMonth, "2026-11");
   assert.equal(report.summary.itemCount, 2);
-  assert.equal(report.rows.some((row) => row.itemCode === "A300"), false);
+  assert.equal(report.rows.some((row) => row.itemCode === "A001300"), false);
   assert.equal(report.rows.some((row) => row.itemCode.startsWith("LP")), false);
   assert.equal(report.rows.some((row) => row.itemCode === "TIMBER"), false);
+  assert.equal(report.rows.some((row) => row.itemCode === "ACTI9"), false);
 
-  const pen = report.rows.find((row) => row.itemCode === "A100");
+  const pen = report.rows.find((row) => row.itemCode === "A001100");
   assert.equal(pen.expectedMonth, "2026-06");
   assert.equal(pen.expectedSales, 200);
   assert.equal(pen.peakMonth, "2026-07");
   assert.equal(pen.peakSales, 300);
   assert.ok(pen.gpPercent > 10);
 
-  const soap = report.rows.find((row) => row.itemCode === "A200");
+  const soap = report.rows.find((row) => row.itemCode === "A001200");
   assert.equal(soap.expectedMonth, "2026-07");
   assert.equal(soap.expectedSales, 60);
   assert.equal(soap.peakMonth, "2026-06");
@@ -137,12 +144,12 @@ test("old and new glove codes are merged so history is not double-counted", () =
   const now = new Date("2026-11-14T08:00:00+03:00");
   const rows = [
     // Company filler so Aug/Sep/Oct become seasonal peaks (must dominate glove months).
-    { transaction_date: "2026-05-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 100, profit_amount: 20 },
-    { transaction_date: "2026-06-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 110, profit_amount: 22 },
-    { transaction_date: "2026-07-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 120, profit_amount: 24 },
-    { transaction_date: "2026-08-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5000, profit_amount: 1000 },
-    { transaction_date: "2026-09-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 6000, profit_amount: 1200 },
-    { transaction_date: "2026-10-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5500, profit_amount: 1100 },
+    { transaction_date: "2026-05-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 100, profit_amount: 20 },
+    { transaction_date: "2026-06-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 110, profit_amount: 22 },
+    { transaction_date: "2026-07-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 120, profit_amount: 24 },
+    { transaction_date: "2026-08-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5000, profit_amount: 1000 },
+    { transaction_date: "2026-09-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 6000, profit_amount: 1200 },
+    { transaction_date: "2026-10-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5500, profit_amount: 1100 },
 
     // Old 100-pc large gloves
     { transaction_date: "2026-05-10", item_code: "A003948", item_name: "Gloves, clear vinyl, L 100 pcs/box, 10 boxes /carton -", category: "Personal Care", quantity: 10, sales_amount: 1000, profit_amount: 200 },
@@ -171,21 +178,21 @@ test("old and new glove codes are merged so history is not double-counted", () =
 test("profitable cohort includes GP between 0 and 10 and reports margin totals", () => {
   const now = new Date("2026-11-14T08:00:00+03:00");
   const rows = [
-    { transaction_date: "2026-05-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 100, profit_amount: 20 },
-    { transaction_date: "2026-06-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 110, profit_amount: 22 },
-    { transaction_date: "2026-07-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 120, profit_amount: 24 },
-    { transaction_date: "2026-08-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5000, profit_amount: 1000 },
-    { transaction_date: "2026-09-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 6000, profit_amount: 1200 },
-    { transaction_date: "2026-10-01", item_code: "A900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5500, profit_amount: 1100 },
+    { transaction_date: "2026-05-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 100, profit_amount: 20 },
+    { transaction_date: "2026-06-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 110, profit_amount: 22 },
+    { transaction_date: "2026-07-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 120, profit_amount: 24 },
+    { transaction_date: "2026-08-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5000, profit_amount: 1000 },
+    { transaction_date: "2026-09-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 6000, profit_amount: 1200 },
+    { transaction_date: "2026-10-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5500, profit_amount: 1100 },
 
     // Thin margin item: lifetime GP = 5% — excluded from GP>10, included in GP>0
-    { transaction_date: "2026-05-10", item_code: "A500", item_name: "Thin", category: "Sundry", quantity: 10, sales_amount: 1000, profit_amount: 50 },
-    { transaction_date: "2026-06-10", item_code: "A500", item_name: "Thin", category: "Sundry", quantity: 12, sales_amount: 1200, profit_amount: 60 },
-    { transaction_date: "2026-07-10", item_code: "A500", item_name: "Thin", category: "Sundry", quantity: 8, sales_amount: 800, profit_amount: 40 },
+    { transaction_date: "2026-05-10", item_code: "A001500", item_name: "Thin", category: "Sundry", quantity: 10, sales_amount: 1000, profit_amount: 50 },
+    { transaction_date: "2026-06-10", item_code: "A001500", item_name: "Thin", category: "Sundry", quantity: 12, sales_amount: 1200, profit_amount: 60 },
+    { transaction_date: "2026-07-10", item_code: "A001500", item_name: "Thin", category: "Sundry", quantity: 8, sales_amount: 800, profit_amount: 40 },
   ];
   const report = buildExpectedStockedSalesReport(rows, { now });
-  assert.equal(report.rows.some((row) => row.itemCode === "A500"), false);
-  const thin = report.profitableRows.find((row) => row.itemCode === "A500");
+  assert.equal(report.rows.some((row) => row.itemCode === "A001500"), false);
+  const thin = report.profitableRows.find((row) => row.itemCode === "A001500");
   assert.ok(thin);
   assert.equal(thin.expectedSales, 1000);
   assert.equal(thin.expectedProfit, 50);

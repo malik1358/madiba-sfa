@@ -285,7 +285,7 @@ export function buildExpectedStockedSalesEmail({
   ${categoryTable(report.categoryRows || [])}
   ${trendTable("GP > 0% (all profitable items)", gp0Rows)}
   ${categoryTable(report.profitableCategoryRows || [])}
-  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items (codes not starting with A) excluded. Replacement codes merged.</p>
+  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items (codes not starting with A0) excluded. Replacement codes merged.</p>
 </div>`;
 
   const textLines = [

@@ -52,7 +52,16 @@ export function normalizeInterCityItemCode(value) {
 }
 
 /**
- * Drop Tally section titles (e.g. NON FOOD DIVISION, RIYADH W/H 1), non-catalogue
+ * Import catalogue codes for transfer suggestions (A004101, A005215/1).
+ * Local / non-import series (LP*, B…, word codes) are out of scope.
+ */
+export function isInterCityImportItemCode(value) {
+  const code = normalizeInterCityItemCode(value);
+  return isCatalogueProductCode(code) && code.startsWith("A0");
+}
+
+/**
+ * Drop Tally section titles (e.g. NON FOOD DIVISION, RIYADH W/H 1), local/non-A0
  * codes, and building-material items (category/name — same as catalogue / Missing Photos).
  * Category may come from EOD, recent sales, or items_master fallback.
  */
@@ -61,7 +70,7 @@ export function isInterCityExcludedItem({
   itemName = "",
   category = "",
 } = {}) {
-  if (!isCatalogueProductCode(itemCode)) return true;
+  if (!isInterCityImportItemCode(itemCode)) return true;
   if (isEodStockSectionLabel(itemCode) || isEodStockSectionLabel(itemName)) return true;
   return isBuildingMaterialItem({
     item_code: itemCode,
@@ -153,8 +162,7 @@ export function stockQtyPositive(value) {
 /**
  * Items with stock in one place and none in the other:
  * Riyadh ↔ Dammam, Riyadh warehouse → Store (Dukan), and Store → Riyadh warehouse.
- * Building-material items (category or name pattern) are omitted. LP* alone is not BM;
- * use sales/items_master category or timber/board name patterns (e.g. Red Meranti).
+ * Local/non-A0 item codes and building-material items (category or name pattern) are omitted.
  * @returns {{ riyadhToDammam: object[], dammamToRiyadh: object[], riyadhToStore: object[], storeToRiyadh: object[] }}
  */
 export function findInterCityStockImbalances(stockRows = [], { categoryByCode = null } = {}) {

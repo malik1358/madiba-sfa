@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import ExportableTable from "../../components/ExportableTable";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
@@ -32,10 +32,6 @@ const TEXT = {
   monthWise: { en: "Month-wise", ar: "حسب الشهر" },
   showReversed: { en: "Show excluded reversed", ar: "عرض الملغى المستبعد" },
   hideReversed: { en: "Hide excluded reversed", ar: "إخفاء الملغى المستبعد" },
-  expand: { en: "Expand", ar: "توسيع" },
-  collapse: { en: "Collapse", ar: "طي" },
-  expandAll: { en: "Expand all", ar: "توسيع الكل" },
-  collapseAll: { en: "Collapse all", ar: "طي الكل" },
   date: { en: "Date", ar: "التاريخ" },
   month: { en: "Month", ar: "الشهر" },
   voucher: { en: "Invoice", ar: "الفاتورة" },
@@ -238,7 +234,6 @@ export default function LedgerInvoicesPage() {
   const [accessDenied, setAccessDenied] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [report, setReport] = useState(null);
-  const [expandedKeys, setExpandedKeys] = useState(() => new Set());
   const [reloadToken, setReloadToken] = useState(0);
 
   const loadReport = useCallback(async () => {
@@ -277,7 +272,6 @@ export default function LedgerInvoicesPage() {
         throw new Error(payload?.error || "Unable to load the report.");
       }
       setReport(payload);
-      setExpandedKeys(new Set());
     } catch (err) {
       setError(err.message || "Unable to load the report.");
       setReport(null);
@@ -321,18 +315,22 @@ export default function LedgerInvoicesPage() {
     reversedAmountExclVat: 0,
   };
 
-  function toggleExpanded(key) {
-    setExpandedKeys((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
-  function expandAllKeys(keys) {
-    setExpandedKeys(new Set(keys));
-  }
+  const visibleDayInvoices = useMemo(
+    () => dayFilters.visibleRows.flatMap((row) => row.invoices || []),
+    [dayFilters.visibleRows],
+  );
+  const visibleDayReversed = useMemo(
+    () => dayFilters.visibleRows.flatMap((row) => row.reversedInvoices || []),
+    [dayFilters.visibleRows],
+  );
+  const visibleMonthInvoices = useMemo(
+    () => monthFilters.visibleRows.flatMap((row) => row.invoices || []),
+    [monthFilters.visibleRows],
+  );
+  const visibleMonthReversed = useMemo(
+    () => monthFilters.visibleRows.flatMap((row) => row.reversedInvoices || []),
+    [monthFilters.visibleRows],
+  );
 
   if (!supabaseClient) {
     return (
@@ -352,11 +350,6 @@ export default function LedgerInvoicesPage() {
       </main>
     );
   }
-
-  const groupRows = viewMode === "month" ? monthFilters.visibleRows : dayFilters.visibleRows;
-  const groupKeys = groupRows.map((row) => (
-    viewMode === "month" ? row.monthKey : row.invoiceDate
-  ));
 
   return (
     <MorningAttendanceGate requireMorningAttendance={false}>
@@ -403,10 +396,7 @@ export default function LedgerInvoicesPage() {
                 <select
                   className="moduleInput"
                   value={viewMode}
-                  onChange={(event) => {
-                    setViewMode(event.target.value);
-                    setExpandedKeys(new Set());
-                  }}
+                  onChange={(event) => setViewMode(event.target.value)}
                 >
                   <option value="date">{t("dateWise")}</option>
                   <option value="month">{t("monthWise")}</option>
@@ -463,21 +453,12 @@ export default function LedgerInvoicesPage() {
               <p className="moduleHint">{t("noRows")}</p>
             ) : null}
 
-            {!loading && viewMode === "date" ? (
+            {!loading && viewMode === "date" && days.length ? (
               <>
-                <div className="moduleActionRow" style={{ marginBottom: "10px" }}>
-                  <button type="button" className="moduleInlineButton" onClick={() => expandAllKeys(groupKeys)}>
-                    {t("expandAll")}
-                  </button>
-                  <button type="button" className="moduleInlineButton" onClick={() => setExpandedKeys(new Set())}>
-                    {t("collapseAll")}
-                  </button>
-                </div>
                 <ExportableTable filename="ledger-invoices-by-date" sheetName="By date" className="moduleTableWrap moduleBiTableWrap">
                   <table className="moduleTable moduleBiTable">
                     <thead>
                       <tr>
-                        <th aria-label={t("expand")} data-disable-column-sort="" />
                         <BiExcelHead label={t("date")} filterKey="invoiceDate" options={dayFilters.options} filters={dayFilters.filters} onChange={dayFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("invoices")} filterKey="invoiceCount" options={dayFilters.options} filters={dayFilters.filters} onChange={dayFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("reversed")} filterKey="reversedCount" options={dayFilters.options} filters={dayFilters.filters} onChange={dayFilters.setFilter} allLabel={t("all")} />
@@ -487,58 +468,20 @@ export default function LedgerInvoicesPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {dayFilters.visibleRows.map((row) => {
-                        const open = expandedKeys.has(row.invoiceDate);
-                        return (
-                          <Fragment key={row.invoiceDate}>
-                            <tr>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="moduleInlineButton"
-                                  onClick={() => toggleExpanded(row.invoiceDate)}
-                                >
-                                  {open ? t("collapse") : t("expand")}
-                                </button>
-                              </td>
-                              <td>{row.invoiceDate}</td>
-                              <td>{row.invoiceCount}</td>
-                              <td>{row.reversedCount}</td>
-                              <td>{row.customerCount}</td>
-                              <td className="moduleBiTotalCol">{formatAmount(row.amountExclVat)}</td>
-                              <td className="moduleBiTotalCol">{formatAmount(row.amountInclVat)}</td>
-                            </tr>
-                            {open ? (
-                              <tr>
-                                <td colSpan={7}>
-                                  <InvoiceDetailTable
-                                    rows={row.invoices || []}
-                                    t={t}
-                                    language={language}
-                                    filename={`ledger-invoices-${row.invoiceDate}`}
-                                  />
-                                  {showReversed && (row.reversedInvoices || []).length ? (
-                                    <div style={{ marginTop: "12px" }}>
-                                      <p className="moduleHint">{t("reversed")}</p>
-                                      <InvoiceDetailTable
-                                        rows={row.reversedInvoices || []}
-                                        t={t}
-                                        language={language}
-                                        filename={`ledger-reversed-${row.invoiceDate}`}
-                                        showCreditNote
-                                      />
-                                    </div>
-                                  ) : null}
-                                </td>
-                              </tr>
-                            ) : null}
-                          </Fragment>
-                        );
-                      })}
+                      {dayFilters.visibleRows.map((row) => (
+                        <tr key={row.invoiceDate}>
+                          <td>{row.invoiceDate}</td>
+                          <td>{row.invoiceCount}</td>
+                          <td>{row.reversedCount}</td>
+                          <td>{row.customerCount}</td>
+                          <td className="moduleBiTotalCol">{formatAmount(row.amountExclVat)}</td>
+                          <td className="moduleBiTotalCol">{formatAmount(row.amountInclVat)}</td>
+                        </tr>
+                      ))}
                     </tbody>
                     <tfoot>
                       <tr>
-                        <td colSpan={5}>{t("total")}</td>
+                        <td colSpan={4}>{t("total")}</td>
                         <td className="moduleBiTotalCol">
                           {formatAmount(dayFilters.visibleRows.reduce((sum, row) => sum + Number(row.amountExclVat || 0), 0))}
                         </td>
@@ -549,24 +492,35 @@ export default function LedgerInvoicesPage() {
                     </tfoot>
                   </table>
                 </ExportableTable>
+                <div style={{ marginTop: "16px" }}>
+                  <InvoiceDetailTable
+                    rows={visibleDayInvoices}
+                    t={t}
+                    language={language}
+                    filename="ledger-invoices-detail"
+                  />
+                </div>
+                {showReversed && visibleDayReversed.length ? (
+                  <div style={{ marginTop: "16px" }}>
+                    <p className="moduleHint">{t("reversed")}</p>
+                    <InvoiceDetailTable
+                      rows={visibleDayReversed}
+                      t={t}
+                      language={language}
+                      filename="ledger-reversed-invoices"
+                      showCreditNote
+                    />
+                  </div>
+                ) : null}
               </>
             ) : null}
 
             {!loading && viewMode === "month" ? (
               <>
-                <div className="moduleActionRow" style={{ marginBottom: "10px" }}>
-                  <button type="button" className="moduleInlineButton" onClick={() => expandAllKeys(groupKeys)}>
-                    {t("expandAll")}
-                  </button>
-                  <button type="button" className="moduleInlineButton" onClick={() => setExpandedKeys(new Set())}>
-                    {t("collapseAll")}
-                  </button>
-                </div>
                 <ExportableTable filename="ledger-invoices-by-month" sheetName="By month" className="moduleTableWrap moduleBiTableWrap">
                   <table className="moduleTable moduleBiTable">
                     <thead>
                       <tr>
-                        <th aria-label={t("expand")} data-disable-column-sort="" />
                         <BiExcelHead label={t("month")} filterKey="monthKey" options={monthFilters.options} filters={monthFilters.filters} onChange={monthFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("invoices")} filterKey="invoiceCount" options={monthFilters.options} filters={monthFilters.filters} onChange={monthFilters.setFilter} allLabel={t("all")} />
                         <BiExcelHead label={t("reversed")} filterKey="reversedCount" options={monthFilters.options} filters={monthFilters.filters} onChange={monthFilters.setFilter} allLabel={t("all")} />
@@ -576,58 +530,20 @@ export default function LedgerInvoicesPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {monthFilters.visibleRows.map((row) => {
-                        const open = expandedKeys.has(row.monthKey);
-                        return (
-                          <Fragment key={row.monthKey}>
-                            <tr>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="moduleInlineButton"
-                                  onClick={() => toggleExpanded(row.monthKey)}
-                                >
-                                  {open ? t("collapse") : t("expand")}
-                                </button>
-                              </td>
-                              <td>{monthLabel(row.monthKey)}</td>
-                              <td>{row.invoiceCount}</td>
-                              <td>{row.reversedCount}</td>
-                              <td>{row.customerCount}</td>
-                              <td className="moduleBiTotalCol">{formatAmount(row.amountExclVat)}</td>
-                              <td className="moduleBiTotalCol">{formatAmount(row.amountInclVat)}</td>
-                            </tr>
-                            {open ? (
-                              <tr>
-                                <td colSpan={7}>
-                                  <InvoiceDetailTable
-                                    rows={row.invoices || []}
-                                    t={t}
-                                    language={language}
-                                    filename={`ledger-invoices-${row.monthKey}`}
-                                  />
-                                  {showReversed && (row.reversedInvoices || []).length ? (
-                                    <div style={{ marginTop: "12px" }}>
-                                      <p className="moduleHint">{t("reversed")}</p>
-                                      <InvoiceDetailTable
-                                        rows={row.reversedInvoices || []}
-                                        t={t}
-                                        language={language}
-                                        filename={`ledger-reversed-${row.monthKey}`}
-                                        showCreditNote
-                                      />
-                                    </div>
-                                  ) : null}
-                                </td>
-                              </tr>
-                            ) : null}
-                          </Fragment>
-                        );
-                      })}
+                      {monthFilters.visibleRows.map((row) => (
+                        <tr key={row.monthKey}>
+                          <td>{monthLabel(row.monthKey)}</td>
+                          <td>{row.invoiceCount}</td>
+                          <td>{row.reversedCount}</td>
+                          <td>{row.customerCount}</td>
+                          <td className="moduleBiTotalCol">{formatAmount(row.amountExclVat)}</td>
+                          <td className="moduleBiTotalCol">{formatAmount(row.amountInclVat)}</td>
+                        </tr>
+                      ))}
                     </tbody>
                     <tfoot>
                       <tr>
-                        <td colSpan={5}>{t("total")}</td>
+                        <td colSpan={4}>{t("total")}</td>
                         <td className="moduleBiTotalCol">
                           {formatAmount(monthFilters.visibleRows.reduce((sum, row) => sum + Number(row.amountExclVat || 0), 0))}
                         </td>
@@ -638,6 +554,28 @@ export default function LedgerInvoicesPage() {
                     </tfoot>
                   </table>
                 </ExportableTable>
+                {months.length ? (
+                  <div style={{ marginTop: "16px" }}>
+                    <InvoiceDetailTable
+                      rows={visibleMonthInvoices}
+                      t={t}
+                      language={language}
+                      filename="ledger-invoices-by-month-detail"
+                    />
+                  </div>
+                ) : null}
+                {showReversed && visibleMonthReversed.length ? (
+                  <div style={{ marginTop: "16px" }}>
+                    <p className="moduleHint">{t("reversed")}</p>
+                    <InvoiceDetailTable
+                      rows={visibleMonthReversed}
+                      t={t}
+                      language={language}
+                      filename="ledger-reversed-by-month"
+                      showCreditNote
+                    />
+                  </div>
+                ) : null}
               </>
             ) : null}
 

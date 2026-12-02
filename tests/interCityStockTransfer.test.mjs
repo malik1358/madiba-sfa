@@ -11,6 +11,7 @@ import {
   findInterCityStockImbalances,
   interCityWeekKey,
   isInterCityExcludedItem,
+  isInterCityImportItemCode,
   isReportableInterCityTransferRow,
   resolveInterCitySalesWindow,
   salesCityFromVoucherType,
@@ -87,7 +88,19 @@ test("finds stock available in one city and not the other", () => {
   assert.equal(storeToRiyadh[0].destinationQty, 0);
 });
 
-test("excludes building-material items by category or name, not LP prefix alone", () => {
+test("keeps only A0 import codes and drops local LP / non-A0 series", () => {
+  assert.equal(isInterCityImportItemCode("A004101"), true);
+  assert.equal(isInterCityImportItemCode("A005215/1"), true);
+  assert.equal(isInterCityImportItemCode("LP00656"), false);
+  assert.equal(isInterCityImportItemCode("B004101"), false);
+  assert.equal(isInterCityExcludedItem({
+    itemCode: "LP00656",
+    itemName: "3PCS PP TROLLY-2242/2243-20-24-28",
+    category: "Sundry",
+  }), true);
+});
+
+test("excludes building-material items by category or name, and all local codes", () => {
   const { riyadhToDammam, dammamToRiyadh } = findInterCityStockImbalances(
     [
       {
@@ -142,11 +155,11 @@ test("excludes building-material items by category or name, not LP prefix alone"
     },
   );
 
-  assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004200", "LP00656"]);
+  assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004200"]);
   assert.deepEqual(dammamToRiyadh.map((row) => row.itemCode), []);
 });
 
-test("report excludes BM via items_master category when sales window has no category", () => {
+test("report excludes local codes and BM via items_master category", () => {
   const report = buildInterCityStockTransferReport({
     stockRows: [
       {
@@ -158,6 +171,12 @@ test("report excludes BM via items_master category when sales window has no cate
         itemCode: "LP00030",
         itemName: "Red Meranti 52 X 26 X 430",
         cities: { riyadh: { qty: 3 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      {
+        itemCode: "LP00656",
+        itemName: "3PCS PP TROLLY-2242/2243-20-24-28",
+        category: "Sundry",
+        cities: { riyadh: { qty: 7 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
       },
       {
         itemCode: "A004200",

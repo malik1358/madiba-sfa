@@ -113,6 +113,16 @@ test("excludes building-material items by category or name, not LP prefix alone"
         cities: { riyadh: { qty: 5 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
       },
       {
+        itemCode: "LP00030",
+        itemName: "Red Meranti 52 X 26 X 430",
+        cities: { riyadh: { qty: 8 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
+      },
+      {
+        itemCode: "LP00219",
+        itemName: "Projector LED 400 W , 6500K, IP66, INVINCI,",
+        cities: { riyadh: { qty: 1 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
+      },
+      {
         itemCode: "LP00656",
         itemName: "3PCS PP TROLLY-2242/2243-20-24-28",
         category: "Sundry",
@@ -124,11 +134,48 @@ test("excludes building-material items by category or name, not LP prefix alone"
         cities: { riyadh: { qty: 0 }, dammam: { qty: 4 }, jeddah: { qty: 0 } },
       },
     ],
-    { categoryByCode: new Map([["A004203", "Building Material"]]) },
+    {
+      categoryByCode: new Map([
+        ["A004203", "Building Material"],
+        ["LP00219", "Building Material"],
+      ]),
+    },
   );
 
   assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004200", "LP00656"]);
   assert.deepEqual(dammamToRiyadh.map((row) => row.itemCode), []);
+});
+
+test("report excludes BM via items_master category when sales window has no category", () => {
+  const report = buildInterCityStockTransferReport({
+    stockRows: [
+      {
+        itemCode: "LP00219",
+        itemName: "Projector LED 400 W , 6500K, IP66, INVINCI,",
+        cities: { riyadh: { qty: 4 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      {
+        itemCode: "LP00030",
+        itemName: "Red Meranti 52 X 26 X 430",
+        cities: { riyadh: { qty: 3 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      {
+        itemCode: "A004200",
+        itemName: "Office stapler",
+        cities: { riyadh: { qty: 10 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [],
+    masterCategoryRows: [
+      { item_code: "LP00219", category: "Building Material" },
+    ],
+    now: new Date("2026-12-03T09:00:00+03:00"),
+  });
+
+  assert.deepEqual(
+    report.directions.riyadhToDammam.rows.map((row) => row.itemCode),
+    ["A004200"],
+  );
 });
 
 test("peak weekly sales uses the highest week for the destination city", () => {

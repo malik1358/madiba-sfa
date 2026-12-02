@@ -4,6 +4,9 @@ import {
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
   findInterCityStockImbalances,
+  mergeItemCategoryMaps,
+  categoryByItemCodeFromMaster,
+  categoryByItemCodeFromSales,
   normalizeInterCityItemCode,
   resolveInterCitySalesWindow,
 } from "./interCityStockTransfer.js";
@@ -85,6 +88,24 @@ async function loadCitySalesForItems(admin, { fromDate, toDate }, itemCodes = []
   return rows;
 }
 
+/** Category fallback for BM exclusion when the sales window has no row for the SKU. */
+async function loadMasterCategoriesForItems(admin, itemCodes = []) {
+  const codes = queryItemCodes(itemCodes);
+  if (!codes.length) return [];
+
+  const rows = [];
+  for (const chunk of chunkList(codes, CODE_CHUNK)) {
+    const page = await fetchPagedRows(
+      admin,
+      "items_master",
+      "item_code,category",
+      (query) => query.in("item_code", chunk).order("item_code", { ascending: true }),
+    );
+    rows.push(...page);
+  }
+  return rows;
+}
+
 function cleanCbmMap(source) {
   const next = {};
   if (!source || typeof source !== "object" || Array.isArray(source)) return next;
@@ -151,10 +172,18 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
     ].filter(Boolean)),
   ];
 
-  const saleRows = await loadCitySalesForItems(admin, window, itemCodes);
+  const [saleRows, masterCategoryRows] = await Promise.all([
+    loadCitySalesForItems(admin, window, itemCodes),
+    loadMasterCategoriesForItems(admin, itemCodes),
+  ]);
+  const categoryByCode = mergeItemCategoryMaps(
+    categoryByItemCodeFromSales(saleRows),
+    categoryByItemCodeFromMaster(masterCategoryRows),
+  );
   const report = buildInterCityStockTransferReport({
     stockRows,
     saleRows,
+    categoryByCode,
     now,
     stockDate: dataset?.stockDate || "",
     fileName: dataset?.fileName || "",

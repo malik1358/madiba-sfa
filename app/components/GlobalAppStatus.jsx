@@ -20,7 +20,13 @@ import {
   readMobileSnapshotMeta,
 } from "../lib/mobileDataCache";
 import { localizedRoleLabel } from "../lib/moduleAccess";
-import { countPendingOfflineQueue } from "../lib/offlineSyncQueue";
+import {
+  countUnresolvedOfflineQueue,
+  isCollectionVisitQueueItem,
+  processOfflineQueue,
+  requeueFailedOfflineItems,
+} from "../lib/offlineSyncQueue";
+import { resolveAuthSession } from "../lib/authSession";
 import { getSupabaseClient } from "../lib/supabase";
 
 const TEXT = {
@@ -81,20 +87,36 @@ export default function GlobalAppStatus({ environment, buildId, buildTime = "" }
 
     async function refreshPending() {
       try {
-        const count = await countPendingOfflineQueue();
+        const count = await countUnresolvedOfflineQueue();
         if (!cancelled) setPendingSync(count);
       } catch {
         if (!cancelled) setPendingSync(0);
       }
     }
 
+    async function onOnline() {
+      try {
+        await requeueFailedOfflineItems(isCollectionVisitQueueItem);
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const session = await resolveAuthSession(supabase, 4000);
+          if (session?.access_token) {
+            await processOfflineQueue(async () => session.access_token);
+          }
+        }
+      } catch {
+        // Best-effort retry of stuck collection syncs.
+      }
+      await refreshPending();
+    }
+
     refreshPending();
     window.addEventListener("madiba-offline-queue-changed", refreshPending);
-    window.addEventListener("online", refreshPending);
+    window.addEventListener("online", onOnline);
     return () => {
       cancelled = true;
       window.removeEventListener("madiba-offline-queue-changed", refreshPending);
-      window.removeEventListener("online", refreshPending);
+      window.removeEventListener("online", onOnline);
     };
   }, []);
 

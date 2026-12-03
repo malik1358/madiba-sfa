@@ -641,6 +641,40 @@ export function resolveMisnamedCreditNoteSale(bundle = {}, transactions = []) {
 }
 
 /**
+ * Bills Receivable sometimes keeps a wrong Ref. No. for an open sale (customer
+ * 1140: OS RNFD/0696 pending 7,576.78 while live sale is RNFD/774 same day /
+ * same amount). Exact ref match fails, so Machine Open sits on the real voucher
+ * with Tally Open 0 and Open Δ ≈ +pending — even though the party ledger lines
+ * already match. When a unique same-day open sale has the same remaining (or
+ * gross incl) as the unmatched pending bill, attach that pending to the sale
+ * instead of inventing a Sales-0 tally-only row.
+ */
+export function resolveMisnamedOutstandingSale(outstandingBill = {}, invoiceRows = [], {
+  matchedRefs = new Set(),
+  tolerance = OUTSTANDING_RECONCILE_TOLERANCE,
+} = {}) {
+  const pending = roundMoney(toNumber(outstandingBill?.pending_amount));
+  const billDate = dateOnly(outstandingBill?.invoice_date);
+  if (pending <= tolerance || !/^\d{4}-\d{2}-\d{2}$/.test(billDate)) return null;
+
+  const candidates = (Array.isArray(invoiceRows) ? invoiceRows : []).filter((row) => {
+    if (!row || row.tally_only || row.open_source === "outstanding" || row.open_source === "outstanding_reversed") {
+      return false;
+    }
+    const voucherKey = normalizeRef(row.voucher_number);
+    if (!voucherKey || matchedRefs.has(voucherKey)) return false;
+    if (toNumber(row.outstanding_pending) > tolerance) return false;
+    if (dateOnly(row.invoice_date) !== billDate) return false;
+    const remaining = roundMoney(toNumber(row.remaining ?? row.fifo_remaining));
+    if (remaining <= tolerance) return false;
+    const gross = roundMoney(toNumber(row.gross_amount_incl_vat ?? row.amount_incl_vat));
+    return Math.abs(remaining - pending) <= tolerance || Math.abs(gross - pending) <= tolerance;
+  });
+
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+/**
  * Prefer the full historic sales voucher from `sales_raw` when the live batch
  * dropped it but a credit note still names it. Returns every line from the
  * newest import batch for each missing voucher (not only the CN's item codes).
@@ -3014,11 +3048,14 @@ export function buildPaymentSettlementLedger({
   // Outstanding refs not found in sales history still belong in Open.
   // A reversed voucher is not a sales invoice. If Tally still has it pending,
   // keep a Tally-only line so Tally Open matches the outstanding file.
+  // Wrong Bills Receivable refs (1140 RNFD/0696 vs live RNFD/774) soft-match a
+  // unique same-day same-amount open sale before inventing a Sales-0 row.
   const reversedOutstandingRefs = new Set(
     (Array.isArray(reversedInvoices) ? reversedInvoices : [])
       .map((row) => normalizeRef(row.voucher_number))
       .filter(Boolean),
   );
+  const softMatchedSaleRefs = new Set();
   outstanding.invoices.forEach((row) => {
     const ref = normalizeRef(row.ref_no);
     if (!ref || matchedOutstandingRefs.has(ref)) return;
@@ -3046,6 +3083,19 @@ export function buildPaymentSettlementLedger({
         credit_notes: [],
         fifo_credit_notes: [],
       });
+      return;
+    }
+    const softSale = resolveMisnamedOutstandingSale(row, invoiceRows, {
+      matchedRefs: softMatchedSaleRefs,
+    });
+    if (softSale) {
+      softSale.outstanding_pending = toNumber(row.pending_amount);
+      softSale.outstanding_ref_alias = String(row.ref_no || "").trim();
+      if (row.open_days != null && softSale.open_days == null) {
+        softSale.open_days = row.open_days;
+      }
+      matchedOutstandingRefs.add(ref);
+      softMatchedSaleRefs.add(normalizeRef(softSale.voucher_number));
       return;
     }
     invoiceRows.push({

@@ -15,8 +15,10 @@ import {
   parseCreditNoteReferences,
   pickFullMissingReferencedSales,
   resolveMisnamedCreditNoteSale,
+  resolveMisnamedOutstandingSale,
   weightedAverageDays,
 } from "../app/lib/paymentBehavior.js";
+import { settlementTransactionDelta } from "../app/lib/settlementOpenDelta.js";
 import { flattenLedgerLinesExcludingReversed } from "../app/lib/datewiseLines.js";
 
 test("sales incl VAT total matches the sum of each invoice rounded to halalas", () => {
@@ -3080,6 +3082,74 @@ test("1114C CN Ref 37 does not invent a phantom when sale 1371 matches same day/
   );
   const lines = flattenLedgerLinesExcludingReversed(ledger.datewise || []);
   assert.equal(lines.some((row) => row.kind === "Invoice" && row.voucher === "37"), false);
+});
+
+test("1140 misnamed outstanding RNFD/0696 attaches to live RNFD/774 and clears Open Δ", () => {
+  // Bills Receivable kept wrong Ref RNFD/0696 (pending 7,576.78) while sales has
+  // RNFD/774 same day / same incl amount. Exact ref match fails → Open Δ was
+  // +7,576.78 on RNFD/774 even when the party ledger lines already matched.
+  const ledger = buildPaymentSettlementLedger({
+    transactions: [
+      {
+        transaction_date: "2026-11-24",
+        voucher_number: "RNFD/774",
+        voucher_type: "RIYADH W/S CREDIT",
+        customer_code: "1140",
+        sales_amount: 6588.5,
+        category: "Office supplies",
+      },
+      {
+        transaction_date: "2026-12-02",
+        voucher_number: "RNFD/811",
+        voucher_type: "RIYADH W/S CREDIT",
+        customer_code: "1140",
+        sales_amount: 4257,
+        category: "POS supplies",
+      },
+    ],
+    receipts: [],
+    outstandingCustomer: { total_outstanding: 12472.33, open_invoices: 2 },
+    outstandingInvoices: [
+      {
+        invoice_date: "2026-11-24",
+        ref_no: "RNFD/0696",
+        pending_amount: 7576.78,
+        customer_code: "1140",
+      },
+      {
+        invoice_date: "2026-12-02",
+        ref_no: "RNFD/811",
+        pending_amount: 4895.55,
+        customer_code: "1140",
+      },
+    ],
+    todayIso: "2026-12-03",
+  });
+
+  assert.equal(
+    resolveMisnamedOutstandingSale(
+      { invoice_date: "2026-11-24", ref_no: "RNFD/0696", pending_amount: 7576.78 },
+      [
+        {
+          invoice_date: "2026-11-24",
+          voucher_number: "RNFD/774",
+          remaining: 7576.78,
+          amount_incl_vat: 7576.78,
+          outstanding_pending: 0,
+          open_source: "fifo",
+        },
+      ],
+    )?.voucher_number,
+    "RNFD/774",
+  );
+
+  assert.equal(ledger.invoices.some((row) => String(row.voucher_number) === "RNFD/0696"), false);
+  const sale774 = ledger.invoices.find((row) => String(row.voucher_number) === "RNFD/774");
+  assert.ok(sale774);
+  assert.equal(Number(sale774.outstanding_pending.toFixed(2)), 7576.78);
+  assert.equal(sale774.outstanding_ref_alias, "RNFD/0696");
+  assert.equal(settlementTransactionDelta(sale774), 0);
+  assert.equal(Number((ledger.outstandingCompareTotals?.open_delta || 0).toFixed(2)), 0);
 });
 
 test("1258C NFD/107 uses full sales_raw voucher, not CN+outstanding residual", () => {

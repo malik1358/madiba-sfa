@@ -20,6 +20,7 @@ import {
 import {
   findImportValue,
   findProfitAmount,
+  isImportableMappedSalesRow,
   parseImportNumber,
   summarizeProfitImport,
 } from "../../lib/salesImportHeaders.js";
@@ -758,6 +759,8 @@ export async function POST(request) {
             excelDate(
               findValue(row, [
                 "First Purchase Date(sale)",
+                "Customer Item First Purchase Date",
+                "First Purchase Date",
               ])
             ),
 
@@ -781,21 +784,12 @@ export async function POST(request) {
         };
       })
 
-      /* Ignore completely blank / irrelevant rows */
-
-      .filter((row) => {
-        return (
-          row.customer_code ||
-          row.customer_name ||
-          row.item_code ||
-          row.item_name ||
-          row.sales_amount !== 0
-        );
-      });
+      /* Drop blank rows, Power BI Total footers, and filter notes. */
+      .filter((row) => isImportableMappedSalesRow(row));
 
     if (!mappedRows.length) {
       throw new Error(
-        "No valid sales rows were detected in the Excel file."
+        "No valid sales rows were detected in the Excel file. If this is a Power BI export, remove Total/filter footer rows and include Date, Party Name, and Item Name on every line."
       );
     }
 

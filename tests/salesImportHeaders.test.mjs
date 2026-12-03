@@ -5,6 +5,8 @@ import {
   detectProfitColumn,
   findImportValue,
   findProfitAmount,
+  isImportableMappedSalesRow,
+  isSalesImportNoiseText,
   parseImportNumber,
   summarizeProfitImport,
 } from "../app/lib/salesImportHeaders.js";
@@ -41,4 +43,45 @@ test("summarizeProfitImport reports the matched column", () => {
   assert.equal(summary.profitColumn, "GP Amt");
   assert.equal(summary.profitRows, 1);
   assert.equal(summary.profitSum, 30);
+});
+
+test("isSalesImportNoiseText catches Power BI Total and filter footers", () => {
+  assert.equal(isSalesImportNoiseText("Total"), true);
+  assert.equal(isSalesImportNoiseText("Grand Total"), true);
+  assert.equal(isSalesImportNoiseText("Sub-Total"), true);
+  assert.equal(isSalesImportNoiseText("Applied filters:\nDay is 23"), true);
+  assert.equal(isSalesImportNoiseText("NFD/2273"), false);
+  assert.equal(isSalesImportNoiseText("Cash Sales"), false);
+});
+
+test("isImportableMappedSalesRow requires date, customer, item and rejects Total", () => {
+  assert.equal(
+    isImportableMappedSalesRow({
+      transaction_date: "2026-11-23",
+      customer_code: "1591",
+      item_code: "A005230",
+      voucher_number: "NFD/2273",
+      sales_amount: 100,
+    }),
+    true,
+  );
+  assert.equal(
+    isImportableMappedSalesRow({
+      transaction_date: null,
+      customer_code: null,
+      item_code: null,
+      voucher_number: "Total",
+      sales_amount: 93397,
+    }),
+    false,
+  );
+  assert.equal(
+    isImportableMappedSalesRow({
+      transaction_date: "2026-11-23",
+      customer_code: "1591",
+      item_code: null,
+      sales_amount: 100,
+    }),
+    false,
+  );
 });

@@ -769,7 +769,9 @@ export default function UploadSalesPage() {
               <p>
                 Overlapping vouchers on these dates will be updated. Other
                 vouchers already stored for the same dates are kept. Prefer a
-                full day export when you have one:
+                full day export (all salesmen / voucher types for each date),
+                not a Power BI visual with Day/Month filters or a Total-only
+                slice:
               </p>
 
               <table className="partialDatesTable">

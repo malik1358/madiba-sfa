@@ -136,3 +136,42 @@ export function summarizeProfitImport(sourceRows = [], mappedRows = []) {
     profitSum,
   };
 }
+
+/**
+ * Power BI / Excel exports often append a Total footer, a Grand Total, or an
+ * "Applied filters: …" note. Those are not sales lines. If they are inserted
+ * into sales_raw, merge_sales_batch_by_dates moves them onto the live batch
+ * (null transaction_date) and they accumulate forever.
+ */
+export function isSalesImportNoiseText(value) {
+  const text = asText(value);
+  if (!text) return false;
+
+  const compact = compactImportHeader(text);
+  if (
+    compact === "total"
+    || compact === "grandtotal"
+    || compact === "subtotal"
+    || compact === "overalltotal"
+  ) {
+    return true;
+  }
+
+  const lower = text.toLowerCase();
+  if (lower.startsWith("applied filters")) return true;
+  if (lower.startsWith("filters applied")) return true;
+  return false;
+}
+
+/** Keep only real dated sales lines after Excel → mapped row conversion. */
+export function isImportableMappedSalesRow(row = {}) {
+  if (!row || typeof row !== "object") return false;
+  if (isSalesImportNoiseText(row.voucher_number)) return false;
+  if (isSalesImportNoiseText(row.customer_code)) return false;
+  if (isSalesImportNoiseText(row.customer_name)) return false;
+  if (isSalesImportNoiseText(row.item_code)) return false;
+  if (!asText(row.transaction_date)) return false;
+  if (!asText(row.customer_code)) return false;
+  if (!asText(row.item_code)) return false;
+  return true;
+}

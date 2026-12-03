@@ -86,6 +86,14 @@ test("import-sales maxDuration allows large year-to-date Excel uploads", () => {
   );
 });
 
+test("import-sales drops Power BI Total footer rows before insert", () => {
+  const source = readFileSync(importSalesPath, "utf8");
+  assert.ok(
+    source.includes("isImportableMappedSalesRow"),
+    "import-sales must filter mapped rows with isImportableMappedSalesRow",
+  );
+});
+
 test("production DB migration workflow does not auto-apply the remediation SQL", () => {
   const workflow = readFileSync(workflowPath, "utf8");
   const runner = readFileSync(path.join(repoRoot, "scripts", "productionDbMigrations.mjs"), "utf8");

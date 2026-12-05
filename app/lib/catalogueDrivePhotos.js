@@ -1,3 +1,5 @@
+import { isCatalogueProductCode, normalizeCatalogueCode } from "./productCatalogue.js";
+
 export const CATALOGUE_DRIVE_FOLDER_ID = "1Gy9bLmAUEqdrYjGzBIKRTg0eITN3nRd7";
 export const CATALOGUE_DRIVE_SYNC_KEY = "catalogue_drive_photo_sync_v1";
 export const DRIVE_PHOTO_LOOKBACK_MS = 48 * 60 * 60 * 1000;
@@ -23,9 +25,19 @@ export function decodeDriveText(value) {
     .replace(/&#(\d+);/g, (_, digits) => String.fromCharCode(Number(digits))));
 }
 
+/**
+ * First token of a Drive item folder name must be a catalogue product code
+ * (A003467, LP00656, A005215/1, …). Underscore-glued names such as
+ * LP00656_3PCS… still yield the leading code. Non-code folders ("Old") and
+ * hyphen suffixes (A005215-OLD) stay blank.
+ */
 export function catalogueDriveItemCode(folderName) {
-  const token = decodeDriveText(folderName).split(" ")[0].toUpperCase();
-  return /^A\d{5,}$/.test(token) ? token : "";
+  const text = normalizeCatalogueCode(decodeDriveText(folderName));
+  if (!text) return "";
+  const firstToken = text.split(/\s+/)[0];
+  if (isCatalogueProductCode(firstToken)) return firstToken;
+  const underscored = /^((?:LP|[A-Z])\d{4,8}(?:\/\d{1,4})?)_/.exec(firstToken);
+  return underscored && isCatalogueProductCode(underscored[1]) ? underscored[1] : "";
 }
 
 export function isDriveImageName(name) {

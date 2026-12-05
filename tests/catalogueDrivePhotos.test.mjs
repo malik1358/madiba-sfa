@@ -58,6 +58,15 @@ test("reads Drive folder names, ids, and dates", () => {
   assert.equal(catalogueDriveItemCode(entries[1].name), "");
 });
 
+test("reads LP and slash catalogue codes from Drive folder names", () => {
+  assert.equal(catalogueDriveItemCode("LP00688 - Detergent Powder Super hero (Blue) 10kg Bag"), "LP00688");
+  assert.equal(catalogueDriveItemCode("LP00656_3PCS PP LUGGAGE BAG"), "LP00656");
+  assert.equal(catalogueDriveItemCode("lp00466 PHOTOCOPY PAPER"), "LP00466");
+  assert.equal(catalogueDriveItemCode("A005215/1 - Slash SKU"), "A005215/1");
+  assert.equal(catalogueDriveItemCode("ITEMCOUNT - sheet total"), "");
+  assert.equal(catalogueDriveItemCode("Old"), "");
+});
+
 test("opens folders with no catalogue photo and recent Drive changes", () => {
   const babyOil = { id: "baby", itemCode: "A003467", modified: "12:53 am" };
   const older = { id: "old-item", itemCode: "A003453", modified: "Oct 16" };

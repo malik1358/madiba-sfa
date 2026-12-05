@@ -5,11 +5,16 @@ import { appendMonthlyPerformanceToPdf } from "./orderPdfMonthlyPerformance.js";
 import { appendPaymentSettlementToPdf } from "./orderPdfPaymentSettlement.js";
 import {
   buildOutstandingPdfBucketRows,
+  resolveMachineOpenOutstandingForDisplay,
   sortBucketLabels,
   syncOutstandingCustomerFromInvoices,
   toNumber as parseOutstandingNumber,
 } from "./outstanding.js";
-import { formatAvgDaysDualLine } from "./paymentBehavior.js";
+import {
+  buildPaymentBehavior,
+  buildPaymentSettlementLedger,
+  formatAvgDaysDualLine,
+} from "./paymentBehavior.js";
 import {
   DEFAULT_PAYMENT_TYPE,
   DEFAULT_PRICING_REGION,
@@ -574,9 +579,29 @@ export async function enrichOrderPdfLiveData(snapshot, {
     next.outstanding.customerInvoices,
   );
 
-  if (analytics && (paymentHistory.transactions.length || paymentHistory.receipts.length || next.outstanding.customer)) {
+  const hasLiveSettlementHistory = paymentHistory.transactions.length > 0
+    || paymentHistory.receipts.length > 0;
+
+  if (analytics && hasLiveSettlementHistory) {
     try {
-      const { buildPaymentBehavior, buildPaymentSettlementLedger } = await import("./paymentBehavior.js");
+      const paymentSettlement = buildPaymentSettlementLedger({
+        transactions: paymentHistory.transactions,
+        receipts: paymentHistory.receipts,
+        outstandingCustomer: next.outstanding.customer,
+        outstandingInvoices: next.outstanding.customerInvoices,
+      });
+      // Age Order PDF Outstanding Details from Machine Open (same as Balance
+      // Confirmation), not the Tally Bills Receivable upload which can allocate
+      // the same total across different invoices.
+      const machineOpenOutstanding = resolveMachineOpenOutstandingForDisplay({
+        outstanding: next.outstanding,
+        paymentSettlement,
+      });
+      next.outstanding = {
+        bucketLabels: machineOpenOutstanding.bucketLabels,
+        customer: machineOpenOutstanding.customer,
+        customerInvoices: machineOpenOutstanding.customerInvoices,
+      };
       analytics = {
         ...analytics,
         paymentBehavior: buildPaymentBehavior({
@@ -585,16 +610,23 @@ export async function enrichOrderPdfLiveData(snapshot, {
           outstandingCustomer: next.outstanding.customer,
           outstandingInvoices: next.outstanding.customerInvoices,
         }),
-        paymentSettlement: buildPaymentSettlementLedger({
-          transactions: paymentHistory.transactions,
-          receipts: paymentHistory.receipts,
-          outstandingCustomer: next.outstanding.customer,
-          outstandingInvoices: next.outstanding.customerInvoices,
-        }),
+        paymentSettlement,
       };
     } catch {
       // Keep analytics without refreshed payment behavior.
     }
+  } else if (analytics?.paymentSettlement) {
+    // Fast PDF path skipped history refresh — still prefer Machine Open from
+    // the already-loaded settlement analytics over the Tally upload.
+    const machineOpenOutstanding = resolveMachineOpenOutstandingForDisplay({
+      outstanding: next.outstanding,
+      paymentSettlement: analytics.paymentSettlement,
+    });
+    next.outstanding = {
+      bucketLabels: machineOpenOutstanding.bucketLabels,
+      customer: machineOpenOutstanding.customer,
+      customerInvoices: machineOpenOutstanding.customerInvoices,
+    };
   }
 
   Object.assign(next, applyPreviouslySuppliedMarksToSnapshot(next, {
@@ -909,10 +941,37 @@ export function renderOrderPdfDocument(doc, snapshot, { analytics = null } = {})
     }
   }
 
-  const outstandingCustomer = markedSnapshot.outstanding?.customer || null;
-  const outstandingBuckets = Array.isArray(markedSnapshot.outstanding?.bucketLabels) ? markedSnapshot.outstanding.bucketLabels : [];
-  const outstandingInvoices = Array.isArray(markedSnapshot.outstanding?.customerInvoices) ? markedSnapshot.outstanding.customerInvoices : [];
-  const paymentBehavior = analytics?.paymentBehavior || null;
+  const machineOpenOutstanding = resolveMachineOpenOutstandingForDisplay({
+    outstanding: markedSnapshot.outstanding,
+    paymentSettlement: analytics?.paymentSettlement || null,
+  });
+  const outstandingCustomer = machineOpenOutstanding.customer || null;
+  const outstandingBuckets = Array.isArray(machineOpenOutstanding.bucketLabels)
+    ? machineOpenOutstanding.bucketLabels
+    : [];
+  const outstandingInvoices = Array.isArray(machineOpenOutstanding.customerInvoices)
+    ? machineOpenOutstanding.customerInvoices
+    : [];
+  let paymentBehavior = analytics?.paymentBehavior || null;
+  if (
+    machineOpenOutstanding.source === "machine_open"
+    && paymentBehavior
+    && outstandingCustomer
+  ) {
+    // Keep Payment Behavior "Unpaid bills" aligned with Machine Open buckets.
+    paymentBehavior = {
+      ...paymentBehavior,
+      outstandingTotal: parseOutstandingNumber(outstandingCustomer.total_outstanding),
+      outstandingOpenInvoices: parseOutstandingNumber(outstandingCustomer.open_invoices),
+      outstandingOldestDays: outstandingInvoices.reduce(
+        (oldest, invoice) => Math.max(oldest, parseOutstandingNumber(invoice?.invoice_day)),
+        0,
+      ),
+      outstandingOverdueCount: outstandingInvoices.filter(
+        (invoice) => parseOutstandingNumber(invoice?.overdue_days) > 0,
+      ).length,
+    };
+  }
   const paymentBehaviorLines = [];
   const avgDaysLine = formatAvgDaysDualLine(paymentBehavior);
   if (avgDaysLine) {

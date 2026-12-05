@@ -2,6 +2,7 @@ import {
   buildSalesmanScopeMatchersFromCodes,
   salesmanValueMatchesScope,
 } from "./mutualSalesmanGroups.js";
+import { openSettlementInvoices } from "./datewiseLines.js";
 
 export const OUTSTANDING_DATASET_KEY = "outstanding_customerwise_dataset_v1";
 
@@ -1441,6 +1442,76 @@ export function buildMachineOpenOutstandingCustomer(openInvoices = [], labels = 
     open_invoices: openCount,
     total_outstanding: Math.round(total * 100) / 100,
   });
+}
+
+/**
+ * Prefer Machine Open (FIFO Schedule A residuals) over the uploaded Tally
+ * outstanding file for Order PDF / New Order aging. Same source as Balance
+ * Confirmation buckets so both documents stay aligned. When settlement has
+ * not loaded yet, keep the Tally upload unchanged.
+ */
+export function resolveMachineOpenOutstandingForDisplay({
+  outstanding = null,
+  paymentSettlement = null,
+  todayIso = new Date().toISOString(),
+} = {}) {
+  const source = outstanding && typeof outstanding === "object" ? outstanding : {};
+  const sourceCustomer = source.customer || null;
+  const sourceInvoices = Array.isArray(source.customerInvoices) ? source.customerInvoices : [];
+  const resolvedLabels = resolveOutstandingBucketLabels(
+    source.bucketLabels,
+    sourceCustomer?.buckets,
+  );
+  const labels = resolvedLabels.length ? resolvedLabels : DEFAULT_OUTSTANDING_BUCKET_LABELS;
+
+  if (!paymentSettlement || !Array.isArray(paymentSettlement.invoices)) {
+    return {
+      bucketLabels: labels,
+      customer: sourceCustomer,
+      customerInvoices: sourceInvoices,
+      source: sourceCustomer || sourceInvoices.length ? "tally" : "none",
+    };
+  }
+
+  const openInvoices = openSettlementInvoices(paymentSettlement.invoices)
+    .filter((invoice) => toNumber(invoice?.remaining) > 0.009)
+    .slice()
+    .sort((left, right) => {
+      const dayDiff = toNumber(right?.open_days) - toNumber(left?.open_days);
+      if (dayDiff) return dayDiff;
+      const dateDiff = String(left?.invoice_date || "").localeCompare(String(right?.invoice_date || ""));
+      if (dateDiff) return dateDiff;
+      return String(left?.voucher_number || "").localeCompare(String(right?.voucher_number || ""));
+    });
+
+  const machineCustomer = buildMachineOpenOutstandingCustomer(openInvoices, labels);
+  const customerInvoices = openInvoices.map((invoice) => {
+    const invoiceDay = toNumber(invoice?.open_days);
+    return {
+      invoice_date: invoice?.invoice_date || "",
+      ref_no: String(invoice?.voucher_number || "").trim(),
+      pending_amount: toNumber(invoice?.remaining),
+      due_date: invoice?.due_date || "",
+      overdue_days: resolveOverdueDaysFromDueDate({
+        due_date: invoice?.due_date,
+        overdue_days: invoice?.overdue_days,
+      }, todayIso),
+      invoice_day: invoiceDay,
+      salesman: String(invoice?.salesman || invoice?.salesman_name || "").trim(),
+    };
+  });
+
+  return {
+    bucketLabels: labels,
+    customer: {
+      ...machineCustomer,
+      customer_code: sourceCustomer?.customer_code || "",
+      customer_name: sourceCustomer?.customer_name || "",
+      salesman: sourceCustomer?.salesman || "",
+    },
+    customerInvoices,
+    source: "machine_open",
+  };
 }
 
 export function visibleOutstandingBucketLabels(labels, buckets) {

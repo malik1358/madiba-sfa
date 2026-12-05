@@ -51,7 +51,14 @@ import MonthlyPerformance from "../customer-audit/components/MonthlyPerformance"
 import CategoryPerformance from "../customer-audit/components/CategoryPerformance";
 import QuickOrder from "../customer-audit/components/QuickOrder";
 import TransactionHistory from "../customer-audit/components/TransactionHistory";
-import { DEFAULT_OUTSTANDING_BUCKET_LABELS, resolveOutstandingBucketLabels, sortBucketLabels, toNumber as parseOutstandingNumber, visibleOutstandingBucketLabels } from "../../lib/outstanding";
+import {
+  DEFAULT_OUTSTANDING_BUCKET_LABELS,
+  resolveMachineOpenOutstandingForDisplay,
+  resolveOutstandingBucketLabels,
+  sortBucketLabels,
+  toNumber as parseOutstandingNumber,
+  visibleOutstandingBucketLabels,
+} from "../../lib/outstanding";
 import { evaluateCreditApproval } from "../../lib/creditApproval";
 import { usePopupMessages } from "../../hooks/usePopupMessages";
 import { useAppPopup } from "../../components/AppPopupProvider";
@@ -845,6 +852,42 @@ export default function NewOrderPage() {
     customer: outstandingInfo.customer,
     customerInvoices: outstandingInfo.customerInvoices,
   });
+  const displayOutstanding = useMemo(() => {
+    // Keep the Tally upload on screen until settlement history (with receipts)
+    // is ready; otherwise every bill looks open.
+    if (
+      loadingCustomerHistory
+      || !selectedCustomer
+      || historyCustomerCode !== String(selectedCustomer.customer_code || "").trim()
+    ) {
+      return {
+        bucketLabels: Array.isArray(outstandingInfo.bucketLabels) ? outstandingInfo.bucketLabels : [],
+        customer: outstandingInfo.customer || null,
+        customerInvoices: Array.isArray(outstandingInfo.customerInvoices)
+          ? outstandingInfo.customerInvoices
+          : [],
+        source: "tally",
+        uploadedAt: outstandingInfo.uploadedAt || "",
+        needsInvoiceRowsReupload: Boolean(outstandingInfo.needsInvoiceRowsReupload),
+      };
+    }
+    const resolved = resolveMachineOpenOutstandingForDisplay({
+      outstanding: outstandingInfo,
+      paymentSettlement: analytics?.paymentSettlement || null,
+    });
+    return {
+      ...resolved,
+      uploadedAt: outstandingInfo.uploadedAt || "",
+      needsInvoiceRowsReupload: Boolean(outstandingInfo.needsInvoiceRowsReupload)
+        && resolved.source !== "machine_open",
+    };
+  }, [
+    analytics?.paymentSettlement,
+    historyCustomerCode,
+    loadingCustomerHistory,
+    outstandingInfo,
+    selectedCustomer,
+  ]);
   const suggestionItems = useMemo(
     () => catalogueMode ? mergedItemsMaster.filter((item) => isVisibleCatalogueItem(item, regionPriceList[item.item_code])) : mergedItemsMaster,
     [catalogueMode, mergedItemsMaster, regionPriceList],
@@ -940,12 +983,35 @@ export default function NewOrderPage() {
 
   const visibleOutstandingBuckets = useMemo(() => {
     const resolved = resolveOutstandingBucketLabels(
-      outstandingInfo.bucketLabels,
-      outstandingInfo.customer?.buckets
+      displayOutstanding.bucketLabels,
+      displayOutstanding.customer?.buckets
     );
     const baseLabels = resolved.length ? resolved : DEFAULT_OUTSTANDING_BUCKET_LABELS;
-    return visibleOutstandingBucketLabels(baseLabels, outstandingInfo.customer?.buckets);
-  }, [outstandingInfo.bucketLabels, outstandingInfo.customer]);
+    return visibleOutstandingBucketLabels(baseLabels, displayOutstanding.customer?.buckets);
+  }, [displayOutstanding.bucketLabels, displayOutstanding.customer]);
+
+  const unpaidOutstandingSummary = useMemo(() => {
+    if (displayOutstanding.source === "machine_open") {
+      const invoices = Array.isArray(displayOutstanding.customerInvoices)
+        ? displayOutstanding.customerInvoices
+        : [];
+      return {
+        total: parseOutstandingNumber(displayOutstanding.customer?.total_outstanding),
+        oldestDays: invoices.reduce(
+          (oldest, invoice) => Math.max(oldest, parseOutstandingNumber(invoice?.invoice_day)),
+          0,
+        ),
+        overdueCount: invoices.filter(
+          (invoice) => parseOutstandingNumber(invoice?.overdue_days) > 0,
+        ).length,
+      };
+    }
+    return {
+      total: Number(analytics?.paymentBehavior?.outstandingTotal || 0),
+      oldestDays: Number(analytics?.paymentBehavior?.outstandingOldestDays || 0),
+      overdueCount: Number(analytics?.paymentBehavior?.outstandingOverdueCount || 0),
+    };
+  }, [analytics?.paymentBehavior, displayOutstanding]);
 
   const canUploadOutstanding = useMemo(() => {
     const role = String(accessScope?.role || "").toLowerCase();
@@ -1087,12 +1153,12 @@ export default function NewOrderPage() {
 
   const creditApproval = useMemo(
     () => evaluateCreditApproval({
-      outstanding: outstandingInfo.customer || {},
+      outstanding: displayOutstanding.customer || {},
       orderValue: orderGrandTotal,
       creditApplication: customerDocumentCompliance?.creditApplication || { present: false },
       paymentType,
     }),
-    [customerDocumentCompliance, orderGrandTotal, outstandingInfo.customer, paymentType]
+    [customerDocumentCompliance, displayOutstanding.customer, orderGrandTotal, paymentType]
   );
   const orderBlockFromAnalytics = useMemo(
     () => resolveDisplayedOrderBlock({
@@ -1150,9 +1216,11 @@ export default function NewOrderPage() {
         history: orderHistory,
         creditApprovalRemark: creditApproval.remark,
         outstanding: {
-          bucketLabels: Array.isArray(outstandingInfo?.bucketLabels) ? outstandingInfo.bucketLabels : [],
-          customer: outstandingInfo?.customer || null,
-          customerInvoices: Array.isArray(outstandingInfo?.customerInvoices) ? outstandingInfo.customerInvoices : [],
+          bucketLabels: Array.isArray(displayOutstanding?.bucketLabels) ? displayOutstanding.bucketLabels : [],
+          customer: displayOutstanding?.customer || null,
+          customerInvoices: Array.isArray(displayOutstanding?.customerInvoices)
+            ? displayOutstanding.customerInvoices
+            : [],
         },
         // Prefetched with the customer so fast WhatsApp PDFs still show
         // Receipts not yet in Tally even if the live enrich call fails.
@@ -1168,7 +1236,7 @@ export default function NewOrderPage() {
       orderItems,
       orderSummary.itemCount,
       orderSummary.totalQuantity,
-      outstandingInfo,
+      displayOutstanding,
       pendingTallyReceipts,
       creditApproval.remark,
       pricedOrderLines,
@@ -1959,9 +2027,11 @@ export default function NewOrderPage() {
           <div className="moduleSectionHeader">
             <h2>Outstanding Customerwise</h2>
             <span>
-              {outstandingInfo.uploadedAt
-                ? `Uploaded ${formatKsaDateTime(outstandingInfo.uploadedAt)}`
-                : "No outstanding upload yet"}
+              {displayOutstanding.source === "machine_open"
+                ? "SFA Machine Open (same as Balance Confirmation)"
+                : outstandingInfo.uploadedAt
+                  ? `Uploaded ${formatKsaDateTime(outstandingInfo.uploadedAt)}`
+                  : "No outstanding upload yet"}
             </span>
           </div>
 
@@ -2014,14 +2084,14 @@ export default function NewOrderPage() {
                 && analytics.paymentBehavior.avgDaysPaidOnly !== analytics.paymentBehavior.avgDaysToPay
                 ? ` · paid-only ${analytics.paymentBehavior.avgDaysPaidOnly}d`
                 : ""}
-              {Number(analytics.paymentBehavior.outstandingTotal || 0) > 0
-                ? ` · unpaid ${Number(analytics.paymentBehavior.outstandingTotal).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
+              {unpaidOutstandingSummary.total > 0
+                ? ` · unpaid ${unpaidOutstandingSummary.total.toLocaleString("en-US", { maximumFractionDigits: 0 })}`
                 : ""}
-              {Number(analytics.paymentBehavior.outstandingOldestDays || 0) > 0
-                ? ` · oldest unpaid invoice ${analytics.paymentBehavior.outstandingOldestDays}d`
+              {unpaidOutstandingSummary.oldestDays > 0
+                ? ` · oldest unpaid invoice ${unpaidOutstandingSummary.oldestDays}d`
                 : ""}
-              {Number(analytics.paymentBehavior.outstandingOverdueCount || 0) > 0
-                ? ` · ${analytics.paymentBehavior.outstandingOverdueCount} overdue`
+              {unpaidOutstandingSummary.overdueCount > 0
+                ? ` · ${unpaidOutstandingSummary.overdueCount} overdue`
                 : ""}
               {Number(analytics.receiptAmountLast10Days || 0) > 0
                 ? ` · receipts last 10d ${Number(analytics.receiptAmountLast10Days).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
@@ -2047,10 +2117,10 @@ export default function NewOrderPage() {
                     <tr>
                       <td>{selectedCustomer.customer_code} - {selectedCustomer.customer_name}</td>
                       {visibleOutstandingBuckets.map((label) => (
-                        <td key={`bucket-val-${label}`}>{parseOutstandingNumber(outstandingInfo.customer?.buckets?.[label]).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                        <td key={`bucket-val-${label}`}>{parseOutstandingNumber(displayOutstanding.customer?.buckets?.[label]).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
                       ))}
-                      <td>{parseOutstandingNumber(outstandingInfo.customer?.open_invoices).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
-                      <td>{parseOutstandingNumber(outstandingInfo.customer?.total_outstanding).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                      <td>{parseOutstandingNumber(displayOutstanding.customer?.open_invoices).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
+                      <td>{parseOutstandingNumber(displayOutstanding.customer?.total_outstanding).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -2070,7 +2140,7 @@ export default function NewOrderPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(outstandingInfo.customerInvoices || []).map((invoice, index) => (
+                    {(displayOutstanding.customerInvoices || []).map((invoice, index) => (
                       <tr key={`${invoice.ref_no || "no-ref"}-${invoice.due_date || "no-due"}-${index}`}>
                         <td>{invoice.invoice_date || "-"}</td>
                         <td>{invoice.ref_no || "-"}</td>
@@ -2081,12 +2151,14 @@ export default function NewOrderPage() {
                         <td>{invoice.salesman || "-"}</td>
                       </tr>
                     ))}
-                    {(!Array.isArray(outstandingInfo.customerInvoices) || outstandingInfo.customerInvoices.length === 0) && (
+                    {(!Array.isArray(displayOutstanding.customerInvoices) || displayOutstanding.customerInvoices.length === 0) && (
                       <tr>
                         <td colSpan={7}>
-                          {outstandingInfo.needsInvoiceRowsReupload
+                          {displayOutstanding.needsInvoiceRowsReupload
                             ? "Invoice-level rows are missing in current dataset. Re-upload the outstanding file once to include Ref No and invoice row details."
-                            : "No invoice-level rows found for this customer in the latest upload."}
+                            : displayOutstanding.source === "machine_open"
+                              ? "No open Machine Open invoices for this customer."
+                              : "No invoice-level rows found for this customer in the latest upload."}
                         </td>
                       </tr>
                     )}
@@ -2096,8 +2168,8 @@ export default function NewOrderPage() {
             </>
           )}
 
-          {selectedCustomer && !outstandingLoading && !outstandingInfo.customer && (
-            <div className="moduleHint">No outstanding row found for this customer in latest upload. Showing zeros.</div>
+          {selectedCustomer && !outstandingLoading && !displayOutstanding.customer && (
+            <div className="moduleHint">No outstanding row found for this customer. Showing zeros.</div>
           )}
         </section>
 

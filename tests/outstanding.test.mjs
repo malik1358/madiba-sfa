@@ -44,6 +44,7 @@ import {
   sanitizeStoredOverdueDays,
   buildOutstandingPdfBucketRows,
   buildMachineOpenOutstandingCustomer,
+  resolveMachineOpenOutstandingForDisplay,
   buildOutstandingSummaryCustomer,
   summarizeOutstandingBuckets,
   summarizeOutstandingBucketsForVisitStatus,
@@ -932,6 +933,66 @@ test("machine-open outstanding customer ages Schedule A residuals into buckets",
   assert.equal(customer.buckets["0-30"], 100);
   assert.equal(customer.buckets["31-60"], 50);
   assert.equal(customer.buckets["91-120"], 25);
+});
+
+test("resolveMachineOpenOutstandingForDisplay prefers FIFO residuals over Tally upload (customer 1438 shape)", () => {
+  const tallyOutstanding = {
+    bucketLabels: ["0-30", "31-60", "61-90", "91-120", ">120"],
+    customer: {
+      customer_code: "1438",
+      customer_name: "ADHWAN",
+      buckets: { "0-30": 0, "31-60": 523, "61-90": 2515 },
+      open_invoices: 2,
+      total_outstanding: 3038,
+    },
+    customerInvoices: [
+      { invoice_date: "2026-09-14", ref_no: "NFD/1759", pending_amount: 2515, invoice_day: 80 },
+      { invoice_date: "2026-10-24", ref_no: "DNFD/128", pending_amount: 523, invoice_day: 40 },
+    ],
+  };
+  const paymentSettlement = {
+    invoices: [
+      { invoice_date: "2026-09-14", voucher_number: "NFD/1759", remaining: 202.6, open_days: 61, status: "Partial" },
+      { invoice_date: "2026-10-07", voucher_number: "DNFD/123", remaining: 1575, open_days: 59, status: "Open" },
+      { invoice_date: "2026-10-24", voucher_number: "DNFD/128", remaining: 1260, open_days: 40, status: "Open" },
+      { invoice_date: "2026-05-02", voucher_number: "NFD/609", remaining: 0, open_days: 0, status: "Paid" },
+    ],
+  };
+
+  const resolved = resolveMachineOpenOutstandingForDisplay({
+    outstanding: tallyOutstanding,
+    paymentSettlement,
+  });
+
+  assert.equal(resolved.source, "machine_open");
+  assert.equal(resolved.customer.total_outstanding, 3037.6);
+  assert.equal(resolved.customer.open_invoices, 3);
+  assert.equal(resolved.customer.buckets["0-30"], 0);
+  assert.equal(resolved.customer.buckets["31-60"], 2835);
+  assert.equal(resolved.customer.buckets["61-90"], 202.6);
+  assert.deepEqual(
+    resolved.customerInvoices.map((row) => [row.ref_no, row.pending_amount]),
+    [
+      ["NFD/1759", 202.6],
+      ["DNFD/123", 1575],
+      ["DNFD/128", 1260],
+    ],
+  );
+});
+
+test("resolveMachineOpenOutstandingForDisplay keeps Tally upload when settlement is missing", () => {
+  const tallyOutstanding = {
+    bucketLabels: ["0-30", "31-60"],
+    customer: { buckets: { "0-30": 10, "31-60": 20 }, open_invoices: 1, total_outstanding: 30 },
+    customerInvoices: [{ ref_no: "X", pending_amount: 30 }],
+  };
+  const resolved = resolveMachineOpenOutstandingForDisplay({
+    outstanding: tallyOutstanding,
+    paymentSettlement: null,
+  });
+  assert.equal(resolved.source, "tally");
+  assert.equal(resolved.customer.total_outstanding, 30);
+  assert.equal(resolved.customerInvoices[0].ref_no, "X");
 });
 
 test("outstanding buckets collapse into the three Visit Status age bands", () => {

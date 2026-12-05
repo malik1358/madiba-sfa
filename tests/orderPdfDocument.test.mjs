@@ -420,6 +420,59 @@ test("renderOrderPdfDocument shows recent receipts not yet in Tally below outsta
   assert.ok(doc.texts.includes("Bank Transfer"));
 });
 
+test("renderOrderPdfDocument Outstanding Details uses Machine Open when settlement is present", () => {
+  const doc = createMockDoc();
+  const snapshot = buildOrderPdfSnapshotFromSavedOrder({
+    order: {
+      id: 555,
+      order_number: "MOI555",
+      status: "SUBMITTED",
+      customer_code: "1438",
+      customer_name: "ADHWAN MOHAMMED AL-AHMARI TRADING ESTABLISHMENT",
+      salesman_code: "MOIN",
+      updated_at: "2026-12-05T09:51:00.000Z",
+    },
+    lines: [{ item_code: "LP00688", item_name: "Detergent", quantity: 15, rate: 23, line_value: 345 }],
+    outstanding: {
+      bucketLabels: ["0-30", "31-60", "61-90"],
+      customer: {
+        customer_code: "1438",
+        buckets: { "0-30": 0, "31-60": 523, "61-90": 2515 },
+        open_invoices: 2,
+        total_outstanding: 3038,
+      },
+      customerInvoices: [
+        { invoice_date: "2026-09-14", ref_no: "NFD/1759", pending_amount: 2515, invoice_day: 80 },
+        { invoice_date: "2026-10-24", ref_no: "DNFD/128", pending_amount: 523, invoice_day: 40 },
+      ],
+    },
+  });
+
+  renderOrderPdfDocument(doc, snapshot, {
+    analytics: {
+      paymentSettlement: {
+        invoices: [
+          { invoice_date: "2026-09-14", voucher_number: "NFD/1759", remaining: 202.6, open_days: 61, status: "Partial" },
+          { invoice_date: "2026-10-07", voucher_number: "DNFD/123", remaining: 1575, open_days: 59, status: "Open" },
+          { invoice_date: "2026-10-24", voucher_number: "DNFD/128", remaining: 1260, open_days: 40, status: "Open" },
+        ],
+      },
+      paymentBehavior: {
+        outstandingTotal: 3038,
+        outstandingOpenInvoices: 2,
+        outstandingOldestDays: 80,
+        outstandingOverdueCount: 2,
+      },
+    },
+  });
+
+  assert.ok(doc.texts.includes("Outstanding Details"));
+  assert.ok(doc.texts.includes("DNFD/123"));
+  assert.equal(doc.texts.includes("2,515"), false);
+  assert.ok(doc.texts.includes("2,835"));
+  assert.ok(doc.texts.includes("203"));
+});
+
 test("renderOrderPdfDocument includes the historic Monthly Performance table", () => {
   const doc = createMockDoc();
   const snapshot = buildOrderPdfSnapshotFromSavedOrder({

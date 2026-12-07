@@ -5,16 +5,42 @@ import {
   expandSalesmanSpellingComparableVariants,
 } from "./salesmanSpellingAliases.js";
 
-const THAMER_REPORT_ALIASES = new Set([
-  "SM002",
-  "THAMER",
-  "THAMER SM002",
-  "THAMER MOHAMMAD AHMED QASEM",
-  "THAMER MOHAMMAD AHMED QASEM SM002",
-]);
-
 export const THAMER_REPORT_CODE = "SM002";
 export const THAMER_REPORT_NAME = "Thamer";
+export const FATIMA_REPORT_CODE = "SM004";
+export const FATIMA_REPORT_NAME = "Fatima";
+
+/**
+ * One salesman whose sales file writes a name (or old code) in the salesman-code
+ * column while the login profile has the canonical SMxxx code.
+ * `codes` are the exact `active_sales.salesman_code` values to query (canonical first);
+ * `comparables` are uppercase space-separated identities that resolve to the canonical code.
+ */
+const REPORT_SALESMAN_ALIASES = [
+  {
+    code: THAMER_REPORT_CODE,
+    name: THAMER_REPORT_NAME,
+    codes: [THAMER_REPORT_CODE, "THAMER", "THAMER MOHAMMAD AHMED QASEM"],
+    comparables: [
+      "SM002",
+      "THAMER",
+      "THAMER SM002",
+      "THAMER MOHAMMAD AHMED QASEM",
+      "THAMER MOHAMMAD AHMED QASEM SM002",
+    ],
+  },
+  {
+    code: FATIMA_REPORT_CODE,
+    name: FATIMA_REPORT_NAME,
+    codes: [FATIMA_REPORT_CODE, "FATIMA"],
+    comparables: ["SM004", "FATIMA", "FATIMA SM004"],
+  },
+];
+
+const REPORT_ALIAS_BY_COMPARABLE = new Map(
+  REPORT_SALESMAN_ALIASES.flatMap((entry) => entry.comparables.map((value) => [value, entry])),
+);
+const REPORT_ALIAS_BY_CODE = new Map(REPORT_SALESMAN_ALIASES.map((entry) => [entry.code, entry]));
 
 function comparableIdentity(value) {
   return applySalesmanSpellingAliases(
@@ -27,34 +53,38 @@ function comparableIdentity(value) {
   );
 }
 
+function reportAliasFor(value) {
+  return REPORT_ALIAS_BY_COMPARABLE.get(comparableIdentity(value)) || null;
+}
+
 export function normalizeReportSalesmanCode(value) {
   const comparable = comparableIdentity(value);
   if (!comparable) return "";
-  if (THAMER_REPORT_ALIASES.has(comparable)) return THAMER_REPORT_CODE;
+  const alias = REPORT_ALIAS_BY_COMPARABLE.get(comparable);
+  if (alias) return alias.code;
   return applySalesmanSpellingAliasesToUpper(String(value).trim()).replace(/\s+/g, " ");
 }
 
 export function reportSalesmanCodeAliases(value) {
   const code = normalizeReportSalesmanCode(value);
   if (!code) return [];
-  if (code === THAMER_REPORT_CODE) {
-    return [THAMER_REPORT_CODE, "THAMER", "THAMER MOHAMMAD AHMED QASEM"];
-  }
+  const alias = REPORT_ALIAS_BY_CODE.get(code);
+  if (alias) return [...alias.codes];
   return expandSalesmanSpellingComparableVariants(comparableIdentity(code));
 }
 
 export function normalizeReportSalesmanName(value) {
   const comparable = comparableIdentity(value);
   if (!comparable) return "";
-  if (THAMER_REPORT_ALIASES.has(comparable)) return THAMER_REPORT_NAME;
+  const alias = REPORT_ALIAS_BY_COMPARABLE.get(comparable);
+  if (alias) return alias.name;
   return canonicalizeSalesmanDisplayText(String(value).trim());
 }
 
 export function reportSalesmanLabel(row = {}) {
-  const code = normalizeReportSalesmanCode(row.salesman_code);
-  const name = normalizeReportSalesmanName(row.salesman_name);
-  if (code === THAMER_REPORT_CODE || name === THAMER_REPORT_NAME) {
-    return `${THAMER_REPORT_NAME} · ${THAMER_REPORT_CODE}`;
+  const alias = reportAliasFor(row.salesman_code) || reportAliasFor(row.salesman_name);
+  if (alias) {
+    return `${alias.name} · ${alias.code}`;
   }
   const rawCode = canonicalizeSalesmanDisplayText(String(row.salesman_code || "").trim());
   const rawName = canonicalizeSalesmanDisplayText(String(row.salesman_name || "").trim());

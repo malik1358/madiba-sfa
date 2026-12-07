@@ -304,8 +304,8 @@ export default function PromoterCoveragePage() {
                   <h2>{t("customerCoverage")}</h2>
                   <span>{rows.length} / {report.customerCount}</span>
                 </div>
-                <div className="moduleActionRow" style={{ justifyContent: "space-between", marginBottom: "12px" }}>
-                  <div className="moduleActionRow" style={{ margin: 0 }}>
+                <div className="moduleActionRow" style={{ justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", marginBottom: "12px" }}>
+                  <div className="moduleActionRow" style={{ margin: 0, flexWrap: "wrap" }}>
                     <label className="moduleField">
                       {t("fromMonth")}
                       <input className="moduleInput" type="month" value={fromMonth} onChange={(event) => setFromMonth(event.target.value)} />
@@ -329,7 +329,7 @@ export default function PromoterCoveragePage() {
                       {t("applyPeriod")}
                     </button>
                   </div>
-                  <label className="moduleField">
+                  <label className="moduleField" style={{ minWidth: "170px" }}>
                     {t("visitMonth")}
                     <select
                       className="moduleInput"
@@ -346,7 +346,7 @@ export default function PromoterCoveragePage() {
                       ))}
                     </select>
                   </label>
-                  <label className="moduleField">
+                  <label className="moduleField" style={{ minWidth: "190px" }}>
                     {t("customerCoverage")}
                     <select className="moduleInput" value={filter} onChange={(event) => setFilter(event.target.value)}>
                       <option value="all">{t("allCustomers")}</option>

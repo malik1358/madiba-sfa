@@ -750,6 +750,10 @@ export function buildMachineOpenCollectionSourceRecord({
 /** Customer's full open receivable for the "Total Receivable Amount" label (equals the aging-bucket sum). */
 export function resolveQueueReceivableAmount(row) {
   if (row?.total_receivable_amount != null) return toNumber(row.total_receivable_amount);
+  // Queue rows cached on the device (24h TTL) before this field existed.
+  if (Array.isArray(row?.invoices) && row.invoices.length > 0) {
+    return row.invoices.reduce((sum, invoice) => sum + Math.max(0, toNumber(invoice?.pending_amount)), 0);
+  }
   return toNumber(row?.queue_kind === "not_due" ? row?.total_not_due_amount : row?.total_due_amount);
 }
 

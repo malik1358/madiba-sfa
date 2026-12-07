@@ -9,6 +9,7 @@ import {
   DEFAULT_OUTSTANDING_BUCKET_LABELS,
 } from "./outstanding.js";
 import { installArabicPdfText, registerArabicPdfFont } from "./pdfArabicText.js";
+import { settlementInvoiceDays } from "./settlementOpenDelta.js";
 import { getKsaDateString } from "./workdayActivity.js";
 
 export const LEDGER_COMPANY_NAME = "Noor Shukran Trading Company";
@@ -327,9 +328,9 @@ export function ledgerLineParticulars(row, lang = "en") {
 
 function localizeOpenDays(row, lang = "en") {
   const copy = COPY[lang] || COPY.en;
-  if (row?.payment_days != null) return localizeLedgerDigits(row.payment_days, lang);
-  if (row?.open_days > 0) return localizeLedgerDigits(copy.openDays(row.open_days), lang);
-  return "—";
+  const value = settlementInvoiceDays(row);
+  if (!value) return "—";
+  return localizeLedgerDigits(value.open ? copy.openDays(value.days) : value.days, lang);
 }
 
 function localizeStatus(status, lang = "en") {

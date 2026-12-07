@@ -1,11 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  formatSettlementInvoiceDays,
   formatSettlementOpenDelta,
   isSettlementOpenDeltaDust,
   settlementSalesBillDelta,
   settlementTransactionDelta,
 } from "../app/lib/settlementOpenDelta.js";
+
+test("a partial invoice with money open shows its open age, not the receipt days (1046C DNFD/118)", () => {
+  assert.equal(
+    formatSettlementInvoiceDays({ payment_days: 40, open_days: 65, remaining: 2552.38 }),
+    "Open 65d",
+  );
+  assert.equal(formatSettlementInvoiceDays({ payment_days: 47, open_days: 0, remaining: 0 }), "47");
+  assert.equal(formatSettlementInvoiceDays({ payment_days: null, open_days: 30, remaining: 0.42 }), "Open 30d");
+  assert.equal(formatSettlementInvoiceDays({ payment_days: 12, open_days: 20, remaining: 0.005 }), "12");
+  assert.equal(formatSettlementInvoiceDays({ payment_days: null, open_days: 0, remaining: 0 }), "—");
+});
 
 test("a sub-fil Machine vs Tally gap shows as 0", () => {
   assert.equal(formatSettlementOpenDelta(-0.006), "0");

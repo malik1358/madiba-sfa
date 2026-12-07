@@ -14,7 +14,7 @@ import {
   buildCustomerLedgerPdfModel,
   downloadCustomerLedgerPdf,
 } from "../../../lib/customerLedgerPdf.js";
-import { formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
+import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
 import { getKsaDateString } from "../../../lib/workdayActivity.js";
 
 const LEDGER_FILTER_KEYS = ["date", "kind", "voucher", "excl", "incl", "collected", "open", "detail"];
@@ -75,9 +75,7 @@ function openFilterValue(row, key) {
     return delta == null ? "—" : formatDelta(delta);
   }
   if (key === "status") return row.status || "—";
-  if (row.payment_days != null) return String(row.payment_days);
-  if (row.open_days > 0) return `Open ${row.open_days}d`;
-  return "—";
+  return formatSettlementInvoiceDays(row);
 }
 
 function reversedFilterValue(row, key) {
@@ -360,9 +358,7 @@ export default function CustomerLedgerExport({
                     </td>
                     <td><span className={statusClass(invoice.status)}>{invoice.status}</span></td>
                     <td>
-                      {invoice.payment_days != null
-                        ? invoice.payment_days
-                        : (invoice.open_days > 0 ? `Open ${invoice.open_days}d` : "—")}
+                      {formatSettlementInvoiceDays(invoice)}
                     </td>
                   </tr>
                 );

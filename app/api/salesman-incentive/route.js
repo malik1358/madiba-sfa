@@ -15,6 +15,8 @@ import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+const ALL_SALESMEN_PARAM = "__all__";
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -64,6 +66,11 @@ export async function GET(request) {
     const profile = await getProfile(admin, user.id);
     const url = new URL(request.url);
     const month = parseIncentiveMonth(url.searchParams.get("month"), getKsaDateString());
+    const requestedSalesmen = url.searchParams.getAll("salesman")
+      .map((value) => String(value || "").trim())
+      .filter(Boolean);
+    const wantsAll = requestedSalesmen.includes(ALL_SALESMEN_PARAM);
+    const optionsOnly = url.searchParams.get("optionsOnly") === "1";
 
     // Management roles keep company-wide access. Team heads (Soyeb and other
     // reporting-chain bosses) use the same sales-scope members as Performance.
@@ -76,17 +83,23 @@ export async function GET(request) {
       scope = resolveIncentiveViewerScope({
         profile,
         salesScope,
-        requestedCode: url.searchParams.get("salesman"),
+        requestedCodes: wantsAll ? [] : requestedSalesmen,
       });
     } catch (scopeError) {
       return Response.json({ success: false, error: scopeError.message }, { status: 403 });
     }
 
+    // Viewers who can pick a salesman only get the dropdown until they choose
+    // one (or "All"), so opening the screen never calculates the whole company.
+    const skipReport = optionsOnly && scope.canSelectSalesman;
+
     const [report, salesmen] = await Promise.all([
-      buildSalesmanIncentiveReportFromDb(admin, {
-        month,
-        salesmanCodes: scope.salesmanCodes,
-      }),
+      skipReport
+        ? Promise.resolve({ month, reportSkipped: true })
+        : buildSalesmanIncentiveReportFromDb(admin, {
+          month,
+          salesmanCodes: scope.salesmanCodes,
+        }),
       scope.canSelectSalesman
         ? listIncentiveSalesmen(admin, { month }).then((options) => (
           scope.hasAllAccess

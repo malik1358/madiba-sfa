@@ -1,6 +1,7 @@
 "use client";
 
 import ExcelColumnFilter from "../../components/ExcelColumnFilter";
+import { selectedExcelFilterValues } from "../../lib/excelColumnFilter";
 import {
   GROWTH_DIMENSIONS,
   emptyGrowthFilters,
@@ -69,12 +70,14 @@ export default function CategoryGrowthFilters({
     onDraftChange({ ...emptyGrowthFilters(), ...draft, ...patch });
   }
 
+  // ExcelColumnFilter emits `{ selected, excludeContains }`; growth filters
+  // (client and API) only understand a plain list of ticked values.
   function patchValues(key, selected) {
     patchDraft({
       values: {
         ...emptyGrowthFilters().values,
         ...draft.values,
-        [key]: selected,
+        [key]: selectedExcelFilterValues(selected),
       },
     });
   }

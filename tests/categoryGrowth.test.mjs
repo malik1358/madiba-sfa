@@ -448,3 +448,12 @@ test("quarters roll months together and keep the current quarter as QTD", () => 
   assert.deepEqual(totals.columnTotals, [120, 100, 0]);
   assert.equal(totals.grandTotal, 220);
 });
+
+test("BI field filter ticks survive as plain growth filter values", async () => {
+  const { selectedExcelFilterValues, toggleExcelFilterValue } = await import("../app/lib/excelColumnFilter.js");
+  const ticked = toggleExcelFilterValue([], "JUNAID");
+  const filters = normalizeGrowthFilters({ values: { salesman_name: selectedExcelFilterValues(ticked) } });
+  assert.deepEqual(filters.values.salesman_name, ["JUNAID"]);
+  const unticked = toggleExcelFilterValue(filters.values.salesman_name, "JUNAID");
+  assert.deepEqual(selectedExcelFilterValues(unticked), []);
+});

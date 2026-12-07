@@ -32,7 +32,11 @@ const SALES_SELECT = [
 ].join(",");
 
 const PAGE_SIZE = 1000;
+// Vercel and Supabase sit in different regions, so each page is a long round
+// trip; the full ledger must not be paged one request at a time.
+const PAGE_CONCURRENCY = 6;
 const CODE_CHUNK = 60;
+const CHUNK_CONCURRENCY = 4;
 
 function canonicalCode(value) {
   return resolveCustomerAccountCode(value);
@@ -48,16 +52,52 @@ function lookupByCustomerCode(map, customerCode) {
   return [];
 }
 
+async function fetchPage(buildQuery, from, selectOptions) {
+  const { data, error, count } = await buildQuery(selectOptions)
+    .order("transaction_date", { ascending: true })
+    .order("id", { ascending: true })
+    .range(from, from + PAGE_SIZE - 1);
+  if (error) throw error;
+  return { page: Array.isArray(data) ? data : [], count };
+}
+
+async function mapInBatches(items, size, worker) {
+  const results = [];
+  for (let index = 0; index < items.length; index += size) {
+    // eslint-disable-next-line no-await-in-loop
+    results.push(...await Promise.all(items.slice(index, index + size).map(worker)));
+  }
+  return results;
+}
+
+/**
+ * `buildQuery(selectOptions)` must pass `selectOptions` to `.select()` so the
+ * first page can return the exact row count; later pages then load in parallel.
+ */
 async function pageThrough(buildQuery) {
-  const all = [];
-  let from = 0;
+  const first = await fetchPage(buildQuery, 0, { count: "exact" });
+  const all = [...first.page];
+  if (first.page.length < PAGE_SIZE) return all;
+
+  let from = PAGE_SIZE;
+  const total = Number(first.count);
+  if (Number.isFinite(total) && total > PAGE_SIZE) {
+    const offsets = [];
+    for (let offset = PAGE_SIZE; offset < total; offset += PAGE_SIZE) offsets.push(offset);
+    const pages = await mapInBatches(
+      offsets,
+      PAGE_CONCURRENCY,
+      (offset) => fetchPage(buildQuery, offset).then(({ page }) => page),
+    );
+    pages.forEach((page) => all.push(...page));
+    if (pages[pages.length - 1].length < PAGE_SIZE) return all;
+    from = offsets[offsets.length - 1] + PAGE_SIZE;
+  }
+
+  // Rows added after the count (or no count): keep paging until a short page.
   while (true) {
-    const { data, error } = await buildQuery()
-      .order("transaction_date", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = Array.isArray(data) ? data : [];
+    // eslint-disable-next-line no-await-in-loop
+    const { page } = await fetchPage(buildQuery, from);
     all.push(...page);
     if (page.length < PAGE_SIZE) break;
     from += PAGE_SIZE;
@@ -67,31 +107,29 @@ async function pageThrough(buildQuery) {
 
 /** Customer codes billed by the requested salesmen, across the whole ledger. */
 async function loadCustomerCodesForSalesmen(admin, salesmanCodes) {
-  const rows = await pageThrough(() => admin
+  const rows = await pageThrough((selectOptions) => admin
     .from("active_sales")
-    .select("transaction_date,customer_code")
+    .select("transaction_date,customer_code", selectOptions)
     .in("salesman_code", salesmanCodes.flatMap(reportSalesmanCodeAliases)));
   return [...new Set(rows.map((row) => String(row.customer_code || "").trim()).filter(Boolean))];
 }
 
 async function loadSalesRows(admin, { customerCodes = null } = {}) {
   if (!customerCodes) {
-    return pageThrough(() => admin
+    return pageThrough((selectOptions) => admin
       .from("active_sales")
-      .select(SALES_SELECT));
+      .select(SALES_SELECT, selectOptions));
   }
 
-  const rows = [];
+  const chunks = [];
   for (let index = 0; index < customerCodes.length; index += CODE_CHUNK) {
-    const chunk = customerCodes.slice(index, index + CODE_CHUNK);
-    // eslint-disable-next-line no-await-in-loop
-    const page = await pageThrough(() => admin
-      .from("active_sales")
-      .select(SALES_SELECT)
-      .in("customer_code", chunk));
-    rows.push(...page);
+    chunks.push(customerCodes.slice(index, index + CODE_CHUNK));
   }
-  return rows;
+  const pages = await mapInBatches(chunks, CHUNK_CONCURRENCY, (chunk) => pageThrough((selectOptions) => admin
+    .from("active_sales")
+    .select(SALES_SELECT, selectOptions)
+    .in("customer_code", chunk)));
+  return pages.flat();
 }
 
 /**
@@ -121,9 +159,9 @@ export async function loadMonthlyNetSalesBySalesman(admin, { month, salesmanCode
   const requested = [...new Set((salesmanCodes || [])
     .map((code) => normalizeReportSalesmanCode(code))
     .filter(Boolean))];
-  const rows = await pageThrough(() => {
+  const rows = await pageThrough((selectOptions) => {
     let query = admin.from("active_sales")
-      .select(SALES_SELECT)
+      .select(SALES_SELECT, selectOptions)
       .gte("transaction_date", range.from)
       .lte("transaction_date", range.to);
     if (requested.length) {
@@ -204,9 +242,9 @@ export async function listIncentiveSalesmen(admin, { month } = {}) {
   const monthKey = parseIncentiveMonth(month);
   const previous = incentiveMonthRange(shiftIncentiveMonth(monthKey, -1));
   const current = incentiveMonthRange(monthKey);
-  const rows = await pageThrough(() => admin
+  const rows = await pageThrough((selectOptions) => admin
     .from("active_sales")
-    .select("transaction_date,salesman_code,salesman_name")
+    .select("transaction_date,salesman_code,salesman_name", selectOptions)
     .gte("transaction_date", previous.from)
     .lte("transaction_date", current.to));
 

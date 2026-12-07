@@ -22,7 +22,9 @@ const SALES_SELECTS = [
   "transaction_date,sales_amount",
 ];
 
-const MAX_SETTINGS_CHARS = 3500000;
+// The v8 cube is ~5.2M chars. Under a lower cap it is never saved, so every
+// cold instance rebuilds it from active_sales (~60s) inside a report request.
+const MAX_SETTINGS_CHARS = 12000000;
 const REBUILD_CHECK_TTL_MS = 60000;
 
 let memoryCube = null;
@@ -103,7 +105,10 @@ async function readCubeFromSettings(admin) {
 
 async function writeCubeToSettings(admin, serialized) {
   const payload = JSON.stringify(serialized);
-  if (payload.length > MAX_SETTINGS_CHARS) return false;
+  if (payload.length > MAX_SETTINGS_CHARS) {
+    console.warn("Sales BI cube too large for system_settings; not saved:", payload.length);
+    return false;
+  }
   const { error } = await admin.from("system_settings").upsert({
     setting_key: SALES_BI_CUBE_KEY,
     setting_value: payload,

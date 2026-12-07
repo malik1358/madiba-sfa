@@ -1,3 +1,5 @@
+import { formatSettlementInvoiceDays } from "./settlementOpenDelta.js";
+
 const TITLE_HEIGHT = 18;
 const SUBTITLE_HEIGHT = 14;
 const ROW_HEIGHT = 16;
@@ -31,9 +33,7 @@ function statusColor(status) {
 }
 
 function paymentDaysLabel(invoice) {
-  if (invoice?.payment_days != null) return String(invoice.payment_days);
-  if (Number(invoice?.open_days || 0) > 0) return `Open ${invoice.open_days}d`;
-  return "—";
+  return formatSettlementInvoiceDays(invoice);
 }
 
 /**

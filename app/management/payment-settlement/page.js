@@ -21,7 +21,7 @@ import {
   formatOptionalMoney,
   sumDatewise,
 } from "../../lib/datewiseLines.js";
-import { formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../lib/settlementOpenDelta.js";
+import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../lib/settlementOpenDelta.js";
 import {
   buildSfaStatementEntries,
   compareTallyStatement,
@@ -245,9 +245,7 @@ function InvoiceSettlementRow({ invoice, open, onToggle }) {
         </td>
         <td><span className={statusClass(invoice.status)}>{invoice.status}</span></td>
         <td>
-          {invoice.payment_days != null
-            ? invoice.payment_days
-            : (invoice.open_days > 0 ? `Open ${invoice.open_days}d` : "—")}
+          {formatSettlementInvoiceDays(invoice)}
         </td>
         <td>
           {detailCount ? (

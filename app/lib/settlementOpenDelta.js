@@ -14,6 +14,29 @@ export function formatSettlementOpenDelta(value) {
   return `${sign}${number.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * Days column on invoice settlement tables. An invoice with money still open
+ * shows its open age (the age that puts it in an aging bucket), even after a
+ * partial receipt: DNFD/118 paid 4,000 at 40d but 2,552.38 is open at 65d.
+ * Returns { open: boolean, days: number } or null.
+ */
+export function settlementInvoiceDays(invoice) {
+  const openDays = Number(invoice?.open_days || 0);
+  const remaining = Number(invoice?.remaining || 0);
+  if (openDays > 0 && remaining > SETTLEMENT_OPEN_DELTA_DUST) {
+    return { open: true, days: openDays };
+  }
+  if (invoice?.payment_days != null) return { open: false, days: Number(invoice.payment_days) };
+  if (openDays > 0) return { open: true, days: openDays };
+  return null;
+}
+
+export function formatSettlementInvoiceDays(invoice) {
+  const value = settlementInvoiceDays(invoice);
+  if (!value) return "—";
+  return value.open ? `Open ${value.days}d` : String(value.days);
+}
+
 function roundMoney(value) {
   return Math.round(Number(value || 0) * 100) / 100;
 }

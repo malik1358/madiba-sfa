@@ -3,7 +3,7 @@
 import { useState } from "react";
 import ExportableTable from "../../../components/ExportableTable";
 import { HISTORIC_PERFORMANCE_PERIOD_LABEL, HISTORIC_PERFORMANCE_SHORT_LABEL } from "../../../lib/paymentBehavior.js";
-import { formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
+import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
 
 function formatMoney(value) {
   return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -60,9 +60,7 @@ function InvoiceSettlementRow({ invoice, open, onToggle }) {
         </td>
         <td><span className={statusClass(invoice.status)}>{invoice.status}</span></td>
         <td>
-          {invoice.payment_days != null
-            ? invoice.payment_days
-            : (invoice.open_days > 0 ? `Open ${invoice.open_days}d` : "—")}
+          {formatSettlementInvoiceDays(invoice)}
         </td>
         <td>
           {detailCount ? (

@@ -83,6 +83,14 @@ test("sortOutstandingNoGpsRows orders by outstanding then salesman filter matche
     current_salesman_code: "S02",
     salesman_name: "Junaid",
   }, "S01"), false);
+  assert.equal(customerMatchesSalesmanFilter({
+    current_salesman_code: "S02",
+    salesman_name: "Junaid",
+  }, ["S01", "S02"]), true);
+  assert.equal(customerMatchesSalesmanFilter({
+    current_salesman_code: "S03",
+  }, ["S01", "S02"]), false);
+  assert.equal(customerMatchesSalesmanFilter({ current_salesman_code: "S03" }, []), true);
 });
 
 test("outstanding no GPS report drops Zia, Asrar Ahmed, and legal transfers", () => {

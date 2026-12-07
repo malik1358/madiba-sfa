@@ -45,6 +45,7 @@ import {
   stepOrderQtyInUnit,
 } from "../lib/masterUnitQty.js";
 import { shareTextAndFilesOnWhatsapp } from "../lib/whatsappShare";
+import MultiSelectDropdown from "./MultiSelectDropdown";
 import styles from "./ProductCatalogue.module.css";
 
 const PAGE_SIZE = 24;
@@ -887,9 +888,14 @@ export default function ProductCatalogue({
           <input className="moduleInput" placeholder={ar ? "رمز الصنف أو الاسم أو الفئة" : "Item code, name, or category"} value={search} onChange={(event) => onSearch(event.target.value)} />
         </label>
         <label>{ar ? "الفئة" : "Category"}
-          <select className="moduleInput" value={category} onChange={(event) => onCategory(event.target.value)}>
-            {categories.map((value) => <option key={value} value={value}>{value === "ALL" ? (ar ? "كل الفئات" : "All categories") : value}</option>)}
-          </select>
+          <MultiSelectDropdown
+            label={ar ? "الفئة" : "Category"}
+            allLabel={ar ? "كل الفئات" : "All categories"}
+            language={ar ? "ar" : "en"}
+            options={categories.filter((value) => value !== "ALL")}
+            selected={category}
+            onChange={onCategory}
+          />
         </label>
         <button type="button" className="moduleInlineButton" disabled={Boolean(busy)} onClick={() => { void refresh(); }}>{ar ? "تحديث الصور" : "Refresh photos"}</button>
         {canManagePhotos && <button type="button" className="moduleInlineButton" disabled={Boolean(busy) || driveSyncing} onClick={() => { void updateFromDrive(); }}>{driveSyncing ? (ar ? "جاري التحديث من درايف" : "Updating from Drive") : (ar ? "تحديث من درايف" : "Update from Drive")}</button>}

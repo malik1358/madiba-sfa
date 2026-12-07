@@ -215,7 +215,13 @@ export function resolveVisitReportAudience({
   subordinateIds = new Set(),
 } = {}) {
   const selfId = String(actorUserId || "").trim();
-  const targetId = String(requestedUserId || "").trim();
+  // `requestedUserId` may be one id or an array of ids (multi-select filter).
+  const targetIds = [...new Set(
+    (Array.isArray(requestedUserId) ? requestedUserId : [requestedUserId])
+      .map((id) => String(id || "").trim())
+      .filter(Boolean),
+  )];
+  const targetFilter = targetIds.length > 1 ? targetIds : (targetIds[0] || "");
   const teamIds = new Set(
     [selfId, ...[...(subordinateIds || [])].map((id) => String(id || "").trim())].filter(Boolean),
   );
@@ -223,13 +229,13 @@ export function resolveVisitReportAudience({
   if (viewAll) {
     return {
       allowed: true,
-      userIdFilter: targetId || "",
+      userIdFilter: targetFilter,
       allowedUserIds: null,
     };
   }
 
-  if (targetId) {
-    if (!teamIds.has(targetId)) {
+  if (targetIds.length) {
+    if (!targetIds.every((id) => teamIds.has(id))) {
       return {
         allowed: false,
         userIdFilter: "",
@@ -238,7 +244,7 @@ export function resolveVisitReportAudience({
     }
     return {
       allowed: true,
-      userIdFilter: targetId,
+      userIdFilter: targetFilter,
       allowedUserIds: teamIds,
     };
   }

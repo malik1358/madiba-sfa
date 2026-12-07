@@ -9,6 +9,7 @@ import {
 } from "../../lib/potentialSalesTargets.js";
 import { loadPotentialSalesTargetCustomers } from "../../lib/potentialSalesTargetsServer.js";
 import { getKsaDateString } from "../../lib/workdayActivity.js";
+import { parseMultiSelectParam } from "../../lib/multiSelect.js";
 
 export const maxDuration = 120;
 
@@ -147,17 +148,22 @@ export async function GET(request) {
       managementAccess,
     );
     const params = new URL(request.url).searchParams;
-    const requestedSalesmanCode = normalizeCode(params.get("salesmanCode"));
-    const selectedSalesmanCode = requestedSalesmanCode || (managementAccess ? "" : normalizeCode(profile.salesman_code));
-    if (selectedSalesmanCode && !salesmanOptions.some((entry) => entry.code === selectedSalesmanCode)) {
+    const requestedSalesmanCodes = parseMultiSelectParam(params.get("salesmanCode")).map(normalizeCode).filter(Boolean);
+    const ownSalesmanCode = normalizeCode(profile.salesman_code);
+    const selectedSalesmanCodes = requestedSalesmanCodes.length
+      ? requestedSalesmanCodes
+      : (managementAccess || !ownSalesmanCode ? [] : [ownSalesmanCode]);
+    if (selectedSalesmanCodes.some((code) => !salesmanOptions.some((entry) => entry.code === code))) {
       return Response.json({ success: false, error: "You do not have access to this salesman's targets." }, { status: 403 });
     }
+    const singleSalesmanCode = selectedSalesmanCodes.length === 1 ? selectedSalesmanCodes[0] : "";
 
     const profileByCode = new Map(allProfiles.map((entry) => [normalizeCode(entry.salesman_code), entry]));
     const filteredTargets = eligibleTargets
-      .filter((row) => potentialSalesTargetMatchesSalesman(row, selectedSalesmanCode))
+      .filter((row) => !selectedSalesmanCodes.length
+        || selectedSalesmanCodes.some((code) => potentialSalesTargetMatchesSalesman(row, code)))
       .map((row) => {
-        const salesmanCode = selectedSalesmanCode || potentialSalesTargetSalesmanCode(row);
+        const salesmanCode = singleSalesmanCode || potentialSalesTargetSalesmanCode(row);
         const salesman = profileByCode.get(normalizeCode(salesmanCode));
         return {
           ...row,
@@ -177,8 +183,9 @@ export async function GET(request) {
       asOfDate: todayKey,
       canViewAllSalesmen: managementAccess,
       salesmanOptions,
-      selectedSalesmanCode,
-      showSalesmanColumn: managementAccess && !selectedSalesmanCode,
+      selectedSalesmanCode: selectedSalesmanCodes.join(","),
+      selectedSalesmanCodes,
+      showSalesmanColumn: selectedSalesmanCodes.length > 1 || (managementAccess && !selectedSalesmanCodes.length),
       monthKeys,
       rows: filteredTargets,
       summary: {

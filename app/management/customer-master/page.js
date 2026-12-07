@@ -6,6 +6,7 @@ import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { resolveCustomerMasterExportFields } from "../../lib/customerCode.js";
 import { normalizeCustomerMasterSearch } from "../../lib/customerMasterQuery.js";
 import { formatGpsUpdatedAt, gpsSourceLabel } from "../../lib/customerGpsHistory.js";
@@ -165,9 +166,12 @@ export default function CustomerMasterPage() {
   const [pagination, setPagination] = useState({ page: 1, limit: 50, total: 0, totalPages: 1 });
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [gpsFilter, setGpsFilter] = useState("all");
-  const [activeFilter, setActiveFilter] = useState("all");
-  const [outstandingFilter, setOutstandingFilter] = useState("all");
+  const [gpsSelection, setGpsSelection] = useState([]);
+  const [activeSelection, setActiveSelection] = useState([]);
+  const [outstandingSelection, setOutstandingSelection] = useState([]);
+  const gpsFilter = gpsSelection.length === 1 ? gpsSelection[0] : "all";
+  const activeFilter = activeSelection.length === 1 ? activeSelection[0] : "all";
+  const outstandingFilter = outstandingSelection.length === 1 ? outstandingSelection[0] : "all";
   const [drafts, setDrafts] = useState({});
   const [documentsCustomer, setDocumentsCustomer] = useState(null);
   const [historyCustomer, setHistoryCustomer] = useState(null);
@@ -563,39 +567,45 @@ export default function CustomerMasterPage() {
               />
               <label>
                 {t("gpsFilter")}
-                <select
-                  className="moduleInput"
-                  value={gpsFilter}
-                  onChange={(event) => setGpsFilter(event.target.value)}
-                >
-                  <option value="all">{t("gpsAll")}</option>
-                  <option value="with">{t("gpsWith")}</option>
-                  <option value="without">{t("gpsWithout")}</option>
-                </select>
+                <MultiSelectDropdown
+                  label={t("gpsFilter")}
+                  allLabel={t("gpsAll")}
+                  language={language}
+                  options={[
+                    { value: "with", label: t("gpsWith") },
+                    { value: "without", label: t("gpsWithout") },
+                  ]}
+                  selected={gpsSelection}
+                  onChange={setGpsSelection}
+                />
               </label>
               <label>
                 {t("activeFilter")}
-                <select
-                  className="moduleInput"
-                  value={activeFilter}
-                  onChange={(event) => setActiveFilter(event.target.value)}
-                >
-                  <option value="all">{t("activeAll")}</option>
-                  <option value="active">{t("activeOnly")}</option>
-                  <option value="inactive">{t("inactiveOnly")}</option>
-                </select>
+                <MultiSelectDropdown
+                  label={t("activeFilter")}
+                  allLabel={t("activeAll")}
+                  language={language}
+                  options={[
+                    { value: "active", label: t("activeOnly") },
+                    { value: "inactive", label: t("inactiveOnly") },
+                  ]}
+                  selected={activeSelection}
+                  onChange={setActiveSelection}
+                />
               </label>
               <label>
                 {t("outstandingFilter")}
-                <select
-                  className="moduleInput"
-                  value={outstandingFilter}
-                  onChange={(event) => setOutstandingFilter(event.target.value)}
-                >
-                  <option value="all">{t("outstandingAll")}</option>
-                  <option value="with">{t("outstandingWith")}</option>
-                  <option value="without">{t("outstandingWithout")}</option>
-                </select>
+                <MultiSelectDropdown
+                  label={t("outstandingFilter")}
+                  allLabel={t("outstandingAll")}
+                  language={language}
+                  options={[
+                    { value: "with", label: t("outstandingWith") },
+                    { value: "without", label: t("outstandingWithout") },
+                  ]}
+                  selected={outstandingSelection}
+                  onChange={setOutstandingSelection}
+                />
               </label>
               <button type="button" className="moduleInlineButton moduleActionButton" onClick={() => loadCustomers(pagination.page || 1)}>
                 {t("refresh")}

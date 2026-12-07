@@ -1,6 +1,7 @@
 import { ACTIVE_CUSTOMERS_WINDOW_DAYS, rollingWindowBounds } from "./activeCustomers.js";
 import { salesDateKey } from "./categoryGrowth.js";
 import { customerHasSavedGps } from "./customerMasterQuery.js";
+import { normalizeMultiSelectValues } from "./multiSelect.js";
 import { getKsaDateString } from "./workdayActivity.js";
 
 export const CUSTOMER_MAP_BLANK_CITY = "(no city)";
@@ -111,9 +112,9 @@ export function filterCustomerMapRows(rows, {
   activeOnly,
   asOfDate = getKsaDateString(),
 } = {}) {
-  const cityNeedle = String(city || "").trim();
+  const cityNeedles = new Set(normalizeMultiSelectValues(city));
   const areaNeedle = String(areaKey || "").trim();
-  const salesmanNeedle = String(salesman || "").trim().toUpperCase();
+  const salesmanNeedles = new Set(normalizeMultiSelectValues(salesman).map((value) => value.toUpperCase()));
   const searchNeedle = String(search || "").trim().toUpperCase();
   const normalizedScope = normalizeCustomerMapScope(scope, { activeOnly });
   const window = customerMapTradingWindow(asOfDate);
@@ -122,11 +123,11 @@ export function filterCustomerMapRows(rows, {
     if (normalizedScope === CUSTOMER_MAP_SCOPE_TRADING && !isCustomerMapTradingActive(row, window)) {
       return false;
     }
-    if (cityNeedle && customerMapCityLabel(row?.city) !== cityNeedle) return false;
+    if (cityNeedles.size && !cityNeedles.has(customerMapCityLabel(row?.city))) return false;
     if (areaNeedle && customerMapAreaKey(row?.city, row?.area) !== areaNeedle) return false;
-    if (salesmanNeedle) {
+    if (salesmanNeedles.size) {
       const code = String(row?.current_salesman_code || "").trim().toUpperCase();
-      if (code !== salesmanNeedle) return false;
+      if (!salesmanNeedles.has(code)) return false;
     }
     if (searchNeedle) {
       const haystack = `${row?.customer_code || ""} ${row?.customer_name || ""}`.toUpperCase();
@@ -243,6 +244,13 @@ export function buildCustomerMapReport(rows, filters = {}) {
 
   const withGps = mapPoints.length;
   const total = customers.length;
+  // Option lists ignore their own filter so more cities / salesmen can still be added.
+  const cityOptionRows = normalizeMultiSelectValues(filters.city).length
+    ? filterCustomerMapRows(rows, { ...filters, city: [], scope, asOfDate })
+    : filtered;
+  const salesmanOptionRows = normalizeMultiSelectValues(filters.salesman).length
+    ? filterCustomerMapRows(rows, { ...filters, salesman: [], scope, asOfDate })
+    : filtered;
 
   return {
     summary: {
@@ -261,11 +269,13 @@ export function buildCustomerMapReport(rows, filters = {}) {
     customers,
     mapPoints,
     salesmen: [...new Set(
-      customers
+      salesmanOptionRows
         .map((row) => String(row?.current_salesman_code || "").trim())
         .filter(Boolean),
     )].sort((left, right) => left.localeCompare(right)),
-    cities: cityRows.map((row) => row.city),
+    cities: cityOptionRows === filtered
+      ? cityRows.map((row) => row.city)
+      : buildCustomerMapCityRows(buildCustomerMapAreaRows(cityOptionRows)).map((row) => row.city),
   };
 }
 

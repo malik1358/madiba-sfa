@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { normalizeCustomerMapScope } from "../../lib/customerMapReport.js";
 import { loadCustomerMapReport } from "../../lib/customerMapReportServer.js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
+import { normalizeMultiSelectValues } from "../../lib/multiSelect.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,9 +56,9 @@ export async function GET(request) {
       activeOnly: activeOnlyParam == null ? undefined : activeOnlyParam !== "0",
     });
     const filters = {
-      city: String(requestUrl.searchParams.get("city") || "").trim(),
+      city: normalizeMultiSelectValues(requestUrl.searchParams.getAll("city")),
       areaKey: String(requestUrl.searchParams.get("areaKey") || "").trim(),
-      salesman: String(requestUrl.searchParams.get("salesman") || "").trim(),
+      salesman: normalizeMultiSelectValues(requestUrl.searchParams.getAll("salesman")),
       search: String(requestUrl.searchParams.get("search") || "").trim(),
       scope,
     };

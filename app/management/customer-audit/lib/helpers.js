@@ -6,11 +6,14 @@ export function normalizeCode(code) {
     .toUpperCase();
 }
 
-/** Coerce a stale Salesman <select> value back to ALL when it is not in the current result options. */
+/**
+ * Keep only Salesman filter picks that exist in the current result options.
+ * Returns an array; [] means all salesmen (legacy "ALL" also maps to []).
+ */
 export function resolveCustomerAuditSalesmanFilter(selectedSalesman, salesmen) {
-  if (selectedSalesman === "ALL") return "ALL";
-  if ((salesmen || []).includes(selectedSalesman)) return selectedSalesman;
-  return "ALL";
+  const options = new Set(salesmen || []);
+  const picks = Array.isArray(selectedSalesman) ? selectedSalesman : [selectedSalesman];
+  return [...new Set(picks.filter((pick) => pick && pick !== "ALL" && options.has(pick)))];
 }
 
 export function getPrice(priceList, itemCode) {

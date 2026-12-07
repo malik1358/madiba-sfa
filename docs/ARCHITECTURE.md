@@ -321,6 +321,7 @@ Vercel deploys production from `main` only (`vercel.json` `git.deploymentEnabled
 - If a new column might not be migrated, catch Postgres `42703` / schema-cache errors and retry without that column. Do this only when the feature already works without the column.
 - Put business math in `app/lib/` and add a `tests/*.test.mjs` file. Pages should format and submit, not reimplement FIFO or visit scores.
 - Authorize cron with `isCronAuthorized`. Do not accept a query-string secret.
+- Filter dropdowns use `app/components/MultiSelectDropdown.jsx` (classes `moduleMultiPick*` in `globals.css`; the salesman-incentive `moduleMultiSelect*` classes are separate) with helpers in `app/lib/multiSelect.js`. State is an array, `[]` = All. Send multiple values as a comma list (`serializeMultiSelectParam` / `parseMultiSelectParam`; used by `userId`, `collectorId`, `salesman`, `salesmanCode`) or as repeated params via `searchParams.getAll` when values can contain commas (Customer Map `city` / `salesman`). Server queries use `.eq` for one id and `.in` for several (`applyUserIdFilter` in `dailyVisitReportServer.js`). Keep option lists built without the field's own filter so more values stay selectable.
 
 ## Fragile files
 

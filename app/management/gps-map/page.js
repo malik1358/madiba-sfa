@@ -12,6 +12,8 @@ import { formatKsaDateTime, formatKsaTime } from "../../lib/workdayActivity";
 import { getSupabaseClient } from "../../lib/supabase";
 import { usePopupMessages } from "../../hooks/usePopupMessages";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
+import { multiSelectMatches } from "../../lib/multiSelect";
 
 const TEXT = {
   title: { en: "GPS Map", ar: "خريطة GPS" },
@@ -198,9 +200,9 @@ export default function GpsMapPage() {
   const [records, setRecords] = useState([]);
   const [userRole, setUserRole] = useState("");
   const [selectedUsers, setSelectedUsers] = useState([]);
-  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [roleFilter, setRoleFilter] = useState([]);
   const [selectedDates, setSelectedDates] = useState([]);
-  const [actionFilter, setActionFilter] = useState("ALL");
+  const [actionFilter, setActionFilter] = useState([]);
 
   usePopupMessages({ error });
   const [customerFilter, setCustomerFilter] = useState("");
@@ -372,10 +374,10 @@ export default function GpsMapPage() {
       if (selectedUserSet.size > 0 && !selectedUserSet.has(userLabel)) return false;
 
       const rowRole = getUserRoleLabel(row.role);
-      if (roleFilter !== "ALL" && rowRole !== roleFilter) return false;
+      if (!multiSelectMatches(roleFilter, rowRole)) return false;
 
       const rowAction = String(row.action || row.entry_type || "").trim();
-      if (actionFilter !== "ALL" && rowAction !== actionFilter) return false;
+      if (!multiSelectMatches(actionFilter, rowAction)) return false;
 
       const rowDate = toDateValue(row.captured_at || row.created_at);
       if (selectedDateSet.size > 0 && !selectedDateSet.has(rowDate)) return false;
@@ -765,44 +767,23 @@ export default function GpsMapPage() {
             <div className="moduleSectionHeader">
               <h2>Filters</h2>
             </div>
-            <div className="moduleFilterRow" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
-              <select
-                className="moduleInput"
-                multiple
-                value={selectedUsers}
-                onChange={(event) => setSelectedUsers(Array.from(event.target.selectedOptions).map((option) => option.value))}
-                title="Select one or more users"
-                style={{ minHeight: "120px" }}
-              >
-                {userOptions.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-              <select className="moduleInput" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
-                {roleOptions.map((option) => (
-                  <option key={option} value={option}>{option === "ALL" ? "All roles" : option}</option>
-                ))}
-              </select>
-              <select className="moduleInput" value={actionFilter} onChange={(event) => setActionFilter(event.target.value)}>
-                {actionOptions.map((option) => (
-                  <option key={option} value={option}>{option === "ALL" ? "All Actions" : option}</option>
-                ))}
-              </select>
-              <select
-                className="moduleInput"
-                multiple
-                value={selectedDates}
-                onChange={(event) => setSelectedDates(Array.from(event.target.selectedOptions).map((option) => option.value))}
-                title="Select one or more dates"
-                style={{ minHeight: "120px" }}
-              >
-                {dateOptions.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-              <div className="moduleHint" style={{ alignSelf: "center" }}>
-                Multi-select help: hold Ctrl (or Cmd) while clicking.
-              </div>
+            <div className="moduleFilterRow" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+              <MultiSelectDropdown label="Users" allLabel="All users" options={userOptions} selected={selectedUsers} onChange={setSelectedUsers} />
+              <MultiSelectDropdown
+                label="Roles"
+                allLabel="All roles"
+                options={roleOptions.filter((option) => option !== "ALL")}
+                selected={roleFilter}
+                onChange={setRoleFilter}
+              />
+              <MultiSelectDropdown
+                label="Actions"
+                allLabel="All Actions"
+                options={actionOptions.filter((option) => option !== "ALL")}
+                selected={actionFilter}
+                onChange={setActionFilter}
+              />
+              <MultiSelectDropdown label="Dates" allLabel="All dates" options={dateOptions} selected={selectedDates} onChange={setSelectedDates} />
               <input className="moduleInput" type="search" placeholder="Customer code/name" value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)} />
             </div>
           </section>

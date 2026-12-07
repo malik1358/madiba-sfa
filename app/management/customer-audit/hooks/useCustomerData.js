@@ -13,7 +13,7 @@ import { resolveCustomerAuditSalesmanFilter } from '../lib/helpers';
 export function useCustomerData({ setError, setMessage }) {
   const [customers, setCustomers] = useState([]);
   const [salesmen, setSalesmen] = useState([]);
-  const [selectedSalesman, setSelectedSalesman] = useState('ALL');
+  const [selectedSalesman, setSelectedSalesman] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -77,9 +77,8 @@ export function useCustomerData({ setError, setMessage }) {
         const nextSalesmen = [...new Set(rows.map((row) => row.current_salesman_code).filter(Boolean))].sort();
         setCustomers(rows);
         setSalesmen(nextSalesmen);
-        // Drop a stale salesman pick when it is no longer in this result set. The <select>
-        // otherwise keeps the old value while the browser shows "All Salesmen", and the
-        // client filter then hides every match ("0 matches" / empty state).
+        // Drop stale salesman picks that are no longer in this result set, otherwise the
+        // client filter hides every match ("0 matches" / empty state).
         setSelectedSalesman((current) => resolveCustomerAuditSalesmanFilter(current, nextSalesmen));
       } catch (err) {
         if (!cancelled) setError(err.message || 'Unable to search customers.');

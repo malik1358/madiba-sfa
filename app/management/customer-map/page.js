@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
@@ -150,8 +151,8 @@ export default function CustomerMapPage() {
   const [mapPoints, setMapPoints] = useState([]);
   const [cities, setCities] = useState([]);
   const [salesmen, setSalesmen] = useState([]);
-  const [cityFilter, setCityFilter] = useState("");
-  const [salesmanFilter, setSalesmanFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState([]);
+  const [salesmanFilter, setSalesmanFilter] = useState([]);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [customerScope, setCustomerScope] = useState("trading");
@@ -179,8 +180,8 @@ export default function CustomerMapPage() {
       }
 
       const params = new URLSearchParams();
-      if (cityFilter) params.set("city", cityFilter);
-      if (salesmanFilter) params.set("salesman", salesmanFilter);
+      cityFilter.forEach((city) => params.append("city", city));
+      salesmanFilter.forEach((code) => params.append("salesman", code));
       if (debouncedSearch) params.set("search", debouncedSearch);
       params.set("scope", customerScope);
 
@@ -311,34 +312,28 @@ export default function CustomerMapPage() {
           <>
             <section className="moduleSection">
               <div className="moduleFilterRow" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
-                <select
-                  className="moduleInput"
-                  value={cityFilter}
-                  onChange={(event) => {
-                    setCityFilter(event.target.value);
+                <MultiSelectDropdown
+                  label={t("city")}
+                  allLabel={t("allCities")}
+                  language={language}
+                  options={cities}
+                  selected={cityFilter}
+                  onChange={(next) => {
+                    setCityFilter(next);
                     setSelectedAreaKey("");
                   }}
-                  aria-label={t("city")}
-                >
-                  <option value="">{t("allCities")}</option>
-                  {cities.map((city) => (
-                    <option key={city} value={city}>{city}</option>
-                  ))}
-                </select>
-                <select
-                  className="moduleInput"
-                  value={salesmanFilter}
-                  onChange={(event) => {
-                    setSalesmanFilter(event.target.value);
+                />
+                <MultiSelectDropdown
+                  label={t("salesman")}
+                  allLabel={t("allSalesmen")}
+                  language={language}
+                  options={salesmen}
+                  selected={salesmanFilter}
+                  onChange={(next) => {
+                    setSalesmanFilter(next);
                     setSelectedAreaKey("");
                   }}
-                  aria-label={t("salesman")}
-                >
-                  <option value="">{t("allSalesmen")}</option>
-                  {salesmen.map((code) => (
-                    <option key={code} value={code}>{code}</option>
-                  ))}
-                </select>
+                />
                 <input
                   className="moduleInput"
                   type="search"

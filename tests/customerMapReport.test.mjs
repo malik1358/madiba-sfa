@@ -114,6 +114,27 @@ test("filterCustomerMapRows applies city salesman search", () => {
   assert.equal(search[0].customer_code, "1002");
 });
 
+test("filterCustomerMapRows accepts multiple cities and salesmen", () => {
+  const cities = filterCustomerMapRows(SAMPLE_ROWS, { city: ["Riyadh", "Dammam"], scope: "all" });
+  assert.equal(cities.length, 4);
+  const salesmen = filterCustomerMapRows(SAMPLE_ROWS, { salesman: ["sm01", "SM02"], scope: "all" });
+  assert.equal(salesmen.length, 4);
+  const mixed = filterCustomerMapRows(SAMPLE_ROWS, { city: ["Dammam"], salesman: ["SM01"], scope: "all" });
+  assert.equal(mixed.length, 0);
+  assert.equal(filterCustomerMapRows(SAMPLE_ROWS, { city: [], salesman: [], scope: "all" }).length, 4);
+});
+
+test("buildCustomerMapReport keeps other cities and salesmen selectable while filtered", () => {
+  const report = buildCustomerMapReport(SAMPLE_ROWS, { city: ["Riyadh"], salesman: ["SM01"], scope: "all" });
+  assert.equal(report.summary.customers, 2);
+  assert.deepEqual([...report.cities].sort(), ["Riyadh"]);
+  assert.deepEqual(report.salesmen, ["SM01"]);
+
+  const byCity = buildCustomerMapReport(SAMPLE_ROWS, { city: ["Riyadh"], scope: "all" });
+  assert.deepEqual([...byCity.cities].sort(), ["Dammam", "Riyadh"]);
+  assert.deepEqual(byCity.salesmen, ["SM01"]);
+});
+
 test("buildCustomerMapAreaRows counts GPS and area centroids", () => {
   const areas = buildCustomerMapAreaRows(filterCustomerMapRows(SAMPLE_ROWS, {
     scope: "trading",

@@ -19,6 +19,7 @@ import {
   logEventIso,
   logEventTimestamp,
 } from "../../lib/workdayActivity.js";
+import { normalizeMultiSelectValues, parseMultiSelectParam } from "../../lib/multiSelect.js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -200,6 +201,14 @@ function buildUserActivityRow(profile, logs, collections, orders, reportDate, op
   };
 }
 
+/** `userIdFilter` is an array of user ids; empty means every user. */
+function applyUserIdFilter(query, column, userIdFilter) {
+  const ids = normalizeMultiSelectValues(userIdFilter);
+  if (ids.length === 1) return query.eq(column, ids[0]);
+  if (ids.length > 1) return query.in(column, ids);
+  return query;
+}
+
 async function loadActivityLogs(admin, startIso, endIso, userIdFilter, reportDate) {
   const widenedStart = new Date(startIso);
   widenedStart.setUTCDate(widenedStart.getUTCDate() - 1);
@@ -213,7 +222,7 @@ async function loadActivityLogs(admin, startIso, endIso, userIdFilter, reportDat
     .lte("created_at", widenedEnd.toISOString())
     .order("created_at", { ascending: true });
 
-  if (userIdFilter) query = query.eq("user_id", userIdFilter);
+  query = applyUserIdFilter(query, "user_id", userIdFilter);
 
   const { data, error } = await query;
   if (error) {
@@ -231,7 +240,7 @@ async function loadCollectionVisits(admin, startIso, endIso, userIdFilter) {
     .gte("saved_at", startIso)
     .lte("saved_at", endIso);
 
-  if (userIdFilter) query = query.eq("created_by", userIdFilter);
+  query = applyUserIdFilter(query, "created_by", userIdFilter);
 
   const { data, error } = await query;
   if (error) {
@@ -249,7 +258,7 @@ async function loadSalesOrders(admin, startIso, endIso, userIdFilter) {
     .gte("updated_at", startIso)
     .lte("updated_at", endIso);
 
-  if (userIdFilter) query = query.eq("created_by", userIdFilter);
+  query = applyUserIdFilter(query, "created_by", userIdFilter);
 
   const { data, error } = await query;
   if (error) {
@@ -261,14 +270,14 @@ async function loadSalesOrders(admin, startIso, endIso, userIdFilter) {
 }
 
 async function loadFieldProfiles(admin, userIdFilter) {
-  if (userIdFilter) {
+  const ids = normalizeMultiSelectValues(userIdFilter);
+  if (ids.length) {
     const { data, error } = await admin
       .from("profiles")
       .select("id,role,salesman_code,salesman_name,email,is_active")
-      .eq("id", userIdFilter)
-      .maybeSingle();
+      .in("id", ids);
     if (error) throw error;
-    return data ? [data] : [];
+    return data || [];
   }
 
   const { data, error } = await admin
@@ -293,7 +302,7 @@ export async function GET(request) {
     const user = await getAuthUser(request);
     const url = new URL(request.url);
     const date = parseReportDate(url.searchParams.get("date") || getKsaDateString());
-    const userId = String(url.searchParams.get("userId") || "").trim();
+    const userIds = parseMultiSelectParam(url.searchParams.getAll("userId"));
 
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -308,19 +317,21 @@ export async function GET(request) {
     const profile = await getProfile(admin, user.id);
     const viewAll = canViewAllUsers(profile);
     const restrictToSelf = !viewAll;
-    const userIdFilter = userId || (restrictToSelf ? user.id : "");
+    const userIdFilter = userIds.length ? userIds : (restrictToSelf ? [user.id] : []);
 
-    if (!viewAll && userId && userId !== user.id) {
+    if (!viewAll && userIds.some((id) => id !== user.id)) {
       throw new Error("You do not have access to other users' activity.");
     }
 
     const { startIso, endIso } = ksaDayBounds(date);
 
-    const [logs, collections, orders, profiles] = await Promise.all([
-      loadActivityLogs(admin, startIso, endIso, userIdFilter || null, date),
-      loadCollectionVisits(admin, startIso, endIso, userIdFilter || null),
-      loadSalesOrders(admin, startIso, endIso, userIdFilter || null),
-      loadFieldProfiles(admin, userIdFilter || null),
+    const [logs, collections, orders, profiles, optionProfiles] = await Promise.all([
+      loadActivityLogs(admin, startIso, endIso, userIdFilter, date),
+      loadCollectionVisits(admin, startIso, endIso, userIdFilter),
+      loadSalesOrders(admin, startIso, endIso, userIdFilter),
+      loadFieldProfiles(admin, userIdFilter),
+      // Keep every field user selectable while a user filter is active.
+      viewAll && userIds.length ? loadFieldProfiles(admin, []) : Promise.resolve(null),
     ]);
 
     const isToday = date === getKsaDateString();
@@ -360,10 +371,15 @@ export async function GET(request) {
         idleNow: users.filter((row) => row.activityStatus === "idle").length,
         activeNow: users.filter((row) => row.activityStatus === "active").length,
       },
-      availableUsers: users.map((row) => ({
-        userId: row.userId,
-        userName: row.userName,
-      })),
+      availableUsers: optionProfiles
+        ? [...new Map([...optionProfiles, ...profiles].map((row) => [row.id, {
+          userId: row.id,
+          userName: formatCollectorDisplayName(row),
+        }])).values()].sort((left, right) => left.userName.localeCompare(right.userName))
+        : users.map((row) => ({
+          userId: row.userId,
+          userName: row.userName,
+        })),
       users,
     });
   } catch (error) {

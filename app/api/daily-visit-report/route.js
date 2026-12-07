@@ -7,6 +7,7 @@ import {
   resolveVisitReportAudience,
 } from "../../lib/salesHierarchy.js";
 import { getKsaDateString } from "../../lib/workdayActivity.js";
+import { parseMultiSelectParam } from "../../lib/multiSelect.js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -92,7 +93,7 @@ export async function GET(request) {
     const user = await getAuthUser(request);
     const url = new URL(request.url);
     const date = parseReportDate(url.searchParams.get("date") || getKsaDateString());
-    const userId = String(url.searchParams.get("userId") || "").trim();
+    const userId = parseMultiSelectParam(url.searchParams.getAll("userId"));
 
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },

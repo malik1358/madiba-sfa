@@ -6,6 +6,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
+import { multiSelectMatches } from "../../lib/multiSelect";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { getSessionWithTimeout, withTimeout } from "../../lib/authSession";
 import { getSupabaseClient } from "../../lib/supabase";
 import {
@@ -662,7 +664,7 @@ export default function NewOrderPage() {
   const [selectedCustomerCode, setSelectedCustomerCode] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [itemSearch, setItemSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState([]);
   const [expandedItemCategories, setExpandedItemCategories] = useState({});
   const [auditExpandedCategories, setAuditExpandedCategories] = useState({});
   const [showTransactions, setShowTransactions] = useState(false);
@@ -953,7 +955,7 @@ export default function NewOrderPage() {
 
     return mergedItemsMaster.filter((item) => {
       if (catalogueMode && !isVisibleCatalogueItem(item, regionPriceList[item.item_code])) return false;
-      if (categoryFilter !== "ALL" && normalizeCategoryLabel(normalizeText(item.category) || "Unclassified") !== categoryFilter) return false;
+      if (!multiSelectMatches(categoryFilter, normalizeCategoryLabel(normalizeText(item.category) || "Unclassified"))) return false;
 
       return !q || (
         String(item.item_code || "").toLowerCase().includes(q) ||
@@ -2348,17 +2350,14 @@ export default function NewOrderPage() {
                   value={itemSearch}
                   onChange={(event) => setItemSearch(event.target.value)}
                 />
-                <select
-                  className="moduleInput"
-                  value={categoryFilter}
-                  onChange={(event) => setCategoryFilter(event.target.value)}
-                >
-                  {categories.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
+                <MultiSelectDropdown
+                  label={language === "ar" ? "الفئة" : "Category"}
+                  allLabel={language === "ar" ? "كل الفئات" : "All categories"}
+                  language={language}
+                  options={categories.filter((category) => category !== "ALL")}
+                  selected={categoryFilter}
+                  onChange={setCategoryFilter}
+                />
               </div>
 
               <ExportableTable filename="new-order-items" sheetName="Order Items" className="moduleTableWrap">

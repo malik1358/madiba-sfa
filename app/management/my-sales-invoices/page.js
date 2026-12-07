@@ -12,6 +12,8 @@ import { currentMonthDateRange } from "../../lib/salesInvoices";
 import { getSupabaseClient } from "../../lib/supabase";
 import { getKsaDateString } from "../../lib/workdayActivity";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
+import { serializeMultiSelectParam } from "../../lib/multiSelect";
 
 const TEXT = {
   title: { en: "My Sales Invoices", ar: "فواتير المبيعات" },
@@ -70,7 +72,8 @@ export default function MySalesInvoicesPage() {
   const defaults = useMemo(() => monthDefaults(), []);
   const [fromDate, setFromDate] = useState(defaults.from);
   const [toDate, setToDate] = useState(defaults.to);
-  const [salesmanCode, setSalesmanCode] = useState("");
+  const [salesmanCodes, setSalesmanCodes] = useState([]);
+  const salesmanCode = serializeMultiSelectParam(salesmanCodes);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -223,18 +226,14 @@ export default function MySalesInvoicesPage() {
               {salesmen.length > 1 ? (
                 <label className="moduleField">
                   {t("salesman")}
-                  <select
-                    className="moduleInput"
-                    value={salesmanCode}
-                    onChange={(event) => setSalesmanCode(event.target.value)}
-                  >
-                    <option value="">{t("allSalesmen")}</option>
-                    {salesmen.map((salesman) => (
-                      <option key={salesman.salesman_code} value={salesman.salesman_code}>
-                        {salesman.salesman_name}
-                      </option>
-                    ))}
-                  </select>
+                  <MultiSelectDropdown
+                    label={t("salesman")}
+                    allLabel={t("allSalesmen")}
+                    language={language}
+                    options={salesmen.map((salesman) => ({ value: salesman.salesman_code, label: salesman.salesman_name }))}
+                    selected={salesmanCodes}
+                    onChange={setSalesmanCodes}
+                  />
                 </label>
               ) : null}
               <button

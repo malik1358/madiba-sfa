@@ -119,4 +119,16 @@ test("salesman invoice scope uses requested code when allowed and all codes when
     () => resolveInvoiceSalesmanCodes({ hasAllAccess: false, visibleSalesmanCodes: ["S1"] }, "S9"),
     /do not have access/,
   );
+  assert.deepEqual(
+    resolveInvoiceSalesmanCodes({ hasAllAccess: false, visibleSalesmanCodes: ["S1", "S2", "S3"] }, "s1,S3"),
+    ["S1", "S3"],
+  );
+  assert.deepEqual(
+    resolveInvoiceSalesmanCodes({ hasAllAccess: true, visibleSalesmanCodes: [] }, ["s4", "S5"]),
+    ["S4", "S5"],
+  );
+  assert.throws(
+    () => resolveInvoiceSalesmanCodes({ hasAllAccess: false, visibleSalesmanCodes: ["S1"] }, "S1,S9"),
+    /do not have access/,
+  );
 });

@@ -7,7 +7,9 @@ import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
+import { multiSelectMatches } from "../../lib/multiSelect";
 import { fetchJsonWithTimeout, resolveAuthSession } from "../../lib/authSession";
 import { getSupabaseClient } from "../../lib/supabase";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
@@ -200,7 +202,7 @@ export default function SalesmanVisitPlanPage() {
   const [message, setMessage] = useState("");
   const [allPlans, setAllPlans] = useState([]);
   const [accessMeta, setAccessMeta] = useState(null);
-  const [salesmanFilter, setSalesmanFilter] = useState("");
+  const [salesmanFilter, setSalesmanFilter] = useState([]);
   const [visitLimit, setVisitLimit] = useState("12");
   const [snapshotVisitLimit, setSnapshotVisitLimit] = useState(null);
   const [summary, setSummary] = useState({
@@ -297,9 +299,8 @@ export default function SalesmanVisitPlanPage() {
   ), [allPlans]);
 
   const plans = useMemo(() => {
-    if (!salesmanFilter) return allPlans;
-    const code = String(salesmanFilter || "").trim().toUpperCase();
-    return allPlans.filter((plan) => String(plan.salesmanCode || "").trim().toUpperCase() === code);
+    if (!salesmanFilter.length) return allPlans;
+    return allPlans.filter((plan) => multiSelectMatches(salesmanFilter, String(plan.salesmanCode || "").trim(), { caseInsensitive: true }));
   }, [allPlans, salesmanFilter]);
 
   const totals = useMemo(() => plans.reduce((acc, plan) => {
@@ -467,36 +468,37 @@ export default function SalesmanVisitPlanPage() {
       const session = await resolveAuthSession(supabase, 8000);
       if (!session?.access_token) throw new Error("Please login again.");
 
-      const { response, payload: data } = await fetchJsonWithTimeout(
-        "/api/admin/salesman-visit-plan",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json",
+      const targets = salesmanFilter.length ? salesmanFilter : [undefined];
+      let anySent = false;
+      for (const salesman of targets) {
+        const { response, payload: data } = await fetchJsonWithTimeout(
+          "/api/admin/salesman-visit-plan",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${session.access_token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              action: "email",
+              salesman,
+              limit: clampVisitLimit(visitLimit),
+              forcePreview: false,
+            }),
           },
-          body: JSON.stringify({
-            action: "email",
-            salesman: salesmanFilter || undefined,
-            limit: clampVisitLimit(visitLimit),
-            forcePreview: false,
-          }),
-        },
-        120000,
-      );
+          120000,
+        );
 
-      if (data?.skipped && (data?.reason === "email_disabled_until_approved" || data?.reason === "email_disabled")) {
-        setMessage(t("emailSkipped"));
-        return;
+        if (data?.skipped && (data?.reason === "email_disabled_until_approved" || data?.reason === "email_disabled")) {
+          setMessage(t("emailSkipped"));
+          return;
+        }
+        if (!response.ok || (!data?.success && data?.failedCount)) {
+          throw new Error(data?.error || "Preview email failed.");
+        }
+        if (!data?.skipped) anySent = true;
       }
-      if (!response.ok || (!data?.success && data?.failedCount)) {
-        throw new Error(data?.error || "Preview email failed.");
-      }
-      if (data?.skipped) {
-        setMessage(t("emailSkipped"));
-        return;
-      }
-      setMessage(t("emailSent"));
+      setMessage(anySent ? t("emailSent") : t("emailSkipped"));
     } catch (err) {
       setError(err.message || "Unable to send preview email.");
     } finally {
@@ -558,16 +560,14 @@ export default function SalesmanVisitPlanPage() {
         <section className="moduleFilterRow" style={{ marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
           <label className="moduleField">
             <span>{t("salesman")}</span>
-            <select
-              className="moduleInput"
-              value={salesmanFilter}
-              onChange={(event) => setSalesmanFilter(event.target.value)}
-            >
-              <option value="">{t("allSalesmen")}</option>
-              {salesmanOptions.map((option) => (
-                <option key={option.code} value={option.code}>{option.label}</option>
-              ))}
-            </select>
+            <MultiSelectDropdown
+              label={t("salesman")}
+              allLabel={t("allSalesmen")}
+              language={language}
+              options={salesmanOptions.map((option) => ({ value: option.code, label: option.label }))}
+              selected={salesmanFilter}
+              onChange={setSalesmanFilter}
+            />
           </label>
           <label className="moduleField">
             <span>{t("visitsPerSalesman")}</span>
@@ -607,7 +607,7 @@ export default function SalesmanVisitPlanPage() {
         <section className="moduleMetricGrid">
           <article className="moduleMetricCard">
             <span>{t("salesmen")}</span>
-            <strong>{salesmanFilter ? plans.length : summary.salesmanCount}</strong>
+            <strong>{salesmanFilter.length ? plans.length : summary.salesmanCount}</strong>
           </article>
           <article className="moduleMetricCard">
             <span>{t("visits")}</span>

@@ -22,6 +22,7 @@ import {
   patchCollectionVisitSummaryVisitNumber,
 } from "../../../lib/collectionVisitSummary.js";
 import { translateText } from "../../../lib/translateText.js";
+import { parseMultiSelectParam } from "../../../lib/multiSelect.js";
 import {
   buildCollectionQueuePriorityMaps,
   buildScopedCollectionQueuePriorityMaps,
@@ -565,7 +566,7 @@ const VISIT_SELECT_WITHOUT_GPS_LEGACY = "id,customer_code,visit_outcome,payment_
 async function queryCollectionVisits(admin, {
   startIso,
   endIso,
-  collectorId,
+  collectorIds = [],
   userId,
   restrictToUser,
   includeGps,
@@ -581,8 +582,10 @@ async function queryCollectionVisits(admin, {
     .lte("saved_at", endIso)
     .order("saved_at", { ascending: true });
 
-  if (collectorId) {
-    visitQuery = visitQuery.eq("created_by", collectorId);
+  if (collectorIds.length === 1) {
+    visitQuery = visitQuery.eq("created_by", collectorIds[0]);
+  } else if (collectorIds.length > 1) {
+    visitQuery = visitQuery.in("created_by", collectorIds);
   } else if (restrictToUser) {
     visitQuery = visitQuery.eq("created_by", userId);
   }
@@ -603,7 +606,7 @@ export async function GET(request) {
     const user = await getAuthUser(request);
     const url = new URL(request.url);
     const date = parseReportDate(url.searchParams.get("date") || getKsaDateString());
-    const collectorId = String(url.searchParams.get("collectorId") || "").trim();
+    const collectorIds = parseMultiSelectParam(url.searchParams.getAll("collectorId"));
     const userRoleFilter = parseUserRoleFilter(url.searchParams.get("userRole"));
 
     const admin = createClient(supabaseUrl, serviceKey, {
@@ -625,9 +628,9 @@ export async function GET(request) {
     let visitQueryResult = await queryCollectionVisits(admin, {
       startIso,
       endIso,
-      collectorId,
+      collectorIds,
       userId: user.id,
-      restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorId,
+      restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorIds.length,
       includeGps: true,
       includeReportMeta: true,
     });
@@ -637,9 +640,9 @@ export async function GET(request) {
       visitQueryResult = await queryCollectionVisits(admin, {
         startIso,
         endIso,
-        collectorId,
+        collectorIds,
         userId: user.id,
-        restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorId,
+        restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorIds.length,
         includeGps: true,
         includeReportMeta: false,
       });
@@ -650,9 +653,9 @@ export async function GET(request) {
       visitQueryResult = await queryCollectionVisits(admin, {
         startIso,
         endIso,
-        collectorId,
+        collectorIds,
         userId: user.id,
-        restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorId,
+        restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorIds.length,
         includeGps: false,
         includeReportMeta: reportMetaAvailable,
       });
@@ -663,9 +666,9 @@ export async function GET(request) {
       visitQueryResult = await queryCollectionVisits(admin, {
         startIso,
         endIso,
-        collectorId,
+        collectorIds,
         userId: user.id,
-        restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorId,
+        restrictToUser: String(profile.role || "").toLowerCase() === "collector" && !collectorIds.length,
         includeGps: false,
         includeReportMeta: false,
       });
@@ -771,7 +774,7 @@ export async function GET(request) {
 
     const timelineUserIds = [...new Set([
       ...[...grouped.keys()].filter((id) => id && id !== "unknown"),
-      collectorId,
+      ...collectorIds,
     ].filter(Boolean))];
     const workdayEventsByUser = await loadWorkdayEventsByUser(admin, timelineUserIds, startIso, endIso, date);
     const loggedActivitiesByUser = await loadLoggedActivityTimesByUser(admin, timelineUserIds, startIso, endIso, date);
@@ -853,7 +856,7 @@ export async function GET(request) {
       ...fieldUsers.map((row) => row.id),
       ...allCollectorIds,
     ]);
-    if (collectorId) availableUserIds.add(collectorId);
+    collectorIds.forEach((id) => availableUserIds.add(id));
 
     const availableCollectors = [...availableUserIds].map((id) => {
       const collectorProfile = profileMap.get(id) || { id, role: "unknown" };
@@ -869,10 +872,11 @@ export async function GET(request) {
       .sort((left, right) => left.collectorName.localeCompare(right.collectorName));
 
     let visibleCollectors = collectors;
-    if (collectorId) {
-      const selectedSection = collectors.find((row) => row.collectorId === collectorId)
-        || await buildCollectorEntry(collectorId, []);
-      visibleCollectors = [selectedSection];
+    if (collectorIds.length) {
+      visibleCollectors = await Promise.all(collectorIds.map(async (id) => (
+        collectors.find((row) => row.collectorId === id) || buildCollectorEntry(id, [])
+      )));
+      visibleCollectors.sort((left, right) => left.collectorName.localeCompare(right.collectorName));
     }
 
     const daySummary = visibleCollectors.length === 1

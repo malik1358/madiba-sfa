@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   customerMatchesSearchScope,
   customerSearchOrFilter,
+  findCustomersForSettlementSearch,
   rankCustomerSearchRows,
   resolveCustomerLookupScope,
 } from "../app/lib/customerSearch.js";
@@ -55,6 +56,23 @@ test("search ranking puts the exact code first", () => {
     { customer_code: "1316", customer_name: "First" },
   ], "1316");
   assert.deepEqual(ranked.map((row) => row.customer_code), ["1316", "13160", "2000"]);
+});
+
+test("settlement search hides the name-as-code ghost when the coded customer matches", async () => {
+  const rows = [
+    { customer_code: "Al-muntaj Al-Raqi trading company", customer_name: "Al-muntaj Al-Raqi trading company", current_salesman_code: "ABADALLA ANTHANATH" },
+    { customer_code: "1625", customer_name: "Al-muntaj Al-Raqi trading company", current_salesman_code: "ABADALLA ANTHANATH" },
+  ];
+  const query = {
+    select() { return this; },
+    or() { return this; },
+    order() { return this; },
+    limit() { return Promise.resolve({ data: rows, error: null }); },
+  };
+  const admin = { from: () => query };
+
+  const result = await findCustomersForSettlementSearch(admin, { hasAllAccess: true }, "AL-MUNTAJ AL-RAQI");
+  assert.deepEqual(result.map((row) => row.customer_code), ["1625"]);
 });
 
 test("company-wide lookup scope skips the full sales-scope resolver", async () => {

@@ -132,6 +132,29 @@ export function normalizeCustomerNameKey(value) {
     .trim();
 }
 
+/** Drop name-as-code ghost rows (code == name, has spaces) when a real coded row with that name is present. */
+export function removeDuplicateNameCodeCustomers(customers = []) {
+  const rows = Array.isArray(customers) ? customers : [];
+  const codedNameKeys = new Set();
+
+  rows.forEach((customer) => {
+    const code = String(customer?.customer_code || "").trim();
+    const codeKey = normalizeCustomerNameKey(code);
+    const nameKey = normalizeCustomerNameKey(customer?.customer_name);
+    if (code && !/\s/.test(code) && codeKey && nameKey && codeKey !== nameKey) {
+      codedNameKeys.add(nameKey);
+    }
+  });
+
+  return rows.filter((customer) => {
+    const code = String(customer?.customer_code || "").trim();
+    const codeKey = normalizeCustomerNameKey(code);
+    const nameKey = normalizeCustomerNameKey(customer?.customer_name);
+    const isNameAsCode = /\s/.test(code) && codeKey && codeKey === nameKey;
+    return !isNameAsCode || !codedNameKeys.has(nameKey);
+  });
+}
+
 export function isProspectCustomerCode(value) {
   return /^PROSPECT-\d+$/i.test(String(value || "").trim());
 }

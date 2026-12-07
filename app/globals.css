@@ -9037,6 +9037,65 @@ tr.paymentSettleStatementLead td {
   text-decoration-thickness: 2px;
 }
 
+.moduleMultiSelect {
+  position: relative;
+}
+
+.moduleMultiSelectToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.moduleMultiSelectToggle span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moduleMultiSelectPanel {
+  position: absolute;
+  z-index: 30;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #c7d7dc;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(7, 63, 76, 0.16);
+}
+
+.moduleMultiSelectList {
+  display: grid;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.moduleMultiSelectOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  color: #073f4c;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.moduleMultiSelectOption:hover {
+  background: #eef6f8;
+}
+
+.moduleMultiSelectOption--all {
+  border-bottom: 1px solid #e2ecef;
+  font-weight: 700;
+}
+
 /* Live Management MIS */
 .misPage .misShell { max-width: 1180px; }
 .misHeader .moduleEyebrow { color: #c9a227; letter-spacing: 0.08em; font-weight: 700; margin: 0 0 6px; }

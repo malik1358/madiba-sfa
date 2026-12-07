@@ -599,8 +599,19 @@ test("team head incentive scope includes subordinates and rejects outsiders", ()
   });
   assert.deepEqual(oneMember.salesmanCodes, ["NABIL"]);
 
+  const twoMembers = resolveIncentiveViewerScope({
+    profile: soyeb,
+    salesScope,
+    requestedCodes: ["nabil", "BELAL", "NABIL"],
+  });
+  assert.deepEqual(twoMembers.salesmanCodes, ["NABIL", "BELAL"]);
+
   assert.throws(
     () => resolveIncentiveViewerScope({ profile: soyeb, salesScope, requestedCode: "ALI" }),
+    /outside your team/i,
+  );
+  assert.throws(
+    () => resolveIncentiveViewerScope({ profile: soyeb, salesScope, requestedCodes: ["NABIL", "ALI"] }),
     /outside your team/i,
   );
 
@@ -632,4 +643,10 @@ test("management incentive scope remains company-wide", () => {
     requestedCode: "SOYEB",
   });
   assert.deepEqual(filtered.salesmanCodes, ["SOYEB"]);
+
+  const several = resolveIncentiveViewerScope({
+    profile: manager,
+    requestedCodes: ["SOYEB", "ali"],
+  });
+  assert.deepEqual(several.salesmanCodes, ["SOYEB", "ALI"]);
 });

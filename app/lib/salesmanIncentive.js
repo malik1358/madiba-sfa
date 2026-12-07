@@ -88,15 +88,19 @@ export function collectIncentiveTeamCodes(salesScope, profile) {
  * Team heads (e.g. Soyeb): every code in their sales scope.
  * Other salesmen: own code only.
  */
-export function resolveIncentiveViewerScope({ profile, salesScope, requestedCode } = {}) {
+export function resolveIncentiveViewerScope({ profile, salesScope, requestedCode, requestedCodes } = {}) {
   const role = normalizeAccessRole(profile?.role);
-  const requested = normalizeReportSalesmanCode(requestedCode);
+  const requested = [...new Set(
+    [requestedCode, ...(Array.isArray(requestedCodes) ? requestedCodes : [])]
+      .map((code) => normalizeReportSalesmanCode(code))
+      .filter(Boolean),
+  )];
 
   if (canViewManagementReports(role)) {
     return {
       hasAllAccess: true,
       canSelectSalesman: true,
-      salesmanCodes: requested ? [requested] : [],
+      salesmanCodes: requested,
       allowedCodes: [],
     };
   }
@@ -106,14 +110,14 @@ export function resolveIncentiveViewerScope({ profile, salesScope, requestedCode
     throw new Error("You do not have access to this report.");
   }
 
-  if (requested) {
-    if (!teamCodes.includes(requested)) {
+  if (requested.length) {
+    if (requested.some((code) => !teamCodes.includes(code))) {
       throw new Error("That salesman is outside your team.");
     }
     return {
       hasAllAccess: false,
       canSelectSalesman: teamCodes.length > 1,
-      salesmanCodes: [requested],
+      salesmanCodes: requested,
       allowedCodes: teamCodes,
     };
   }

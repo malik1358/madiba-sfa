@@ -27,6 +27,17 @@ const TEXT = {
   salesman: { en: "Salesman", ar: "المندوب" },
   allSalesmen: { en: "All salesmen", ar: "كل المندوبين" },
   loading: { en: "Calculating incentive...", ar: "جاري احتساب الحوافز..." },
+  loadingSalesmen: { en: "Loading salesmen...", ar: "جاري تحميل المندوبين..." },
+  selectSalesman: { en: "Select salesmen", ar: "اختر المندوبين" },
+  selectSalesmanHint: {
+    en: "Select one or more salesmen and press Calculate. Choose \"All\" to calculate everyone.",
+    ar: "اختر مندوباً أو أكثر ثم اضغط احتساب. اختر \"الكل\" لاحتساب الجميع.",
+  },
+  selectedCount: { en: "salesmen selected", ar: "مندوب محدد" },
+  searchSalesman: { en: "Search salesman...", ar: "ابحث عن مندوب..." },
+  selectShown: { en: "Select shown", ar: "تحديد المعروض" },
+  clearSelection: { en: "Clear", ar: "مسح" },
+  calculate: { en: "Calculate", ar: "احتساب" },
   accessDenied: {
     en: "Only admin, manager, a team head viewing their team, or a salesman viewing their own figures can open this screen.",
     ar: "هذه الشاشة متاحة فقط للأدمن أو المدير أو رئيس الفريق لعرض فريقه أو المندوب لعرض أرقامه.",
@@ -81,6 +92,7 @@ const TEXT = {
 };
 
 const DETAIL_ROW_LIMIT = 500;
+const ALL_SALESMEN = "__all__";
 
 // Kept in sync with INCENTIVE_TIER_LABELS in app/lib/salesmanIncentive.js.
 const TIER_LABELS = {
@@ -152,6 +164,103 @@ function DrillCell({ amount, onOpen, title, children }) {
   );
 }
 
+function SalesmanMultiSelect({ options, selected, allLabel, onApply, t }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(selected);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (!open) setDraft(selected);
+  }, [open, selected]);
+
+  const isAll = draft.includes(ALL_SALESMEN);
+  const needle = search.trim().toUpperCase();
+  const shown = needle
+    ? options.filter((option) => `${option.salesman_code} ${option.salesman_name || ""}`.toUpperCase().includes(needle))
+    : options;
+
+  const toggle = (code) => {
+    setDraft((current) => {
+      const codes = current.filter((value) => value !== ALL_SALESMEN);
+      return codes.includes(code) ? codes.filter((value) => value !== code) : [...codes, code];
+    });
+  };
+
+  const selectShown = () => {
+    setDraft((current) => {
+      const codes = new Set(current.filter((value) => value !== ALL_SALESMEN));
+      shown.forEach((option) => codes.add(option.salesman_code));
+      return [...codes];
+    });
+  };
+
+  const apply = () => {
+    onApply(draft);
+    setOpen(false);
+  };
+
+  const summary = selected.includes(ALL_SALESMEN)
+    ? allLabel
+    : selected.length === 0
+      ? t("selectSalesman")
+      : selected.length <= 2
+        ? selected.join(", ")
+        : `${selected.length} ${t("selectedCount")}`;
+
+  return (
+    <div className="moduleMultiSelect">
+      <button
+        type="button"
+        className="moduleInput moduleMultiSelectToggle"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+      >
+        <span>{summary}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      {open ? (
+        <div className="moduleMultiSelectPanel">
+          <input
+            className="moduleInput"
+            type="search"
+            value={search}
+            placeholder={t("searchSalesman")}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <label className="moduleMultiSelectOption moduleMultiSelectOption--all">
+            <input
+              type="checkbox"
+              checked={isAll}
+              onChange={() => setDraft(isAll ? [] : [ALL_SALESMEN])}
+            />
+            {allLabel}
+          </label>
+          <div className="moduleMultiSelectList">
+            {shown.map((option) => (
+              <label key={option.salesman_code} className="moduleMultiSelectOption">
+                <input
+                  type="checkbox"
+                  checked={isAll || draft.includes(option.salesman_code)}
+                  onChange={() => toggle(option.salesman_code)}
+                />
+                {option.salesman_code}
+                {option.salesman_name && option.salesman_name !== option.salesman_code
+                  ? ` — ${option.salesman_name}`
+                  : ""}
+              </label>
+            ))}
+          </div>
+          <div className="moduleActionRow">
+            <button type="button" className="moduleInlineButton" onClick={selectShown}>{t("selectShown")}</button>
+            <button type="button" className="moduleInlineButton" onClick={() => setDraft([])}>{t("clearSelection")}</button>
+            <button type="button" className="modulePrimaryButton" onClick={apply}>{t("calculate")}</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function SalesmanIncentivePage() {
   const { language, dir, setLanguage } = useAppLanguage();
   const t = translate(language, TEXT);
@@ -159,7 +268,7 @@ export default function SalesmanIncentivePage() {
   const supabaseClient = getSupabaseClient();
 
   const [month, setMonth] = useState(() => currentMonthKey());
-  const [salesman, setSalesman] = useState("");
+  const [selectedSalesmen, setSelectedSalesmen] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [report, setReport] = useState(null);
@@ -206,7 +315,7 @@ export default function SalesmanIncentivePage() {
 
   useEffect(() => {
     setDrill(null);
-  }, [month, salesman]);
+  }, [month, selectedSalesmen]);
 
   const loadReport = useCallback(async ({ cancelledRef } = {}) => {
     const supabase = getSupabaseClient();
@@ -226,7 +335,11 @@ export default function SalesmanIncentivePage() {
       }
 
       const params = new URLSearchParams({ month });
-      if (salesman) params.set("salesman", salesman);
+      if (selectedSalesmen.length) {
+        selectedSalesmen.forEach((code) => params.append("salesman", code));
+      } else {
+        params.set("optionsOnly", "1");
+      }
 
       const { response, payload } = await fetchJsonWithTimeout(
         `/api/salesman-incentive?${params.toString()}`,
@@ -251,7 +364,7 @@ export default function SalesmanIncentivePage() {
     } finally {
       if (!cancelledRef?.current) setLoading(false);
     }
-  }, [month, salesman]);
+  }, [month, selectedSalesmen]);
 
   useEffect(() => {
     if (loadingAccess) return undefined;
@@ -266,7 +379,7 @@ export default function SalesmanIncentivePage() {
       if (cancelledRef.current) return;
       setLoading(false);
       setError((current) => current || "Report load timed out. Please login and refresh the page.");
-    });
+    }, 135000);
 
     loadReport({ cancelledRef }).finally(() => {
       stopSafetyTimer();
@@ -352,22 +465,16 @@ export default function SalesmanIncentivePage() {
                 />
               </label>
               {report?.canViewAll ? (
-                <label className="moduleField">
+                <div className="moduleField">
                   {t("salesman")}
-                  <select
-                    className="moduleInput"
-                    value={salesman}
-                    onChange={(event) => setSalesman(event.target.value)}
-                  >
-                    <option value="">{report?.hasCompanyWideAccess ? t("allSalesmen") : t("allTeam")}</option>
-                    {(report?.salesmanOptions || []).map((option) => (
-                      <option key={option.salesman_code} value={option.salesman_code}>
-                        {option.salesman_code}
-                        {option.salesman_name ? ` — ${option.salesman_name}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <SalesmanMultiSelect
+                    options={report?.salesmanOptions || []}
+                    selected={selectedSalesmen}
+                    allLabel={report?.hasCompanyWideAccess ? t("allSalesmen") : t("allTeam")}
+                    onApply={setSelectedSalesmen}
+                    t={t}
+                  />
+                </div>
               ) : null}
             </div>
           </section>
@@ -377,9 +484,15 @@ export default function SalesmanIncentivePage() {
               <Link href="/" className="moduleInlineButton">Go to login</Link>
             </div>
           ) : null}
-          {loading && <div className="moduleLoading">{t("loading")}</div>}
+          {loading && (
+            <div className="moduleLoading">{selectedSalesmen.length ? t("loading") : t("loadingSalesmen")}</div>
+          )}
 
-          {!loading && report && (
+          {!loading && report?.reportSkipped && (
+            <div className="moduleHint">{t("selectSalesmanHint")}</div>
+          )}
+
+          {!loading && report && !report.reportSkipped && (
             <>
               <div className="moduleMetricGrid moduleMetricGridCols6">
                 <section className="moduleMetricCard">

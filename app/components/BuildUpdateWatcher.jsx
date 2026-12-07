@@ -6,7 +6,11 @@ import {
   getClientBuildId,
   hasAttemptedReloadForBuild,
 } from "../lib/buildInfo";
-import { hasOpenUnsavedEntry, UNSAVED_ENTRY_EVENT } from "../lib/unsavedEntryGuard";
+import {
+  createEntryEditTracker,
+  hasOpenUnsavedEntry,
+  UNSAVED_ENTRY_EVENT,
+} from "../lib/unsavedEntryGuard";
 
 const POLL_MS = 60 * 1000;
 const RETRY_MS = 15 * 1000;
@@ -25,6 +29,7 @@ export default function BuildUpdateWatcher() {
   useEffect(() => {
     clientBuildRef.current = getClientBuildId();
     if (clientBuildRef.current === "local") return undefined;
+    const editTracker = createEntryEditTracker();
 
     function clearRetry() {
       if (retryTimerRef.current) {
@@ -35,7 +40,7 @@ export default function BuildUpdateWatcher() {
 
     function attemptReload() {
       if (!pendingReloadRef.current) return;
-      if (hasOpenUnsavedEntry(document)) {
+      if (hasOpenUnsavedEntry(document, editTracker)) {
         clearRetry();
         retryTimerRef.current = window.setTimeout(attemptReload, RETRY_MS);
         return;
@@ -94,13 +99,22 @@ export default function BuildUpdateWatcher() {
       checkForUpdate();
     };
     const onEntryStateChange = () => attemptReload();
+    const onEntryFocus = (event) => {
+      editTracker.noteFocus(event.target);
+      attemptReload();
+    };
+    const onEntryEdit = (event) => {
+      editTracker.noteEdit(event.target);
+      attemptReload();
+    };
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
-    document.addEventListener("focusin", onEntryStateChange);
+    document.addEventListener("pointerdown", onEntryFocus, true);
+    document.addEventListener("focusin", onEntryFocus);
     document.addEventListener("focusout", onEntryStateChange);
-    document.addEventListener("input", onEntryStateChange);
-    document.addEventListener("change", onEntryStateChange);
+    document.addEventListener("input", onEntryEdit, true);
+    document.addEventListener("change", onEntryEdit, true);
     window.addEventListener(UNSAVED_ENTRY_EVENT, onEntryStateChange);
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
@@ -111,10 +125,11 @@ export default function BuildUpdateWatcher() {
       clearRetry();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
-      document.removeEventListener("focusin", onEntryStateChange);
+      document.removeEventListener("pointerdown", onEntryFocus, true);
+      document.removeEventListener("focusin", onEntryFocus);
       document.removeEventListener("focusout", onEntryStateChange);
-      document.removeEventListener("input", onEntryStateChange);
-      document.removeEventListener("change", onEntryStateChange);
+      document.removeEventListener("input", onEntryEdit, true);
+      document.removeEventListener("change", onEntryEdit, true);
       window.removeEventListener(UNSAVED_ENTRY_EVENT, onEntryStateChange);
       if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);

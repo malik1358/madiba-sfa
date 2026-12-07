@@ -92,7 +92,11 @@ test("Total Receivable Amount includes not-yet-due invoices on a due customer (1
   assert.equal(Math.round(resolveQueueReceivableAmount(row) * 100) / 100, 4821.18);
 });
 
-test("resolveQueueReceivableAmount falls back to due / not-due totals for older rows", () => {
+test("resolveQueueReceivableAmount falls back for rows cached before total_receivable_amount", () => {
+  assert.equal(resolveQueueReceivableAmount({
+    total_due_amount: 3012.69,
+    invoices: [{ pending_amount: 3000 }, { pending_amount: 1800 }, { pending_amount: -50 }],
+  }), 4800);
   assert.equal(resolveQueueReceivableAmount({ total_due_amount: 50 }), 50);
   assert.equal(resolveQueueReceivableAmount({ queue_kind: "not_due", total_due_amount: 9, total_not_due_amount: 70 }), 70);
 });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   claimUnsavedEntry,
+  createEntryEditTracker,
   fieldIsDirty,
   hasOpenUnsavedEntry,
   isEditableControl,
@@ -49,6 +50,54 @@ test("an open entry marker defers reload even without typed values", () => {
     activeElement: null,
   };
   assert.equal(hasOpenUnsavedEntry(root), true);
+});
+
+function fakeControl({ value = "", inEntryForm = true, filter = false } = {}) {
+  return {
+    tagName: "INPUT",
+    type: "text",
+    value,
+    defaultValue: value,
+    isConnected: true,
+    closest(selector) {
+      if (selector.includes(".moduleExcelColumnFilter")) return filter ? {} : null;
+      return inEntryForm ? {} : null;
+    },
+  };
+}
+
+test("typed entry-form values defer reload until saved (reset) or closed", () => {
+  resetUnsavedEntryClaimsForTests();
+  const tracker = createEntryEditTracker();
+  const field = fakeControl();
+
+  tracker.noteFocus(field);
+  field.value = "Customer note";
+  tracker.noteEdit(field);
+  assert.equal(hasOpenUnsavedEntry(null, tracker), true);
+
+  field.value = "";
+  assert.equal(hasOpenUnsavedEntry(null, tracker), false, "form reset after save");
+
+  field.value = "again";
+  tracker.noteEdit(field);
+  assert.equal(hasOpenUnsavedEntry(null, tracker), true);
+  field.isConnected = false;
+  assert.equal(hasOpenUnsavedEntry(null, tracker), false, "form closed");
+});
+
+test("filters and controls outside entry forms do not block reload", () => {
+  resetUnsavedEntryClaimsForTests();
+  const tracker = createEntryEditTracker();
+  const search = fakeControl({ inEntryForm: false });
+  const columnFilter = fakeControl({ filter: true });
+
+  for (const field of [search, columnFilter]) {
+    tracker.noteFocus(field);
+    field.value = "abc";
+    tracker.noteEdit(field);
+  }
+  assert.equal(hasOpenUnsavedEntry(null, tracker), false);
 });
 
 test("no open form allows an immediate reload", () => {

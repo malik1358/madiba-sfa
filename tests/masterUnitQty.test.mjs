@@ -79,6 +79,12 @@ test("parsePackingMasterConv reads CTN OF N Pack OF M PC", () => {
     baseUom: "Pcs",
     conv: 72,
   });
+  assert.deepEqual(parsePackingMasterConv("CTN OF 40 BOX"), { masterUom: "Ctn", baseUom: "Box", conv: 40 });
+  assert.deepEqual(parsePackingMasterConv("CTN OF 24 PCS"), { masterUom: "Ctn", baseUom: "Pcs", conv: 24 });
+  assert.deepEqual(parsePackingMasterConv("CTN OF 12"), { masterUom: "Ctn", baseUom: "", conv: 12 });
+  const boxRate = orderBaseUnitRate(257, { A005202: parsePackingMasterConv("CTN OF 40 BOX") }, "A005202");
+  assert.equal(boxRate.label, "Box");
+  assert.equal(Math.round(boxRate.rate * 100) / 100, 6.43);
   const merged = mergePackingMasterUnitConvMap(
     { A000057: { masterUom: "Ctn", baseUom: "RM", conv: 5 } },
     { A006789: "CTN OF 12 Pack OF 6 PC" },

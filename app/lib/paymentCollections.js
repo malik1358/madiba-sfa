@@ -662,6 +662,7 @@ export function buildAdvanceCollectionQueueRecord({
     queue_key: code,
     due_invoice_count: 0,
     total_due_amount: 0,
+    total_receivable_amount: 0,
     max_overdue_days: 0,
     earliest_due_date: "",
     scheduled_revisit_at: activeScheduledVisitDate(latest?.next_visit_at, latest?.saved_at) || "",
@@ -746,6 +747,12 @@ export function buildMachineOpenCollectionSourceRecord({
   };
 }
 
+/** Customer's full open receivable for the "Total Receivable Amount" label (equals the aging-bucket sum). */
+export function resolveQueueReceivableAmount(row) {
+  if (row?.total_receivable_amount != null) return toNumber(row.total_receivable_amount);
+  return toNumber(row?.queue_kind === "not_due" ? row?.total_not_due_amount : row?.total_due_amount);
+}
+
 export function injectAdvanceCustomerIntoQueues(queues, advanceRow) {
   if (!advanceRow?.customer_code) return queues || { dueCustomers: [], notDueCustomers: [], legalCustomers: [] };
 
@@ -824,6 +831,11 @@ export function buildCollectionQueues(records, todayIso = new Date().toISOString
       : [];
 
     const totalDueAmount = dueInvoices.reduce((sum, invoice) => sum + toNumber(invoice?.pending_amount), 0);
+    // Matches the aging buckets, which count every open invoice (due and not yet due).
+    const totalReceivableAmount = queueRecord.invoices.reduce(
+      (sum, invoice) => sum + Math.max(0, toNumber(invoice?.pending_amount)),
+      0,
+    );
     const cashDueAmount = dueInvoices.reduce(
       (sum, invoice) => sum + (isInvoiceCashDue(invoice) ? toNumber(invoice?.pending_amount) : 0),
       0,
@@ -860,6 +872,7 @@ export function buildCollectionQueues(records, todayIso = new Date().toISOString
       queue_key: queueKeyFor(queueRecord),
       due_invoice_count: dueInvoices.length,
       total_due_amount: totalDueAmount,
+      total_receivable_amount: totalReceivableAmount,
       max_overdue_days: maxOverdueDays,
       earliest_due_date: earliestDueDate,
       scheduled_revisit_at: scheduledRevisitDate(queueRecord),

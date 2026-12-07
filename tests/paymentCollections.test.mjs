@@ -38,6 +38,7 @@ import {
   isScheduledRevisitQueueCustomer,
   scheduledRevisitDate,
   normalizeWhatsappNumber,
+  resolveQueueReceivableAmount,
   sortCashQueueCustomers,
 } from "../app/lib/paymentCollections.js";
 import { buildSalesmanScopeMatchers, salesmanValueMatchesScope } from "../app/lib/mutualSalesmanGroups.js";
@@ -71,6 +72,29 @@ test("buildCollectionQueues includes 1468 underscore party overdue invoice from 
   assert.equal(queues.dueCustomers.length, 1);
   assert.equal(queues.dueCustomers[0].customer_code, "1468");
   assert.equal(queues.dueCustomers[0].total_due_amount, 19315);
+});
+
+test("Total Receivable Amount includes not-yet-due invoices on a due customer (1081C)", () => {
+  const queues = buildCollectionQueues([{
+    customer_code: "1081C",
+    customer_name: "AWRAQ AL MADINAH STATIONERY",
+    invoices: [
+      { ref_no: "NFD/100", pending_amount: 3012.69, due_date: "2026-12-01", salesman: "Ahmed Nabil" },
+      { ref_no: "NFD/101", pending_amount: 1808.49, due_date: "2026-12-20", salesman: "Ahmed Nabil" },
+    ],
+    latest_collection: null,
+    legal_transfer: null,
+  }], "2026-12-07T10:00:00Z");
+
+  const row = queues.dueCustomers[0];
+  assert.equal(row.total_due_amount, 3012.69);
+  assert.equal(Math.round(row.total_receivable_amount * 100) / 100, 4821.18);
+  assert.equal(Math.round(resolveQueueReceivableAmount(row) * 100) / 100, 4821.18);
+});
+
+test("resolveQueueReceivableAmount falls back to due / not-due totals for older rows", () => {
+  assert.equal(resolveQueueReceivableAmount({ total_due_amount: 50 }), 50);
+  assert.equal(resolveQueueReceivableAmount({ queue_kind: "not_due", total_due_amount: 9, total_not_due_amount: 70 }), 70);
 });
 
 test("buildCollectionQueues includes 1235 Rokn Al-Muhareb overdue invoices", () => {

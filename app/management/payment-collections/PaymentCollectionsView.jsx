@@ -64,6 +64,7 @@ import {
   canViewerSeeScheduledRevisit,
   formatLatestCollectionVisitRemark,
   resolveCollectionVisitCopyFiles,
+  resolveQueueReceivableAmount,
   scheduledRevisitDate,
   sortCashQueueCustomers,
 } from "../../lib/paymentCollections";
@@ -889,8 +890,7 @@ function sortCreditRows(rows, creditSort, t) {
 }
 
 function resolveRowDueAmount(row) {
-  const isNotDue = row?.queue_kind === "not_due";
-  return Number(isNotDue ? row?.total_not_due_amount : row?.total_due_amount) || 0;
+  return resolveQueueReceivableAmount(row);
 }
 
 function resolveRowDueInvoiceCount(row) {
@@ -2918,7 +2918,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                 <td data-label={t("visitRemark")}>
                                   <VisitRemarkCell row={row} t={t} />
                                 </td>
-                                <td data-label={t("amount")}>{formatMoney(row.total_due_amount || row.total_not_due_amount)}</td>
+                                <td data-label={t("amount")}>{formatMoney(resolveQueueReceivableAmount(row))}</td>
                                 <td data-label={t("actions")}>
                                   <div className="moduleInlineStack moduleActionStack">
                                     <button
@@ -3070,7 +3070,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
                               <td data-label={t("customer")}>{row.customer_name}</td>
                               <td data-label={t("salesman")}>{getSalesmanLabel(row)}</td>
                               <td data-label={t("cashDueAmount")}>{formatMoney(row.outstanding_cash)}</td>
-                              <td data-label={t("amount")}>{formatMoney(row.total_due_amount)}</td>
+                              <td data-label={t("amount")}>{formatMoney(resolveQueueReceivableAmount(row))}</td>
                               <td data-label={t("overdue")}>{row.max_overdue_days || 0}</td>
                               <td data-label={t("lastVisitDate")}>{formatLastVisitDate(row)}</td>
                               <td data-label={t("actions")}>
@@ -3406,7 +3406,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
                           </td>
                           <td data-label={t("salesman")}>{getSalesmanLabel(row) || "-"}</td>
                           <td data-label={t("cityArea")}>{`${row.city || "-"} / ${row.area || "-"}`}</td>
-                          <td data-label={t("amount")} className="moduleCollectorCellPrimary">{formatMoney(isNotDue ? row.total_not_due_amount : row.total_due_amount)}</td>
+                          <td data-label={t("amount")} className="moduleCollectorCellPrimary">{formatMoney(resolveQueueReceivableAmount(row))}</td>
                           <td data-label={t("cashBucket")}>{formatMoney(row.outstanding_cash)}</td>
                           <td data-label={t("receivedLast10Days")}>{formatMoney(row.received_last_10_days)}</td>
                           <td data-label={t("avgPayingDays")}>
@@ -3558,7 +3558,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                 </div>
 
                                 <div className="moduleMetricGrid" style={{ marginBottom: "10px" }}>
-                                  <section className="moduleMetricCard"><span>{isNotDue ? t("notDueAmount") : t("amount")}</span><strong>{formatMoney(isNotDue ? row.total_not_due_amount : row.total_due_amount)}</strong></section>
+                                  <section className="moduleMetricCard"><span>{isNotDue ? t("notDueAmount") : t("amount")}</span><strong>{formatMoney(resolveQueueReceivableAmount(row))}</strong></section>
                                   <section className="moduleMetricCard"><span>{isNotDue ? t("notDueInvoices") : t("invoices")}</span><strong>{isNotDue ? row.not_due_invoice_count || 0 : row.due_invoice_count || 0}</strong></section>
                                   <section className="moduleMetricCard"><span>{t("probability")}</span><strong>{isNotDue ? "N/A" : row.probability_label}</strong></section>
                                 </div>

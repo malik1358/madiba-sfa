@@ -39,9 +39,9 @@ const TARGET_SELECTS = [
   "id,salesman_code,target_month,sales_target,new_buying_customers_target,existing_customers_buying_target,is_approved,updated_at",
 ];
 
-export const PERFORMANCE_KPI_CACHE_VERSION = 11;
-/** v11 re-keys report-alias sales (FATIMA → SM004); older caches miss those sales. */
-export const MIN_USABLE_PERFORMANCE_KPI_CACHE_VERSION = 11;
+export const PERFORMANCE_KPI_CACHE_VERSION = 12;
+/** v12 resolves report-alias sales and collection customers (FATIMA → SM004); older caches miss them. */
+export const MIN_USABLE_PERFORMANCE_KPI_CACHE_VERSION = 12;
 /** Method A: median cumulative curve over the last six complete months. */
 export const SALES_PACE_HISTORY_MONTHS = 6;
 const PERFORMANCE_KPI_CACHE_KEY_PREFIX = "performance_kpi_actuals_v2:";
@@ -347,7 +347,7 @@ export async function loadCollectionActual(admin, {
     admin,
     "customers",
     "customer_code",
-    (query) => query.eq("current_salesman_code", code),
+    (query) => query.in("current_salesman_code", reportSalesmanCodeAliases(code)),
   );
   const customerCodes = [...new Set(
     (customers || []).map((row) => normalizeSalesmanCode(row.customer_code)).filter(Boolean),

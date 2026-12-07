@@ -893,7 +893,7 @@ test("KPI detail contributions reconcile net sales, buyers, and per-customer FIF
 test("performance snapshots reuse source actuals cached for the active batch", async () => {
   const queriedTables = [];
   const cache = {
-    version: 11,
+    version: 12,
     receiptStamp: "stamp-1",
     salesAsOfDate: "2026-09-08",
     receiptAsOfDate: "2026-09-07",
@@ -956,7 +956,7 @@ test("performance snapshots reuse source actuals cached for the active batch", a
 test("allowRebuild false serves current Method A cache even when receipt stamp differs", async () => {
   const queriedTables = [];
   const cache = {
-    version: 11,
+    version: 12,
     receiptStamp: "old-stamp",
     salesAsOfDate: "2026-10-08",
     receiptAsOfDate: "2026-10-07",
@@ -1103,14 +1103,14 @@ test("outdated v8–v9 KPI caches are rejected and rebuilt for Method A", async 
     allowRebuild: false,
   });
   assert.equal(rebuilt, true);
-  assert.equal(Number(stored.version), 11);
+  assert.equal(Number(stored.version), 12);
   // Soft-read must not keep serving the rejected v9 pace curve as Method A.
   assert.notEqual(snapshot.paceShares?.[10], 0.12);
 });
 
 test("loadStoredKpiActualsByCode reads prior-month cache without stamp checks", async () => {
   const cache = {
-    version: 11,
+    version: 12,
     receiptStamp: "any",
     salesAsOfDate: "2026-09-30",
     receiptAsOfDate: "2026-09-29",
@@ -1168,7 +1168,7 @@ test("loadStoredKpiActualsByCode reads prior-month cache without stamp checks", 
 
   const withSku = {
     ...cache,
-    version: 11,
+    version: 12,
     actualsBySalesman: {
       SM001: {
         ...cache.actualsBySalesman.SM001,

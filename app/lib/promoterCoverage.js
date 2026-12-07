@@ -58,6 +58,14 @@ function visitTimestamp(value) {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
+const KSA_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+export function promoterCoverageVisitMonth(savedAt) {
+  const timestamp = Date.parse(String(savedAt || ""));
+  if (!Number.isFinite(timestamp)) return "";
+  return new Date(timestamp + KSA_OFFSET_MS).toISOString().slice(0, 7);
+}
+
 function dedupeVisits(visits = []) {
   const sorted = [...visits].sort((left, right) => visitTimestamp(left.savedAt) - visitTimestamp(right.savedAt));
   const kept = [];
@@ -194,8 +202,18 @@ export function buildPromoterCoverageReport({
         };
     });
     const skuTrend = resolveSalesTrend(monthSkuCount, months, trendCurrentMonth);
+    const monthVisitCount = {};
+    const monthLastVisitAt = {};
+    orderedVisits.forEach((visit) => {
+      const month = promoterCoverageVisitMonth(visit.savedAt);
+      if (!month) return;
+      monthVisitCount[month] = (monthVisitCount[month] || 0) + 1;
+      monthLastVisitAt[month] = visit.savedAt;
+    });
     return {
       ...reportCustomer,
+      monthVisitCount,
+      monthLastVisitAt,
       monthSkuCount,
       monthSalesChange,
       monthSkuChange,

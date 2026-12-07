@@ -7,6 +7,7 @@ import {
   promoterCoverageCustomerCodeVariants,
   promoterCoverageMonthKeys,
   promoterCoverageSalesmanMatches,
+  promoterCoverageVisitMonth,
 } from "../app/lib/promoterCoverage.js";
 
 const months = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"];
@@ -105,6 +106,27 @@ test("coverage includes unvisited team customers and separates repeat visits", (
   assert.equal(report.rows.find((row) => row.customerCode === "A1").visitCount, 1);
   assert.equal(report.rows.find((row) => row.customerCode === "A2").visitStatus, "not_visited");
   assert.equal(report.rows.find((row) => row.customerCode === "A3").visitStatus, "repeated");
+});
+
+test("visits are counted per KSA calendar month for the visit-month filter", () => {
+  assert.equal(promoterCoverageVisitMonth("2026-10-31T22:30:00Z"), "2026-11");
+  assert.equal(promoterCoverageVisitMonth("bad"), "");
+
+  const report = buildPromoterCoverageReport({
+    customers: [{ customer_code: "N1" }, { customer_code: "N2" }],
+    visits: [
+      { customerCode: "N1", savedAt: "2026-10-31T22:30:00Z", outcome: "ORDER" },
+      { customerCode: "N1", savedAt: "2026-11-15T09:00:00Z", outcome: "NO_ORDER" },
+      { customerCode: "N2", savedAt: "2026-10-10T09:00:00Z", outcome: "ORDER" },
+    ],
+    monthKeys: ["2026-11"],
+  });
+
+  const n1 = report.rows.find((row) => row.customerCode === "N1");
+  const n2 = report.rows.find((row) => row.customerCode === "N2");
+  assert.deepEqual(n1.monthVisitCount, { "2026-11": 2 });
+  assert.equal(n1.monthLastVisitAt["2026-11"], "2026-11-15T09:00:00Z");
+  assert.deepEqual(n2.monthVisitCount, { "2026-10": 1 });
 });
 
 test("customer sales trend compares the latest two completed months", () => {

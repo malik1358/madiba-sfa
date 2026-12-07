@@ -31,6 +31,11 @@ const TEXT = {
   selectPromoter: { en: "Product promoter", ar: "مروج المنتجات" },
   choosePromoter: { en: "Select a promoter", ar: "اختر مروجًا" },
   allCustomers: { en: "All customers", ar: "كل العملاء" },
+  visitedOnly: { en: "Visited", ar: "تمت زيارتهم" },
+  visitMonth: { en: "Visit month", ar: "شهر الزيارة" },
+  last12Months: { en: "Last 12 months", ar: "آخر 12 شهرًا" },
+  visitsInMonth: { en: "Visits", ar: "الزيارات" },
+  total: { en: "Total", ar: "الإجمالي" },
   repeatOnly: { en: "Repeated visits", ar: "الزيارات المتكررة" },
   notVisitedOnly: { en: "Not visited", ar: "لم تتم زيارتهم" },
   decreasingOnly: { en: "Sales decreasing", ar: "المبيعات تنخفض" },
@@ -122,6 +127,7 @@ export default function PromoterCoveragePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
+  const [visitMonth, setVisitMonth] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedPromoterId, setSelectedPromoterId] = useState("");
   const [fromMonth, setFromMonth] = useState("");
@@ -192,12 +198,43 @@ export default function PromoterCoveragePage() {
     return <SupabaseUnavailable title={t("title")} message="This report needs Supabase credentials." />;
   }
 
-  const rows = (report?.rows || []).filter((row) => {
+  const visitMonthOptions = (() => {
+    const start = String(report?.visitStartDate || "").slice(0, 7);
+    const end = String(report?.reportDate || "").slice(0, 7);
+    if (!start || !end || start > end) return [];
+    const options = [];
+    const date = new Date(`${end}-01T00:00:00.000Z`);
+    for (let month = end; month >= start; month = date.toISOString().slice(0, 7)) {
+      options.push(month);
+      date.setUTCMonth(date.getUTCMonth() - 1);
+    }
+    return options;
+  })();
+  const rows = (report?.rows || []).map((row) => {
+    if (!visitMonth) return row;
+    const visitCount = Number(row.monthVisitCount?.[visitMonth] || 0);
+    return {
+      ...row,
+      visitCount,
+      lastVisitAt: row.monthLastVisitAt?.[visitMonth] || "",
+      visitStatus: visitCount === 0 ? "not_visited" : visitCount > 1 ? "repeated" : "visited_once",
+    };
+  }).filter((row) => {
+    if (filter === "visited") return row.visitCount > 0;
     if (filter === "not_visited") return row.visitStatus === "not_visited";
     if (filter === "repeated") return row.visitStatus === "repeated";
     if (filter === "decreasing") return row.trend === "decreasing";
     return true;
   });
+  const totals = rows.reduce((sum, row) => {
+    sum.visits += Number(row.visitCount || 0);
+    (report?.monthKeys || []).forEach((month) => {
+      sum.sales[month] = (sum.sales[month] || 0) + Number(row.monthSales?.[month] || 0);
+      sum.skus[month] = (sum.skus[month] || 0) + Number(row.monthSkuCount?.[month] || 0);
+    });
+    return sum;
+  }, { visits: 0, sales: {}, skus: {} });
+  const visitCountHeader = visitMonth ? `${t("visitsInMonth")} (${monthLabel(visitMonth, language)})` : t("visitCount");
   const totalCustomers = Number(report?.customerCount || 0);
   const coveragePercent = totalCustomers > 0
     ? Math.round((Number(report?.visitedCustomerCount || 0) / totalCustomers) * 100)
@@ -293,9 +330,27 @@ export default function PromoterCoveragePage() {
                     </button>
                   </div>
                   <label className="moduleField">
+                    {t("visitMonth")}
+                    <select
+                      className="moduleInput"
+                      value={visitMonth}
+                      onChange={(event) => {
+                        const nextMonth = event.target.value;
+                        setVisitMonth(nextMonth);
+                        if (nextMonth && filter === "all") setFilter("visited");
+                      }}
+                    >
+                      <option value="">{t("last12Months")}</option>
+                      {visitMonthOptions.map((month) => (
+                        <option key={month} value={month}>{monthLabel(month, language)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="moduleField">
                     {t("customerCoverage")}
                     <select className="moduleInput" value={filter} onChange={(event) => setFilter(event.target.value)}>
                       <option value="all">{t("allCustomers")}</option>
+                      <option value="visited">{t("visitedOnly")}</option>
                       <option value="not_visited">{t("notVisitedOnly")}</option>
                       <option value="repeated">{t("repeatOnly")}</option>
                       <option value="decreasing">{t("decreasingOnly")}</option>
@@ -313,7 +368,7 @@ export default function PromoterCoveragePage() {
                       <tr>
                         <th>{t("customer")}</th>
                         <th>{t("teamOwner")}</th>
-                        <th>{t("visitCount")}</th>
+                        <th>{visitCountHeader}</th>
                         <th>{t("lastVisit")}</th>
                         <th>{t("salesTrend")}</th>
                         <th>{t("skuTrend")}</th>
@@ -366,6 +421,22 @@ export default function PromoterCoveragePage() {
                       ))}
                       {rows.length === 0 ? <tr><td colSpan={6 + report.monthKeys.length * 2}>{t("noRows")}</td></tr> : null}
                     </tbody>
+                    {rows.length > 0 ? (
+                      <tfoot>
+                        <tr className="moduleBiTotalRow">
+                          <td><strong>{t("total")}</strong> <span className="moduleCode">{rows.length}</span></td>
+                          <td />
+                          <td className="moduleBiTotalCol"><strong>{formatAmount(totals.visits)}</strong></td>
+                          <td />
+                          <td />
+                          <td />
+                          {report.monthKeys.flatMap((month) => [
+                            <td key={`${month}-sales-total`} className="moduleBiTotalCol"><strong>{formatAmount(totals.sales[month])}</strong></td>,
+                            <td key={`${month}-skus-total`} className="moduleBiTotalCol"><strong>{formatAmount(totals.skus[month])}</strong></td>,
+                          ])}
+                        </tr>
+                      </tfoot>
+                    ) : null}
                   </table>
                 </ExportableTable>
               </section>

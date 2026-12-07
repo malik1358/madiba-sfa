@@ -79,6 +79,12 @@ test("KPI roster merges Thamer aliases and keeps the canonical profile and boss"
     bossCode: "ABDUL REHMAN",
   });
   assert.equal(profiles[1].salesman_code, "SM003");
+
+  const fatima = mergeKpiTargetProfiles([
+    { id: "login", salesman_code: "SM004", salesman_name: "Fatima" },
+    { id: "name-code", salesman_code: "FATIMA", salesman_name: "FATIMA" },
+  ]);
+  assert.deepEqual(fatima, [{ id: "login", salesman_code: "SM004", salesman_name: "Fatima" }]);
 });
 
 const ahmed = {

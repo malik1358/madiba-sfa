@@ -26,6 +26,16 @@ test("Thamer legacy names and code resolve to one report identity", () => {
   );
 });
 
+test("Fatima name-code sales resolve to her SM004 login profile", () => {
+  for (const value of ["Fatima", "FATIMA", "SM004", "Fatima (SM004)"]) {
+    assert.equal(normalizeReportSalesmanCode(value), "SM004");
+    assert.equal(normalizeReportSalesmanName(value), "Fatima");
+  }
+  assert.deepEqual(reportSalesmanCodeAliases("FATIMA"), ["SM004", "FATIMA"]);
+  assert.equal(reportSalesmanLabel({ salesman_name: "FATIMA", salesman_code: "FATIMA" }), "Fatima · SM004");
+  assert.equal(normalizeReportSalesmanCode("Fatima Khan"), "FATIMA KHAN");
+});
+
 test("report identity normalization preserves unrelated salesman identities", () => {
   assert.equal(normalizeReportSalesmanCode("SM003"), "SM003");
   assert.equal(normalizeReportSalesmanName("Thomas"), "Thomas");

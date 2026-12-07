@@ -16,7 +16,6 @@ import {
   normalizeReportSalesmanCode,
   normalizeReportSalesmanName,
   reportSalesmanCodeAliases,
-  THAMER_REPORT_CODE,
 } from "./salesmanReportIdentity.js";
 
 export const NO_BOSS_KEY = "__NO_BOSS__";
@@ -41,7 +40,7 @@ export function mergeKpiTargetProfiles(profiles = []) {
     if (!code) return;
 
     const current = byCode.get(code);
-    const priority = code === THAMER_REPORT_CODE && storedCode === code ? 1 : 0;
+    const priority = storedCode === code ? 1 : 0;
     if (current && current.priority >= priority) return;
 
     byCode.set(code, {

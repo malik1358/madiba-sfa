@@ -111,7 +111,16 @@ export function shouldIncludeOutstandingNoGpsCustomer(row, { legalTransfers = []
   return true;
 }
 
+/** `salesmanFilter` may be one value or an array (any match passes); empty / ALL matches every row. */
 export function customerMatchesSalesmanFilter(row, salesmanFilter) {
+  if (Array.isArray(salesmanFilter)) {
+    const needles = salesmanFilter.filter((value) => {
+      const needle = normalizeSalesmanFilter(value);
+      return needle && needle !== "ALL";
+    });
+    if (!needles.length) return true;
+    return needles.some((value) => customerMatchesSalesmanFilter(row, value));
+  }
   const needle = normalizeSalesmanFilter(salesmanFilter);
   if (!needle || needle === "ALL") return true;
 

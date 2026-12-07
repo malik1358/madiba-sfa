@@ -9,6 +9,7 @@ import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import NearestCustomerSuggestions from "../../components/NearestCustomerSuggestions";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { useNearestCustomerSuggestions } from "../../hooks/useNearestCustomerSuggestions";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
@@ -3164,20 +3165,14 @@ export default function PaymentCollectionsView({ view = "due" }) {
                       />
                     </th>
                     <th>
-                      <select
-                        className="moduleInput moduleCollectorColumnFilter moduleCollectorColumnFilterSelect"
-                        multiple
-                        value={creditColumnFilters.salesman}
-                        aria-label={t("filterSalesman")}
-                        onChange={(event) => setCreditColumnFilters((current) => ({
-                          ...current,
-                          salesman: [...event.target.selectedOptions].map((option) => option.value),
-                        }))}
-                      >
-                        {salesmanOptions.map((option) => (
-                          <option key={option.key} value={option.key}>{option.label}</option>
-                        ))}
-                      </select>
+                      <MultiSelectDropdown
+                        className="moduleCollectorColumnFilter"
+                        label={t("filterSalesman")}
+                        language={language}
+                        options={salesmanOptions.map((option) => ({ value: option.key, label: option.label }))}
+                        selected={creditColumnFilters.salesman}
+                        onChange={(next) => setCreditColumnFilters((current) => ({ ...current, salesman: next }))}
+                      />
                     </th>
                     <th>
                       <input
@@ -3303,36 +3298,24 @@ export default function PaymentCollectionsView({ view = "due" }) {
                       />
                     </th>
                     <th>
-                      <select
-                        className="moduleInput moduleCollectorColumnFilter moduleCollectorColumnFilterSelect"
-                        multiple
-                        value={creditColumnFilters.probability}
-                        aria-label={t("filterProbability")}
-                        onChange={(event) => setCreditColumnFilters((current) => ({
-                          ...current,
-                          probability: [...event.target.selectedOptions].map((option) => option.value),
-                        }))}
-                      >
-                        {PROBABILITY_FILTER_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>{t(option.textKey)}</option>
-                        ))}
-                      </select>
+                      <MultiSelectDropdown
+                        className="moduleCollectorColumnFilter"
+                        label={t("filterProbability")}
+                        language={language}
+                        options={PROBABILITY_FILTER_OPTIONS.map((option) => ({ value: option.value, label: t(option.textKey) }))}
+                        selected={creditColumnFilters.probability}
+                        onChange={(next) => setCreditColumnFilters((current) => ({ ...current, probability: next }))}
+                      />
                     </th>
                     <th>
-                      <select
-                        className="moduleInput moduleCollectorColumnFilter moduleCollectorColumnFilterSelect"
-                        multiple
-                        value={creditColumnFilters.lastOutcome}
-                        aria-label={t("filterOutcome")}
-                        onChange={(event) => setCreditColumnFilters((current) => ({
-                          ...current,
-                          lastOutcome: [...event.target.selectedOptions].map((option) => option.value),
-                        }))}
-                      >
-                        {Object.entries(OUTCOME_KEYS).map(([value, textKey]) => (
-                          <option key={value} value={value}>{t(textKey)}</option>
-                        ))}
-                      </select>
+                      <MultiSelectDropdown
+                        className="moduleCollectorColumnFilter"
+                        label={t("filterOutcome")}
+                        language={language}
+                        options={Object.entries(OUTCOME_KEYS).map(([value, textKey]) => ({ value, label: t(textKey) }))}
+                        selected={creditColumnFilters.lastOutcome}
+                        onChange={(next) => setCreditColumnFilters((current) => ({ ...current, lastOutcome: next }))}
+                      />
                     </th>
                     <th>
                       <input

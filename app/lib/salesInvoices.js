@@ -53,13 +53,18 @@ export function resolveSalesInvoiceDateRange({ from, to, todayIso }) {
   return { from: start, to: end };
 }
 
+/** `requestedCode` may be one code, a comma-separated list, or an array (multi-select filter). */
 export function resolveInvoiceSalesmanCodes(scope, requestedCode) {
-  const requested = normalizeCode(requestedCode);
+  const requested = [...new Set(
+    (Array.isArray(requestedCode) ? requestedCode : String(requestedCode ?? "").split(","))
+      .map(normalizeCode)
+      .filter(Boolean),
+  )];
   const visible = [...new Set((scope?.visibleSalesmanCodes || []).map(normalizeCode).filter(Boolean))];
 
-  if (requested) {
-    if (scope?.hasAllAccess || visible.includes(requested)) {
-      return [requested];
+  if (requested.length) {
+    if (scope?.hasAllAccess || requested.every((code) => visible.includes(code))) {
+      return requested;
     }
     throw new Error("You do not have access to that salesman's invoices.");
   }

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "next/navigation";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
+import { multiSelectMatches } from "../../lib/multiSelect.js";
 import { translate } from "../../lib/appLanguage.js";
 import {
   canonicalizeCategoryLabel,
@@ -386,7 +388,7 @@ export default function CustomerOrderLinkPage() {
   const [catalog, setCatalog] = useState(null);
   const [quantities, setQuantities] = useState({});
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [requestId] = useState(() => (
@@ -513,12 +515,10 @@ export default function CustomerOrderLinkPage() {
 
   const filteredItems = useMemo(() => {
     const q = String(search || "").trim().toLowerCase();
-    const selectedCategory = categoryFilter
-      ? canonicalizeCategoryLabel(categoryFilter)
-      : "";
+    const selectedCategories = categoryFilter.map((value) => canonicalizeCategoryLabel(value));
     return items.filter((item) => {
       const category = canonicalizeCategoryLabel(item.category);
-      if (selectedCategory && category !== selectedCategory) return false;
+      if (!multiSelectMatches(selectedCategories, category)) return false;
       if (!q) return true;
       const arabic = categoryArabicLabel(category).toLowerCase();
       return String(item.item_code || "").toLowerCase().includes(q)
@@ -705,16 +705,14 @@ export default function CustomerOrderLinkPage() {
         <div className={styles.toolbar}>
           <label className={styles.categoryFilter}>
             <span>{t("category")}</span>
-            <select
-              value={categoryFilter}
-              onChange={(event) => setCategoryFilter(event.target.value)}
-              aria-label={t("category")}
-            >
-              <option value="">{t("allCategories")}</option>
-              {categories.map((category) => (
-                <option key={category} value={category}>{formatCategoryBilingual(category)}</option>
-              ))}
-            </select>
+            <MultiSelectDropdown
+              label={t("category")}
+              allLabel={t("allCategories")}
+              language={language}
+              options={categories.map((category) => ({ value: category, label: formatCategoryBilingual(category) }))}
+              selected={categoryFilter}
+              onChange={setCategoryFilter}
+            />
           </label>
           <input
             type="search"

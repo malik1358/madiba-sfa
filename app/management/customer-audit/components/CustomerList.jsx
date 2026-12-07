@@ -2,6 +2,7 @@ import { shortDate } from '../lib/format';
 import { customerMasterDedupeKey } from '../../../lib/customerMasterQuery';
 import { resolveCustomerMasterExportFields } from '../../../lib/customerCode';
 import { resolveCustomerAuditSalesmanFilter } from '../lib/helpers';
+import MultiSelectDropdown from '../../../components/MultiSelectDropdown';
 
 export default function CustomerList({ customers, selectedSalesman, setSelectedSalesman, search, setSearch, salesmen, openCustomer, searching = false }) {
   const salesmanValue = resolveCustomerAuditSalesmanFilter(selectedSalesman, salesmen);
@@ -11,14 +12,13 @@ export default function CustomerList({ customers, selectedSalesman, setSelectedS
       <div className="auditFilters">
         <div className="auditFilterField">
           <label>Salesman</label>
-          <select value={salesmanValue} onChange={(e) => setSelectedSalesman(e.target.value)}>
-            <option value="ALL">All Salesmen</option>
-            {salesmen.map((salesman) => (
-              <option key={salesman} value={salesman}>
-                {salesman}
-              </option>
-            ))}
-          </select>
+          <MultiSelectDropdown
+            label="Salesman"
+            allLabel="All Salesmen"
+            options={salesmen}
+            selected={salesmanValue}
+            onChange={setSelectedSalesman}
+          />
         </div>
         <div className="auditFilterField auditSearchField">
           <label>Search Customer</label>

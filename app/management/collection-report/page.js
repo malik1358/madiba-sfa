@@ -7,6 +7,8 @@ import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import DaySummaryBox from "../../components/DaySummaryBox";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
+import { serializeMultiSelectParam } from "../../lib/multiSelect";
 import { UNLOGGED_IDLE_THRESHOLD_MINUTES } from "../../lib/collectionDaySummary";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import {
@@ -260,8 +262,10 @@ export default function CollectionReportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reportDate, setReportDate] = useState(() => getKsaDateString());
-  const [collectorId, setCollectorId] = useState("");
-  const [userRole, setUserRole] = useState("");
+  const [collectorIds, setCollectorIds] = useState([]);
+  const [userRoles, setUserRoles] = useState([]);
+  const userRole = userRoles.length === 1 ? userRoles[0] : "";
+  const collectorParam = serializeMultiSelectParam(collectorIds);
   const [report, setReport] = useState(null);
 
   usePopupMessages({
@@ -313,7 +317,7 @@ export default function CollectionReportPage() {
         }
 
         const params = new URLSearchParams({ date: reportDate });
-        if (collectorId) params.set("collectorId", collectorId);
+        if (collectorParam) params.set("collectorId", collectorParam);
         if (userRole) params.set("userRole", userRole);
 
         const { response, payload } = await fetchJsonWithTimeout(
@@ -354,7 +358,7 @@ export default function CollectionReportPage() {
       cancelled = true;
       stopSafetyTimer();
     };
-  }, [reportDate, collectorId, userRole]);
+  }, [reportDate, collectorParam, userRole]);
 
   if (!supabaseClient) {
     return (
@@ -401,40 +405,38 @@ export default function CollectionReportPage() {
                   type="date"
                   value={reportDate}
                   onChange={(event) => {
-                    setCollectorId("");
+                    setCollectorIds([]);
                     setReportDate(event.target.value);
                   }}
                 />
               </label>
               <label className="moduleField">
                 {t("userRole")}
-                <select
-                  className="moduleInput"
-                  value={userRole}
-                  onChange={(event) => {
-                    setCollectorId("");
-                    setUserRole(event.target.value);
+                <MultiSelectDropdown
+                  label={t("userRole")}
+                  allLabel={t("allUserRoles")}
+                  language={language}
+                  options={[
+                    { value: "collector", label: t("collectorsOnly") },
+                    { value: "salesman", label: t("salesmenOnly") },
+                  ]}
+                  selected={userRoles}
+                  onChange={(next) => {
+                    setCollectorIds([]);
+                    setUserRoles(next);
                   }}
-                >
-                  <option value="">{t("allUserRoles")}</option>
-                  <option value="collector">{t("collectorsOnly")}</option>
-                  <option value="salesman">{t("salesmenOnly")}</option>
-                </select>
+                />
               </label>
               <label className="moduleField">
                 {t("collector")}
-                <select
-                  className="moduleInput"
-                  value={collectorId}
-                  onChange={(event) => setCollectorId(event.target.value)}
-                >
-                  <option value="">{t("allCollectors")}</option>
-                  {collectorOptions.map((collector) => (
-                    <option key={collector.collectorId} value={collector.collectorId}>
-                      {collector.collectorName}
-                    </option>
-                  ))}
-                </select>
+                <MultiSelectDropdown
+                  label={t("collector")}
+                  allLabel={t("allCollectors")}
+                  language={language}
+                  options={collectorOptions.map((collector) => ({ value: collector.collectorId, label: collector.collectorName }))}
+                  selected={collectorIds}
+                  onChange={setCollectorIds}
+                />
               </label>
             </div>
           </section>

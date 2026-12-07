@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
 import { buildDailyWorkingHoursReport } from "../../lib/dailyWorkingHoursReportServer.js";
 import { getKsaDateString } from "../../lib/workdayActivity.js";
+import { parseMultiSelectParam } from "../../lib/multiSelect.js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -62,7 +63,7 @@ export async function GET(request) {
     const user = await getAuthUser(request);
     const url = new URL(request.url);
     const date = parseReportDate(url.searchParams.get("date") || getKsaDateString());
-    const userId = String(url.searchParams.get("userId") || "").trim();
+    const userIds = parseMultiSelectParam(url.searchParams.getAll("userId"));
 
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -70,9 +71,9 @@ export async function GET(request) {
 
     const profile = await getProfile(admin, user.id);
     const viewAll = canViewAllUsers(profile);
-    const userIdFilter = userId || (!viewAll ? user.id : "");
+    const userIdFilter = userIds.length ? userIds : (!viewAll ? user.id : "");
 
-    if (!viewAll && userId && userId !== user.id) {
+    if (!viewAll && userIds.some((id) => id !== user.id)) {
       return Response.json(
         { success: false, error: "Not authorized to view other users" },
         { status: 403 },

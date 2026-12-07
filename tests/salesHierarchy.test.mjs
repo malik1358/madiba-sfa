@@ -253,6 +253,34 @@ test("resolveVisitReportAudience lets a salesman boss open nested subordinates",
   assert.equal(managementAll.allowedUserIds, null);
 });
 
+test("resolveVisitReportAudience accepts several requested users", () => {
+  const subordinateIds = new Set(["soyeb", "junaid"]);
+
+  const team = resolveVisitReportAudience({
+    actorUserId: "sohail",
+    requestedUserId: ["soyeb", "junaid"],
+    viewAll: false,
+    subordinateIds,
+  });
+  assert.equal(team.allowed, true);
+  assert.deepEqual(team.userIdFilter, ["soyeb", "junaid"]);
+
+  const oneOutsider = resolveVisitReportAudience({
+    actorUserId: "sohail",
+    requestedUserId: ["soyeb", "outsider"],
+    viewAll: false,
+    subordinateIds,
+  });
+  assert.equal(oneOutsider.allowed, false);
+
+  const single = resolveVisitReportAudience({
+    actorUserId: "admin",
+    requestedUserId: ["parvez"],
+    viewAll: true,
+  });
+  assert.equal(single.userIdFilter, "parvez");
+});
+
 test("filterVisitReportAvailableUsers keeps only the actor team", () => {
   const users = [
     { userId: "sohail", userName: "Sohail" },

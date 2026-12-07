@@ -455,9 +455,9 @@ function CustomerAuditPageContent() {
     const salesmanFilter = resolveCustomerAuditSalesmanFilter(selectedSalesman, salesmen);
 
     return customers.filter((customer) => {
-      const salesmanOK = salesmanFilter === "ALL"
-        || customer.current_salesman_code === salesmanFilter
-        || customer.previous_salesman_code === salesmanFilter;
+      const salesmanOK = salesmanFilter.length === 0
+        || salesmanFilter.includes(customer.current_salesman_code)
+        || salesmanFilter.includes(customer.previous_salesman_code);
       if (!salesmanOK) return false;
       if (!q) return true;
 

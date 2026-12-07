@@ -13,6 +13,8 @@ import { formatKsaDateTime, formatWorkingHours, getKsaDateString } from "../../l
 import { getSupabaseClient } from "../../lib/supabase";
 import { usePopupMessages } from "../../hooks/usePopupMessages";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
+import { serializeMultiSelectParam } from "../../lib/multiSelect";
 
 const TEXT = {
   title: { en: "User Activity", ar: "نشاط المستخدمين" },
@@ -87,8 +89,9 @@ export default function UserActivityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reportDate, setReportDate] = useState(() => getKsaDateString());
-  const [userId, setUserId] = useState("");
+  const [userIds, setUserIds] = useState([]);
   const [report, setReport] = useState(null);
+  const userParam = serializeMultiSelectParam(userIds);
 
   usePopupMessages({ error });
 
@@ -131,7 +134,7 @@ export default function UserActivityPage() {
         }
 
         const params = new URLSearchParams({ date: reportDate });
-        if (userId) params.set("userId", userId);
+        if (userParam) params.set("userId", userParam);
 
         const { response, payload } = await fetchJsonWithTimeout(
           `/api/user-activity?${params.toString()}`,
@@ -171,7 +174,7 @@ export default function UserActivityPage() {
       cancelled = true;
       stopSafetyTimer();
     };
-  }, [reportDate, userId]);
+  }, [reportDate, userParam]);
 
   if (!supabaseClient) {
     return (
@@ -212,25 +215,21 @@ export default function UserActivityPage() {
                   type="date"
                   value={reportDate}
                   onChange={(event) => {
-                    setUserId("");
+                    setUserIds([]);
                     setReportDate(event.target.value);
                   }}
                 />
               </label>
               <label className="moduleField">
                 {t("user")}
-                <select
-                  className="moduleInput"
-                  value={userId}
-                  onChange={(event) => setUserId(event.target.value)}
-                >
-                  <option value="">{t("allUsers")}</option>
-                  {userOptions.map((user) => (
-                    <option key={user.userId} value={user.userId}>
-                      {user.userName}
-                    </option>
-                  ))}
-                </select>
+                <MultiSelectDropdown
+                  label={t("user")}
+                  allLabel={t("allUsers")}
+                  language={language}
+                  options={userOptions.map((user) => ({ value: user.userId, label: user.userName }))}
+                  selected={userIds}
+                  onChange={setUserIds}
+                />
               </label>
             </div>
           </section>

@@ -6,6 +6,7 @@ import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { fetchJsonWithTimeout, resolveAuthSession, startReportSafetyTimer } from "../../lib/authSession";
@@ -126,7 +127,7 @@ export default function PromoterCoveragePage() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState([]);
   const [visitMonth, setVisitMonth] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedPromoterId, setSelectedPromoterId] = useState("");
@@ -220,11 +221,13 @@ export default function PromoterCoveragePage() {
       visitStatus: visitCount === 0 ? "not_visited" : visitCount > 1 ? "repeated" : "visited_once",
     };
   }).filter((row) => {
-    if (filter === "visited") return row.visitCount > 0;
-    if (filter === "not_visited") return row.visitStatus === "not_visited";
-    if (filter === "repeated") return row.visitStatus === "repeated";
-    if (filter === "decreasing") return row.trend === "decreasing";
-    return true;
+    if (!filter.length) return true;
+    return filter.some((key) => (
+      (key === "visited" && row.visitCount > 0)
+      || (key === "not_visited" && row.visitStatus === "not_visited")
+      || (key === "repeated" && row.visitStatus === "repeated")
+      || (key === "decreasing" && row.trend === "decreasing")
+    ));
   });
   const totals = rows.reduce((sum, row) => {
     sum.visits += Number(row.visitCount || 0);
@@ -337,7 +340,7 @@ export default function PromoterCoveragePage() {
                       onChange={(event) => {
                         const nextMonth = event.target.value;
                         setVisitMonth(nextMonth);
-                        if (nextMonth && filter === "all") setFilter("visited");
+                        if (nextMonth && !filter.length) setFilter(["visited"]);
                       }}
                     >
                       <option value="">{t("last12Months")}</option>
@@ -348,13 +351,19 @@ export default function PromoterCoveragePage() {
                   </label>
                   <label className="moduleField" style={{ minWidth: "190px" }}>
                     {t("customerCoverage")}
-                    <select className="moduleInput" value={filter} onChange={(event) => setFilter(event.target.value)}>
-                      <option value="all">{t("allCustomers")}</option>
-                      <option value="visited">{t("visitedOnly")}</option>
-                      <option value="not_visited">{t("notVisitedOnly")}</option>
-                      <option value="repeated">{t("repeatOnly")}</option>
-                      <option value="decreasing">{t("decreasingOnly")}</option>
-                    </select>
+                    <MultiSelectDropdown
+                      label={t("customerCoverage")}
+                      allLabel={t("allCustomers")}
+                      language={language}
+                      options={[
+                        { value: "visited", label: t("visitedOnly") },
+                        { value: "not_visited", label: t("notVisitedOnly") },
+                        { value: "repeated", label: t("repeatOnly") },
+                        { value: "decreasing", label: t("decreasingOnly") },
+                      ]}
+                      selected={filter}
+                      onChange={setFilter}
+                    />
                   </label>
                   <button type="button" className="moduleInlineButton" onClick={() => setRefreshKey((value) => value + 1)}>
                     {t("refresh")}

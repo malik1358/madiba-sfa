@@ -104,7 +104,8 @@
   color: #0f4c5c;
 }
 
-.categoryFilter select {
+.categoryFilter select,
+.categoryFilter :global(.moduleMultiPick) {
   flex: 1 1 auto;
   width: 100%;
 }

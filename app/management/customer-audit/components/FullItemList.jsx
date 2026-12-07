@@ -12,6 +12,8 @@ import {
   isEodStockQtyOverAvailable,
 } from "../../../lib/eodStock.js";
 import ExportableTable from "../../../components/ExportableTable";
+import MultiSelectDropdown from "../../../components/MultiSelectDropdown";
+import { multiSelectMatches } from "../../../lib/multiSelect";
 import { normalizeCategoryName } from "../../../lib/categoryIdentity.js";
 
 function normalizedText(value) {
@@ -49,7 +51,7 @@ export default function FullItemList({
   language = "en",
 }) {
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState([]);
   const [expandedCategories, setExpandedCategories] = useState({});
   const deferredSearch = useDeferredValue(search);
   const query = normalizedText(deferredSearch);
@@ -68,7 +70,7 @@ export default function FullItemList({
     const grouped = new Map();
     catalog.forEach((item) => {
       const category = normalizeCategoryLabel(item.category);
-      if (categoryFilter !== "ALL" && category !== categoryFilter) return;
+      if (!multiSelectMatches(categoryFilter, category)) return;
       if (query && ![item.item_code, item.item_name, item.category].some((value) => normalizedText(value).includes(query))) return;
 
       const items = grouped.get(category) || [];
@@ -92,9 +94,14 @@ export default function FullItemList({
 
       <div className="moduleFilterRow">
         <input className="moduleInput" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search item name, code, or category" aria-label="Search full item list" />
-        <select className="moduleInput" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
-          {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-        </select>
+        <MultiSelectDropdown
+          label={language === "ar" ? "الفئة" : "Category"}
+          allLabel={language === "ar" ? "كل الفئات" : "All categories"}
+          language={language}
+          options={categories.filter((category) => category !== "ALL")}
+          selected={categoryFilter}
+          onChange={setCategoryFilter}
+        />
       </div>
 
       <ExportableTable filename="customer-full-item-list" sheetName="Items" className="auditTableScroll" style={{ marginTop: "10px" }}>

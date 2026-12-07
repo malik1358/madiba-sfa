@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
@@ -12,6 +13,7 @@ import { usePopupMessages } from "../../hooks/usePopupMessages";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { fetchJsonWithTimeout, resolveAuthSession, startReportSafetyTimer } from "../../lib/authSession";
 import { getSupabaseClient } from "../../lib/supabase";
+import { parseMultiSelectParam, serializeMultiSelectParam } from "../../lib/multiSelect";
 
 const TEXT = {
   title: { en: "Potential Sales Targets", ar: "أهداف المبيعات المحتملة" },
@@ -79,7 +81,8 @@ export default function PotentialSalesTargetsPage() {
   const { access, loading: accessLoading } = useModuleAccess();
   const supabaseClient = getSupabaseClient();
   const [report, setReport] = useState(null);
-  const [salesmanCode, setSalesmanCode] = useState("");
+  const [salesmanCodes, setSalesmanCodes] = useState([]);
+  const salesmanCode = serializeMultiSelectParam(salesmanCodes);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -122,7 +125,10 @@ export default function PotentialSalesTargetsPage() {
         if (cancelled) return;
         if (!response.ok || !payload.success) throw new Error(payload.error || t("unavailable"));
         setReport(payload);
-        if (payload.selectedSalesmanCode !== salesmanCode) setSalesmanCode(payload.selectedSalesmanCode || "");
+        const resolvedCodes = Array.isArray(payload.selectedSalesmanCodes)
+          ? payload.selectedSalesmanCodes
+          : parseMultiSelectParam(payload.selectedSalesmanCode);
+        if (serializeMultiSelectParam(resolvedCodes) !== salesmanCode) setSalesmanCodes(resolvedCodes);
       } catch (caught) {
         if (!cancelled) {
           setError(caught.message || t("unavailable"));
@@ -172,18 +178,18 @@ export default function PotentialSalesTargetsPage() {
             <div className="moduleCollectorFilterGrid">
               <label className="moduleField">
                 {t("salesman")}
-                <select
-                  className="moduleInput"
-                  value={salesmanCode}
-                  onChange={(event) => setSalesmanCode(event.target.value)}
+                <MultiSelectDropdown
+                  label={t("salesman")}
+                  allLabel={report?.salesmanOptions?.length ? t("allSalesmen") : t("noSalesmen")}
+                  language={language}
+                  options={(report?.salesmanOptions || []).map((salesman) => ({
+                    value: salesman.code,
+                    label: `${salesman.name} (${salesman.code})`,
+                  }))}
+                  selected={salesmanCodes}
+                  onChange={setSalesmanCodes}
                   disabled={!report || loading}
-                >
-                  {report?.canViewAllSalesmen ? <option value="">{t("allSalesmen")}</option> : null}
-                  {!report?.salesmanOptions?.length ? <option value="">{t("noSalesmen")}</option> : null}
-                  {(report?.salesmanOptions || []).map((salesman) => (
-                    <option key={salesman.code} value={salesman.code}>{salesman.name} ({salesman.code})</option>
-                  ))}
-                </select>
+                />
               </label>
               <div className="moduleActionRow" style={{ alignItems: "end" }}>
                 <button type="button" className="moduleInlineButton" onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>

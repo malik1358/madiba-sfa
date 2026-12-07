@@ -9,6 +9,7 @@ import {
   outstandingNoGpsExportRows,
   uniqueOutstandingNoGpsSalesmen,
 } from "../../../lib/outstandingNoGps.js";
+import { parseMultiSelectParam } from "../../../lib/multiSelect.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -63,7 +64,7 @@ export async function GET(request) {
 
     const url = new URL(request.url);
     const search = normalizeCustomerMasterSearch(url.searchParams.get("search"));
-    const salesmanFilter = String(url.searchParams.get("salesman") || "").trim();
+    const salesmanFilter = parseMultiSelectParam(url.searchParams.get("salesman"));
     const sort = parseSort(url.searchParams.get("sort"));
     const format = String(url.searchParams.get("format") || "").toLowerCase();
     const page = Math.max(1, Number(url.searchParams.get("page") || 1));

@@ -6,6 +6,8 @@ import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
+import { serializeMultiSelectParam } from "../../lib/multiSelect";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { normalizeCustomerMasterSearch } from "../../lib/customerMasterQuery.js";
 import { resolveAuthSession } from "../../lib/authSession";
 import { getSupabaseClient } from "../../lib/supabase";
@@ -80,7 +82,7 @@ export default function OutstandingNoGpsPage() {
   const [pagination, setPagination] = useState({ page: 1, limit: 50, total: 0, totalPages: 1 });
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [salesmanFilter, setSalesmanFilter] = useState("");
+  const [salesmanFilter, setSalesmanFilter] = useState([]);
   const [sort, setSort] = useState("outstanding");
 
   usePopupMessages({ error });
@@ -117,7 +119,7 @@ export default function OutstandingNoGpsPage() {
         sort,
       });
       if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (salesmanFilter) params.set("salesman", salesmanFilter);
+      if (salesmanFilter.length) params.set("salesman", serializeMultiSelectParam(salesmanFilter));
 
       const response = await fetch(`/api/admin/outstanding-no-gps?${params.toString()}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
@@ -167,7 +169,7 @@ export default function OutstandingNoGpsPage() {
 
       const params = new URLSearchParams({ format: "xlsx", sort });
       if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (salesmanFilter) params.set("salesman", salesmanFilter);
+      if (salesmanFilter.length) params.set("salesman", serializeMultiSelectParam(salesmanFilter));
 
       const response = await fetch(`/api/admin/outstanding-no-gps?${params.toString()}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
@@ -247,19 +249,17 @@ export default function OutstandingNoGpsPage() {
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t("search")}
               />
-              <select
-                className="moduleInput"
-                value={salesmanFilter}
-                onChange={(event) => setSalesmanFilter(event.target.value)}
-                aria-label={t("salesman")}
-              >
-                <option value="">{t("allSalesmen")}</option>
-                {salesmen.map((row) => (
-                  <option key={row.salesman_code || row.salesman_display} value={row.salesman_code || row.salesman_name}>
-                    {row.salesman_display}
-                  </option>
-                ))}
-              </select>
+              <MultiSelectDropdown
+                label={t("salesman")}
+                allLabel={t("allSalesmen")}
+                language={language}
+                options={salesmen.map((row) => ({
+                  value: row.salesman_code || row.salesman_name,
+                  label: row.salesman_display,
+                }))}
+                selected={salesmanFilter}
+                onChange={setSalesmanFilter}
+              />
               <select
                 className="moduleInput"
                 value={sort}

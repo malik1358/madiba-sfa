@@ -27,6 +27,7 @@ import { loadCollectionDaySummaryForUser } from "./collectionDaySummaryServer.js
 import { buildDayRoutePoints } from "./dayRouteMap.js";
 import { assignOnSiteVisitNumbers, attachAcceptedGpsUpdateMarkers, buildVisitDaySplit, hideDuplicateVisitEntries, hideSupersededOrderDrafts, loginLogoutLocationNotes, markVisitsWithAcceptedGpsHistory, shouldMarkVisitFarFromCustomer } from "./dailyVisitReportStats.js";
 import { filterLogsByKsaEventDate, ksaDayBounds } from "./workdayActivity.js";
+import { normalizeMultiSelectValues } from "./multiSelect.js";
 import {
   isPlaceholderProspectName,
   parseOfflineProspectIdFromCustomerCode,
@@ -261,6 +262,14 @@ function buildEntryBase({
   };
 }
 
+/** `userIdFilter` is one user id or an array of ids; empty means every user. */
+function applyUserIdFilter(query, column, userIdFilter) {
+  const ids = normalizeMultiSelectValues(userIdFilter);
+  if (ids.length === 1) return query.eq(column, ids[0]);
+  if (ids.length > 1) return query.in(column, ids);
+  return query;
+}
+
 async function loadCollectionVisitEntries(admin, startIso, endIso, userIdFilter) {
   let query = admin
     .from("collection_visits")
@@ -269,7 +278,7 @@ async function loadCollectionVisitEntries(admin, startIso, endIso, userIdFilter)
     .lte("saved_at", endIso)
     .order("saved_at", { ascending: true });
 
-  if (userIdFilter) query = query.eq("created_by", userIdFilter);
+  query = applyUserIdFilter(query, "created_by", userIdFilter);
 
   let { data, error } = await query;
   if (error && isMissingColumnError(error)) {
@@ -315,7 +324,7 @@ async function loadActivityLogEntries(admin, startIso, endIso, userIdFilter, rep
     .lte("created_at", widenedEnd.toISOString())
     .order("created_at", { ascending: true });
 
-  if (userIdFilter) query = query.eq("user_id", userIdFilter);
+  query = applyUserIdFilter(query, "user_id", userIdFilter);
 
   const { data, error } = await query;
   if (error) {
@@ -593,10 +602,11 @@ async function loadProfilesById(admin, userIds, { includeActive = false } = {}) 
 
 export async function buildDailyVisitReport(admin, { date, userIdFilter = "" } = {}) {
   const { startIso, endIso } = ksaDayBounds(date);
+  const filterUserIds = normalizeMultiSelectValues(userIdFilter);
 
   const [collectionEntries, activityResult, allCollectionEntries, allActivityResult] = await Promise.all([
-    loadCollectionVisitEntries(admin, startIso, endIso, userIdFilter || null),
-    loadActivityLogEntries(admin, startIso, endIso, userIdFilter || null, date),
+    loadCollectionVisitEntries(admin, startIso, endIso, filterUserIds),
+    loadActivityLogEntries(admin, startIso, endIso, filterUserIds, date),
     loadCollectionVisitEntries(admin, startIso, endIso, null),
     loadActivityLogEntries(admin, startIso, endIso, null, date),
   ]);
@@ -697,7 +707,7 @@ export async function buildDailyVisitReport(admin, { date, userIdFilter = "" } =
   const allDayUserIds = [...new Set([
     ...allCollectionEntries.map((entry) => entry.user_id),
     ...allActivityResult.entries.map((entry) => entry.user_id),
-    ...(userIdFilter ? [userIdFilter] : []),
+    ...filterUserIds,
   ].filter(Boolean))];
   const dayProfiles = allDayUserIds.length
     ? await loadProfilesById(admin, allDayUserIds)
@@ -711,8 +721,8 @@ export async function buildDailyVisitReport(admin, { date, userIdFilter = "" } =
     email: String(row.email || "").trim(),
   })).sort((left, right) => left.userName.localeCompare(right.userName));
 
-  const summaryUserIds = userIdFilter
-    ? [userIdFilter]
+  const summaryUserIds = filterUserIds.length
+    ? filterUserIds
     : [...new Set(users.map((entryUser) => entryUser.userId).filter(Boolean))];
 
   const summaryEntries = await Promise.all(
@@ -743,10 +753,13 @@ export async function buildDailyVisitReport(admin, { date, userIdFilter = "" } =
     };
   });
 
-  if (userIdFilter && !usersWithSummary.some((entryUser) => entryUser.userId === userIdFilter)) {
-    usersWithSummary.push({
-      ...emptyUserReport(userIdFilter, dayProfileMap.get(userIdFilter) || {}),
-      daySummary: summaryByUserId.get(userIdFilter) || null,
+  const missingFilterUserIds = filterUserIds.filter((id) => !usersWithSummary.some((entryUser) => entryUser.userId === id));
+  if (missingFilterUserIds.length) {
+    missingFilterUserIds.forEach((id) => {
+      usersWithSummary.push({
+        ...emptyUserReport(id, dayProfileMap.get(id) || {}),
+        daySummary: summaryByUserId.get(id) || null,
+      });
     });
     usersWithSummary.sort((left, right) => left.userName.localeCompare(right.userName));
   }

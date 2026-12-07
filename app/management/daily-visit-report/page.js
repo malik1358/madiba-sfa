@@ -7,7 +7,9 @@ import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import DayRouteMap from "../../components/DayRouteMap";
 import ExportableTable from "../../components/ExportableTable";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
+import { parseMultiSelectParam, serializeMultiSelectParam } from "../../lib/multiSelect";
 import {
   DEFAULT_TRANSIT_SPEED_KMH,
   applyReverseGeocoding,
@@ -215,8 +217,9 @@ export default function DailyVisitReportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reportDate, setReportDate] = useState(() => getKsaDateString());
-  const [userId, setUserId] = useState("");
+  const [userIds, setUserIds] = useState([]);
   const [report, setReport] = useState(null);
+  const userParam = serializeMultiSelectParam(userIds);
   const [urlParamsApplied, setUrlParamsApplied] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [reportEmails, setReportEmails] = useState({});
@@ -231,13 +234,13 @@ export default function DailyVisitReportPage() {
 
     const params = new URLSearchParams(window.location.search);
     const dateParam = params.get("date");
-    const userParam = params.get("userId");
+    const urlUserIds = parseMultiSelectParam(params.getAll("userId"));
 
     if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
       setReportDate(dateParam);
     }
-    if (userParam) {
-      setUserId(userParam);
+    if (urlUserIds.length) {
+      setUserIds(urlUserIds);
     }
     setUrlParamsApplied(true);
   }, []);
@@ -269,9 +272,20 @@ export default function DailyVisitReportPage() {
     && emailUserOptions.every((user) => selectedUserIds.includes(user.userId));
 
   useEffect(() => {
-    setSelectedUserIds(userId ? [userId] : []);
+    setSelectedUserIds(userParam ? userParam.split(",") : []);
     setMessage("");
-  }, [reportDate, userId]);
+  }, [reportDate, userParam]);
+
+  const visibleInactivityLog = useMemo(() => {
+    if (!inactivityLog || userIds.length < 2) return inactivityLog;
+    const allowed = new Set(userIds);
+    const keep = (row) => !row?.userId || allowed.has(row.userId);
+    return {
+      ...inactivityLog,
+      sends: (inactivityLog.sends || []).filter(keep),
+      checks: (inactivityLog.checks || []).filter(keep),
+    };
+  }, [inactivityLog, userIds]);
 
   useEffect(() => {
     const next = {};
@@ -333,7 +347,7 @@ export default function DailyVisitReportPage() {
         }
 
         const params = new URLSearchParams({ date: reportDate });
-        if (userId) params.set("userId", userId);
+        if (userParam) params.set("userId", userParam);
 
         const { response, payload } = await fetchJsonWithTimeout(
           `/api/daily-visit-report?${params.toString()}`,
@@ -355,7 +369,7 @@ export default function DailyVisitReportPage() {
 
         try {
           const logParams = new URLSearchParams({ date: reportDate });
-          if (userId) logParams.set("userId", userId);
+          if (userParam && !userParam.includes(",")) logParams.set("userId", userParam);
           const logResult = await fetchJsonWithTimeout(
             `/api/inactivity-email-log?${logParams.toString()}`,
             {
@@ -394,7 +408,7 @@ export default function DailyVisitReportPage() {
       cancelled = true;
       stopSafetyTimer();
     };
-  }, [reportDate, userId, urlParamsApplied]);
+  }, [reportDate, userParam, urlParamsApplied]);
 
   function toggleEmailUser(nextUserId) {
     setSelectedUserIds((current) => (
@@ -550,25 +564,21 @@ export default function DailyVisitReportPage() {
                   type="date"
                   value={reportDate}
                   onChange={(event) => {
-                    setUserId("");
+                    setUserIds([]);
                     setReportDate(event.target.value);
                   }}
                 />
               </label>
               <label className="moduleField">
                 {t("user")}
-                <select
-                  className="moduleInput"
-                  value={userId}
-                  onChange={(event) => setUserId(event.target.value)}
-                >
-                  <option value="">{t("allUsers")}</option>
-                  {userOptions.map((user) => (
-                    <option key={user.userId} value={user.userId}>
-                      {user.userName}
-                    </option>
-                  ))}
-                </select>
+                <MultiSelectDropdown
+                  label={t("user")}
+                  allLabel={t("allUsers")}
+                  language={language}
+                  options={userOptions.map((user) => ({ value: user.userId, label: user.userName }))}
+                  selected={userIds}
+                  onChange={setUserIds}
+                />
               </label>
             </div>
 
@@ -702,14 +712,14 @@ export default function DailyVisitReportPage() {
             ) : null}
           </section>
 
-          {inactivityLog ? (
+          {visibleInactivityLog ? (
             <section className="moduleSection">
               <div className="moduleSectionHeader">
                 <h2>{t("inactivityLogTitle")}</h2>
               </div>
               <p className="moduleHint">{t("inactivityLogHint")}</p>
               <h3 style={{ marginTop: "12px", fontSize: "15px" }}>{t("inactivitySent")}</h3>
-              {(inactivityLog.sends || []).length === 0 ? (
+              {(visibleInactivityLog.sends || []).length === 0 ? (
                 <p className="moduleHint">{t("inactivityNoSends")}</p>
               ) : (
                 <ExportableTable filename="inactivity-emails" sheetName="Inactivity Emails" className="moduleTableWrap">
@@ -724,7 +734,7 @@ export default function DailyVisitReportPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {inactivityLog.sends.map((row) => (
+                      {visibleInactivityLog.sends.map((row) => (
                         <tr key={row.id}>
                           <td>{formatTime(row.sentAt)}</td>
                           <td>{row.userName}</td>
@@ -742,7 +752,7 @@ export default function DailyVisitReportPage() {
                 </ExportableTable>
               )}
               <h3 style={{ marginTop: "16px", fontSize: "15px" }}>{t("inactivityChecks")}</h3>
-              {(inactivityLog.checks || []).length === 0 && (inactivityLog.cycles || []).length === 0 ? (
+              {(visibleInactivityLog.checks || []).length === 0 && (visibleInactivityLog.cycles || []).length === 0 ? (
                 <p className="moduleHint">{t("inactivityNoChecks")}</p>
               ) : (
                 <ExportableTable filename="inactivity-checks" sheetName="Inactivity Checks" className="moduleTableWrap">
@@ -758,8 +768,8 @@ export default function DailyVisitReportPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {(inactivityLog.checks || []).length
-                        ? inactivityLog.checks.map((row, index) => (
+                      {(visibleInactivityLog.checks || []).length
+                        ? visibleInactivityLog.checks.map((row, index) => (
                           <tr key={`${row.ranAt}-${row.userId}-${index}`}>
                             <td>{formatTime(row.ranAt)}</td>
                             <td>{row.userName}</td>
@@ -769,7 +779,7 @@ export default function DailyVisitReportPage() {
                             <td>{row.idleMinutes != null ? `${row.idleMinutes}m` : "—"}</td>
                           </tr>
                         ))
-                        : (inactivityLog.cycles || []).map((row) => (
+                        : (visibleInactivityLog.cycles || []).map((row) => (
                           <tr key={row.id}>
                             <td>{formatTime(row.ranAt)}</td>
                             <td>—</td>

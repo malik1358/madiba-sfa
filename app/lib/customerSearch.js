@@ -1,4 +1,5 @@
 import { withSalesScopeMatchers } from "./customerAccess.js";
+import { removeDuplicateNameCodeCustomers } from "./customerCode.js";
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
 import {
   applyCustomerSalesmanScopeFilter,
@@ -143,7 +144,7 @@ export async function findCustomersForSettlementSearch(admin, scope, query) {
     merged.push(row);
   }
 
-  return rankCustomerSearchRows(merged, query).slice(0, SEARCH_LIMIT).map((row) => ({
+  return rankCustomerSearchRows(removeDuplicateNameCodeCustomers(merged), query).slice(0, SEARCH_LIMIT).map((row) => ({
     customer_code: row.customer_code,
     customer_name: row.customer_name || "",
     current_salesman_code: row.current_salesman_code || "",

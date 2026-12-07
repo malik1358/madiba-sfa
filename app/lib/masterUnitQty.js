@@ -77,6 +77,16 @@ export function buildMasterUnitConvMap(rows = []) {
   return Object.fromEntries(byCode);
 }
 
+function packingUnitLabel(word) {
+  const key = normalizeUnitKey(word);
+  if (!key) return "";
+  if (["pc", "pcs", "piece", "pieces"].includes(key)) return "Pcs";
+  if (["box", "boxes"].includes(key)) return "Box";
+  if (["pack", "packs", "pkt", "packet", "packets"].includes(key)) return "Pack";
+  if (["rm", "rim", "ream", "reams"].includes(key)) return "RM";
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
 /**
  * Parse catalogue packing text such as "CTN OF 12 Pack OF 6 PC" → 72 PC / Ctn.
  */
@@ -103,10 +113,10 @@ export function parsePackingMasterConv(packingText) {
     if (conv > 1) return { masterUom: "Ctn", baseUom: "Pcs", conv };
   }
 
-  const ctnOf = text.match(/\bctn\s*of\s*(\d+)\b/i);
+  const ctnOf = text.match(/\bctn\s*of\s*(\d+)\s*([A-Za-z]+)?/i);
   if (ctnOf) {
     const conv = Number(ctnOf[1]);
-    if (conv > 1) return { masterUom: "Ctn", baseUom: "", conv };
+    if (conv > 1) return { masterUom: "Ctn", baseUom: packingUnitLabel(ctnOf[2]), conv };
   }
 
   const slashMaster = text.match(

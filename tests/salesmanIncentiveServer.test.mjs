@@ -6,8 +6,9 @@ import { splitSalesActuals } from "../app/lib/performanceKpis.js";
 import { clearSalesBiCubeMemory } from "../app/lib/salesBiCubeServer.js";
 import { serializeSalesBiCube } from "../app/lib/salesBiCube.js";
 
-function mockAdmin(salesRows, settingsRows = []) {
+function mockAdmin(salesRows, settingsRows = [], stats = { salesQueries: 0, countQueries: 0 }) {
   return {
+    stats,
     from(table) {
       let rows = table === "active_sales" ? [...salesRows]
         : table === "system_settings" ? [...settingsRows]
@@ -15,8 +16,12 @@ function mockAdmin(salesRows, settingsRows = []) {
       const orders = [];
       let start = 0;
       let end = 999;
+      let withCount = false;
       const query = {
-        select() { return query; },
+        select(_columns, options) {
+          withCount = options?.count === "exact";
+          return query;
+        },
         gte(key, value) { rows = rows.filter((row) => row[key] >= value); return query; },
         lte(key, value) { rows = rows.filter((row) => row[key] <= value); return query; },
         in(key, values) { rows = rows.filter((row) => values.includes(row[key])); return query; },
@@ -31,6 +36,8 @@ function mockAdmin(salesRows, settingsRows = []) {
         maybeSingle() { return Promise.resolve({ data: rows[0] || null, error: null }); },
         then(resolve, reject) {
           if (table === "active_sales") {
+            stats.salesQueries += 1;
+            if (withCount) stats.countQueries += 1;
             if (orders.some(({ key }) => key === "transaction_date")) {
               assert.ok(orders.some(({ key }) => key === "id"), "sales pagination needs a unique id tie-breaker");
             }
@@ -42,7 +49,11 @@ function mockAdmin(salesRows, settingsRows = []) {
               return 0;
             });
           }
-          return Promise.resolve({ data: rows.slice(start, end + 1), error: null }).then(resolve, reject);
+          return Promise.resolve({
+            data: rows.slice(start, end + 1),
+            count: withCount ? rows.length : null,
+            error: null,
+          }).then(resolve, reject);
         },
       };
       return query;
@@ -70,6 +81,31 @@ test("incentive sales retain every row across pages with the same transaction da
   const kpi = splitSalesActuals(salesRows);
   assert.equal(report.totals.current_month_sales, kpi.officeSupplies + kpi.otherSales);
   assert.equal(report.totals.current_month_sales, 100500);
+});
+
+test("incentive full-ledger load keeps every row when pages load in parallel", async () => {
+  clearSalesBiCubeMemory();
+  const salesRows = Array.from({ length: 7350 }, (_, index) => ({
+    id: index + 1,
+    transaction_date: `2026-09-${String((index % 28) + 1).padStart(2, "0")}`,
+    customer_code: `C${String(index % 40).padStart(3, "0")}`,
+    salesman_code: "SM001",
+    salesman_name: "George",
+    voucher_number: `S/${index + 1}`,
+    voucher_type: "Sales",
+    sales_amount: 10,
+    category: "Other",
+  }));
+  const admin = mockAdmin(salesRows);
+
+  try {
+    const report = await buildSalesmanIncentiveReportFromDb(admin, { month: "2026-09" });
+    assert.equal(report.totals.current_month_sales, 73500);
+    assert.equal(report.customerCount, 40);
+    assert.ok(admin.stats.countQueries >= 2, "first page of each ledger load asks for the row count");
+  } finally {
+    clearSalesBiCubeMemory();
+  }
 });
 
 test("incentive current-month sales refresh a stale cube from active sales", async () => {

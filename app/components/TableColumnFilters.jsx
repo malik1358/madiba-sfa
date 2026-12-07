@@ -45,10 +45,12 @@ export default function TableColumnFilters({ tableHostRef, enabled = true }) {
 
   useLayoutEffect(() => {
     if (!enabled) return undefined;
-    const host = tableHostRef.current;
-    if (!host) return undefined;
 
-    const syncHeaders = () => {
+    let observer = null;
+    let frame = 0;
+    let cancelled = false;
+
+    const syncHeaders = (host) => {
       const table = host.querySelector("table");
       if (!table || tableHasCustomHeaderFilters(table)) {
         setHasCustomFilters(Boolean(table && tableHasCustomHeaderFilters(table)));
@@ -76,10 +78,25 @@ export default function TableColumnFilters({ tableHostRef, enabled = true }) {
       });
     };
 
-    syncHeaders();
-    const observer = new MutationObserver(syncHeaders);
-    observer.observe(host, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const attach = () => {
+      if (cancelled) return;
+      const host = tableHostRef.current;
+      if (!host) {
+        frame = requestAnimationFrame(attach);
+        return;
+      }
+      syncHeaders(host);
+      observer = new MutationObserver(() => syncHeaders(host));
+      observer.observe(host, { childList: true, subtree: true });
+    };
+
+    attach();
+
+    return () => {
+      cancelled = true;
+      if (frame) cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   }, [enabled, tableHostRef]);
 
   useLayoutEffect(() => {

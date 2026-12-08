@@ -32,6 +32,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       - name: Measure invoice upload gaps
         run: node scripts/analysis/invoice-upload-gaps.mjs > gaps.json
       - name: Upload JSON artifact

@@ -31,10 +31,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # Offset keeps production versionCodes above the internal-testing workflow
-      # counter (currently ~27) so Play never rejects a reused / lower code.
-      VERSION_CODE: ${{ github.run_number + 100000 }}
-      VERSION_NAME: 1.0.${{ github.run_number + 100000 }}
       RELEASE_STATUS: ${{ inputs.status }}
 
     steps:
@@ -45,6 +41,21 @@ jobs:
             echo "Leave status=draft for the first upload, finish Play Console listing/review, then re-run with PUBLISH."
             exit 1
           fi
+
+      - name: Resolve production version
+        id: version
+        run: |
+          # Offset keeps production versionCodes above the internal-testing
+          # workflow counter (currently ~27) so Play never rejects a lower code.
+          code=$((100000 + ${{ github.run_number }}))
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=1.0.$code" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.status }}" = "draft" ]; then
+            echo "changes_not_sent=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changes_not_sent=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Production versionCode=$code versionName=1.0.$code status=${{ inputs.status }}"
 
       - name: Checkout
         uses: actions/checkout@v5
@@ -102,6 +113,8 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           chmod +x ./gradlew
           ./gradlew bundleRelease --no-daemon \
@@ -125,5 +138,5 @@ jobs:
           track: production
           status: ${{ inputs.status }}
           # Draft uploads must not auto-send incomplete listing / policy edits for review.
-          changesNotSentForReview: ${{ inputs.status == 'draft' }}
+          changesNotSentForReview: ${{ steps.version.outputs.changes_not_sent }}
           whatsNewDirectory: android/play-whatsnew

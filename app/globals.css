@@ -6558,6 +6558,83 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
     grid-template-columns: 1fr;
     gap: 8px;
   }
+
+  /* My Day Visit Status: same phone card rows so actions stay tappable. */
+  .moduleVisitStatusTableWrap {
+    overflow-x: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .moduleVisitStatusTable,
+  .moduleVisitStatusTable > tbody,
+  .moduleVisitStatusTable > tbody > tr,
+  .moduleVisitStatusTable > tbody > tr > td {
+    display: block;
+    min-width: 0;
+  }
+
+  .moduleVisitStatusTable > thead {
+    display: none;
+  }
+
+  .moduleVisitStatusTable > tbody > tr {
+    margin-bottom: 10px;
+    padding: 4px 0;
+    border: 1px solid #d5e1e4;
+    border-radius: 10px;
+    background: #ffffff;
+  }
+
+  .moduleVisitStatusTable > tbody > tr > td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 12px;
+    border: 0;
+    border-bottom: 1px solid #eef4f5;
+    font-size: 13px;
+    text-align: right;
+  }
+
+  .moduleVisitStatusTable > tbody > tr > td:last-child {
+    border-bottom: 0;
+  }
+
+  .moduleVisitStatusTable > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: #4b6b73;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    text-align: left;
+  }
+
+  .moduleVisitStatusTable > tbody > tr > td.moduleScheduleCellPrimary {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .moduleVisitStatusTable > tbody > tr > td.moduleScheduleCellActions {
+    display: block;
+  }
+
+  .moduleVisitStatusTable > tbody > tr > td.moduleScheduleCellActions::before {
+    display: none;
+  }
+
+  .moduleVisitStatusTable .moduleActionStack,
+  .moduleVisitStatusTable .moduleCustomerActionStack {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .moduleVisitStatusTable .moduleCustomerActionStack {
+    width: 100%;
+  }
 }
 
 .moduleHealthGrid {
@@ -6897,8 +6974,18 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
     overflow-y: visible;
   }
 
-  .moduleTable th {
+  /*
+    Excel filter injection adds .moduleStackedHeaderTable, whose sticky rules are
+    more specific than `.moduleTable th { position: static }`. On phones that left
+    Visit Status / My Day rows (e.g. customer 1641) hidden under the stuck headings
+    inside the overflow wrap (top: var(--sticky-table-top) creates a blank band).
+  */
+  .moduleTable th,
+  .moduleTable.moduleStackedHeaderTable thead tr:first-child th,
+  .moduleTable.moduleStackedHeaderTable thead tr:nth-child(2) th,
+  .moduleTable.moduleStackedHeaderTable thead tr.moduleTableColumnFilterRow th {
     position: static;
+    top: auto;
     box-shadow: none;
   }
 

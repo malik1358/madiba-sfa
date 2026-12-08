@@ -2784,8 +2784,8 @@ export default function MyDayPage({ mode = "default" } = {}) {
               <h2>{group.title}</h2>
               <span>{group.rows.length} {t("customersCount")}</span>
             </div>
-            <ExportableTable filename={`my-day-${group.key}`} sheetName={group.title} className="moduleTableWrap">
-            <table className="moduleTable">
+            <ExportableTable filename={`my-day-${group.key}`} sheetName={group.title} className="moduleTableWrap moduleVisitStatusTableWrap">
+            <table className="moduleTable moduleVisitStatusTable">
               <thead>
                 <tr>
                   <th>{t("customer")}</th>
@@ -2809,7 +2809,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
                 {group.rows.map((row) => (
                   <Fragment key={row.customer_code}>
                   <tr id={`visit-customer-${row.customer_code}`}>
-                    <td>
+                    <td data-label={t("customer")} className="moduleScheduleCellPrimary">
                       <div className="moduleInlineStack moduleCustomerActionStack">
                         <span>{row.customer_name || row.customer_code}{row.is_prospect ? " (Prospect)" : ""}</span>
                         <button type="button" className="moduleInlineButton moduleActionButton" onClick={() => openVisitReport(row)}>
@@ -2817,20 +2817,20 @@ export default function MyDayPage({ mode = "default" } = {}) {
                         </button>
                       </div>
                     </td>
-                    <td>{row.customer_code || "-"}</td>
-                    <td>{`${row.city || "-"} / ${row.area || "-"}`}</td>
-                    <td>{row.days_since_last_invoice == null ? "-" : row.days_since_last_invoice}</td>
-                    <td>{row.days_since_last_visit == null ? "-" : row.days_since_last_visit}</td>
-                    <td>{Number(row.recent_sales_value || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number(row.average_monthly_purchase || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number(row.highest_monthly_sales || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number(row.outstanding_0_30 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number(row.outstanding_30_60 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number(row.outstanding_61_90 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number(row.outstanding_above_90 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{Number((Number(row.outstanding_0_30 || 0) + Number(row.outstanding_30_60 || 0) + Number(row.outstanding_61_90 || 0) + Number(row.outstanding_above_90 || 0))).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td>{row.status === "Visited" ? t("visited") : row.status === "Overdue" ? t("overdue") : t("planned")}</td>
-                    <td>
+                    <td data-label={t("customerCode")}>{row.customer_code || "-"}</td>
+                    <td data-label={t("cityArea")}>{`${row.city || "-"} / ${row.area || "-"}`}</td>
+                    <td data-label={t("daysSinceLastInvoice")}>{row.days_since_last_invoice == null ? "-" : row.days_since_last_invoice}</td>
+                    <td data-label={t("daysSinceLastVisit")}>{row.days_since_last_visit == null ? "-" : row.days_since_last_visit}</td>
+                    <td data-label={t("recentValue")}>{Number(row.recent_sales_value || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("averageMonthlyPurchase")}>{Number(row.average_monthly_purchase || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("highestMonthlySales")}>{Number(row.highest_monthly_sales || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("outstanding0To30")}>{Number(row.outstanding_0_30 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("outstanding30To60")}>{Number(row.outstanding_30_60 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("outstanding61To90")}>{Number(row.outstanding_61_90 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("outstandingAbove90Column")}>{Number(row.outstanding_above_90 || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("totalOutstanding")}>{Number((Number(row.outstanding_0_30 || 0) + Number(row.outstanding_30_60 || 0) + Number(row.outstanding_61_90 || 0) + Number(row.outstanding_above_90 || 0))).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td data-label={t("status")}>{row.status === "Visited" ? t("visited") : row.status === "Overdue" ? t("overdue") : t("planned")}</td>
+                    <td data-label={t("actions")} className="moduleScheduleCellActions">
                       <div className="moduleInlineStack moduleActionStack">
                         <Link
                           href={`/management/customer-audit?customer_code=${encodeURIComponent(row.customer_code || "")}`}

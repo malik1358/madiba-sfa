@@ -281,6 +281,34 @@ test("mergeReceiptDatasets keeps negative Payment voucher amounts", () => {
   assert.equal(merged.rows[0].amount, -1250);
 });
 
+test("mergeReceiptDatasets counts identical re-uploads as unchanged, not added/updated", () => {
+  const existing = [{
+    receipt_date: "2026-11-30",
+    customer_code: "1035C",
+    customer_name: "AL GIHAZ CONTRACTING",
+    particulars: "1035C  AL GIHAZ CONTRACTING",
+    vch_type: "Receipt",
+    vch_no: "2432",
+    amount: 11500,
+    matched: true,
+  }];
+  const incoming = [{
+    receipt_date: "2026-11-30",
+    customer_code: "1035C",
+    customer_name: "AL GIHAZ CONTRACTING",
+    particulars: "1035C  AL GIHAZ CONTRACTING",
+    vch_type: "Receipt",
+    vch_no: "2432",
+    amount: 11500,
+    matched: true,
+  }];
+  const merged = mergeReceiptDatasets(existing, incoming, ["2026-11-30"]);
+  assert.equal(merged.rows.length, 1);
+  assert.equal(merged.added, 0);
+  assert.equal(merged.updated, 0);
+  assert.equal(merged.unchanged, 1);
+});
+
 test("mergeReceiptDatasets upserts by voucher and does not wipe other same-day receipts", () => {
   const existing = [
     {

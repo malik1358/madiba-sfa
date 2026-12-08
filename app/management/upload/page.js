@@ -1143,6 +1143,10 @@ export default function UploadSalesPage() {
                   <strong>{Number(receiptResult.rowsUpdated || 0).toLocaleString()}</strong>
                 </div>
                 <div>
+                  <span>Already On File</span>
+                  <strong>{Number(receiptResult.rowsUnchanged || 0).toLocaleString()}</strong>
+                </div>
+                <div>
                   <span>Mapped To Customers</span>
                   <strong>{Number(receiptResult.matchedCount || 0).toLocaleString()}</strong>
                 </div>
@@ -1162,9 +1166,11 @@ export default function UploadSalesPage() {
                 </div>
               </div>
               <div className="snapshotActivated">
-                {receiptResult.mergedIntoExisting
-                  ? `✓ Upserted ${Number(receiptResult.rowsAdded || 0).toLocaleString()} new / ${Number(receiptResult.rowsUpdated || 0).toLocaleString()} updated; existing receipts kept`
-                  : "✓ Receipt register is now LIVE"}
+                {receiptResult.message
+                  ? `✓ ${String(receiptResult.message)}`
+                  : receiptResult.mergedIntoExisting
+                    ? `✓ Upserted ${Number(receiptResult.rowsAdded || 0).toLocaleString()} new / ${Number(receiptResult.rowsUpdated || 0).toLocaleString()} updated; existing receipts kept`
+                    : "✓ Receipt register is now LIVE"}
               </div>
             </div>
           )}

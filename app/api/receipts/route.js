@@ -370,6 +370,17 @@ export async function POST(request) {
     const paymentNote = includePaymentVouchers
       ? " Payment vouchers were included for dual customer/supplier parties."
       : "";
+    const unchangedCount = Number(mergeResult.unchanged || 0);
+    let message;
+    if (!existing.rows.length) {
+      message = `Receipt register is now live.${paymentNote}`;
+    } else if (mergeResult.added === 0 && mergeResult.updated === 0 && unchangedCount > 0) {
+      message = `Receipt register checked: all ${unchangedCount} row(s) from the file were already on file (unchanged); existing receipts were kept.${paymentNote}`;
+    } else {
+      message = `Receipt register upserted ${mergeResult.added} new and ${mergeResult.updated} updated row(s)`
+        + (unchangedCount > 0 ? `; ${unchangedCount} already on file` : "")
+        + `; existing receipts were kept.${paymentNote}`;
+    }
 
     return NextResponse.json({
       success: true,
@@ -385,13 +396,12 @@ export async function POST(request) {
       includePaymentVouchers,
       rowsAdded: mergeResult.added,
       rowsUpdated: mergeResult.updated,
+      rowsUnchanged: unchangedCount,
       liveRows: payload.rowsCount,
       liveMatched: liveMatched,
       liveUnmatched: liveUnmatched,
       mergedIntoExisting: existing.rows.length > 0,
-      message: existing.rows.length > 0
-        ? `Receipt register upserted ${mergeResult.added} new and ${mergeResult.updated} updated row(s); existing receipts were kept.${paymentNote}`
-        : `Receipt register is now live.${paymentNote}`,
+      message,
     });
   } catch (error) {
     return NextResponse.json({

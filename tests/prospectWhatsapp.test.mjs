@@ -31,7 +31,8 @@ test("buildProspectFollowUpWhatsappSummary matches field visit report format", (
   assert.match(summary, /Customer: Al Noor Trading/);
   assert.match(summary, /Code: PROSPECT-64/);
   assert.match(summary, /Salesman: OSAMA \(S12\)/);
-  assert.match(summary, /Est\. waiting: 0 min\nGPS: https:\/\/maps\.google\.com\/\?q=24\.7136,46\.6753 \n\nTime on field: -/);
+  assert.match(summary, /Est\. waiting: 0 min\n\nTime on field: -/);
+  assert.match(summary, /Time on field:[\s\S]*GPS: https:\/\/maps\.google\.com\/\?q=24\.7136,46\.6753 /);
   assert.match(summary, /Outcome: Order not received/);
   assert.match(summary, /Next visit: 20\/09\/2026/);
   assert.match(summary, /Notes: Order not received/);

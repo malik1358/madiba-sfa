@@ -383,7 +383,8 @@ test("Android web share sends the collection file and keeps the summary for past
     assert.equal(result.method, "web-share-files");
     assert.equal(result.textCopied, true);
     assert.equal(result.embeddedSummary, false);
-    assert.equal(shared.text, "Collection visit summary");
+    // Android omits caption text so WhatsApp keeps the receipt; paste from clipboard.
+    assert.equal(shared.text, undefined);
     assert.equal(shared.files.length, 1);
     assert.equal(shared.files[0].name, "receipt.jpg");
   } finally {

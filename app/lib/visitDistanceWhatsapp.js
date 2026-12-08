@@ -60,24 +60,32 @@ export function formatVisitGpsWhatsappValue(metrics = {}) {
   return buildGoogleMapsPointUrl(latitude, longitude);
 }
 
+export function formatVisitGpsWhatsappLines(metrics = {}, labels = {}) {
+  const resolvedLabels = { ...VISIT_DISTANCE_WHATSAPP_LABELS, ...labels };
+  // Trailing space after http(s) pins stops WhatsApp from treating the next
+  // character as part of the Maps URL when a share collapses onto one line.
+  const gpsValue = formatVisitGpsWhatsappValue(metrics);
+  const gpsLineValue = /^https?:\/\//i.test(gpsValue) ? `${gpsValue} ` : gpsValue;
+  return [
+    "",
+    `${resolvedLabels.gps}: ${gpsLineValue}`,
+  ];
+}
+
 export function formatVisitDistanceWhatsappLines(metrics = {}, labels = {}) {
   const resolvedLabels = { ...VISIT_DISTANCE_WHATSAPP_LABELS, ...labels };
   const waiting = metrics.waitingMinutes == null
     ? "-"
     : formatDurationMinutes(metrics.waitingMinutes);
-  // Keep GPS last. WhatsApp sometimes collapses a multi-line share into one
-  // line and treats a Maps URL as absorbing everything after it (shown as
-  // Distance%20from%20customer…). Distances above the pin stay readable even
-  // then. A trailing space after http(s) GPS values also stops the URL from
-  // eating the next token when anything still follows the pin.
-  const gpsValue = formatVisitGpsWhatsappValue(metrics);
-  const gpsLineValue = /^https?:\/\//i.test(gpsValue) ? `${gpsValue} ` : gpsValue;
+  // Distance metrics only. Callers append formatVisitGpsWhatsappLines at the
+  // absolute end of the share: Android WhatsApp often collapses the message
+  // into one line and a mid-body Maps URL then swallows every following field
+  // (shown as Distance%20from%20customer… / Last%20visit…).
   return [
     "",
     `${resolvedLabels.distanceFromCustomer}: ${formatVisitDistanceKm(metrics.distanceFromCustomerKm)}`,
     `${resolvedLabels.distanceFromPrevious}: ${formatVisitDistanceKm(metrics.distanceFromPreviousKm)}`,
     `${resolvedLabels.estWaiting}: ${waiting}`,
-    `${resolvedLabels.gps}: ${gpsLineValue}`,
   ];
 }
 

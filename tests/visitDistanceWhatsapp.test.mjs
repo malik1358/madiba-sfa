@@ -9,18 +9,22 @@ import {
 import {
   findPreviousVisitDistanceAnchors,
   formatVisitDistanceWhatsappLines,
+  formatVisitGpsWhatsappLines,
   formatVisitGpsWhatsappValue,
   resolveVisitDistanceMetrics,
   timelineRowFromActivityLog,
 } from "../app/lib/visitDistanceWhatsapp.js";
 
-test("formatVisitDistanceWhatsappLines always includes GPS and the three distance fields", () => {
+test("formatVisitDistanceWhatsappLines includes the three distance fields without GPS", () => {
   const lines = formatVisitDistanceWhatsappLines({});
   assert.deepEqual(lines, [
     "",
     "Distance from customer: -",
     "Distance from previous: -",
     "Est. waiting: -",
+  ]);
+  assert.deepEqual(formatVisitGpsWhatsappLines({}), [
+    "",
     "GPS: -",
   ]);
 });
@@ -45,15 +49,15 @@ test("formatVisitGpsWhatsappValue labels MADIBA store entries instead of a Googl
     /^https:\/\/maps\.google\.com\/\?q=24\.72,46\.72$/,
   );
 
-  const lines = formatVisitDistanceWhatsappLines({
+  const gpsLines = formatVisitGpsWhatsappLines({
     latitude: MADIBA_STORE_LATITUDE,
     longitude: MADIBA_STORE_LONGITUDE,
     distanceFromCustomerKm: 0,
     distanceFromPreviousKm: 0,
     waitingMinutes: null,
   });
-  assert.equal(lines[4], `GPS: ${madibaStoreLabel("en")}`);
-  assert.doesNotMatch(lines.join("\n"), /google\.com\/maps/);
+  assert.equal(gpsLines[1], `GPS: ${madibaStoreLabel("en")}`);
+  assert.doesNotMatch(gpsLines.join("\n"), /google\.com\/maps/);
 });
 
 test("resolveVisitDistanceMetrics uses customer GPS, previous GPS, and waiting time", () => {
@@ -85,24 +89,36 @@ test("resolveVisitDistanceMetrics uses customer GPS, previous GPS, and waiting t
   assert.match(lines[1], /Distance from customer: \d+\.\d{2} km/);
   assert.match(lines[2], /Distance from previous: \d+\.\d{2} km/);
   assert.match(lines[3], /Est. waiting:/);
-  assert.match(lines[4], /GPS: https:\/\/maps\.google\.com\/\?q=24\.72,46\.72 $/);
+  assert.match(
+    formatVisitGpsWhatsappLines(metrics)[1],
+    /GPS: https:\/\/maps\.google\.com\/\?q=24\.72,46\.72 $/,
+  );
   assert.doesNotMatch(lines.join("\n"), /Est. waiting: -$/);
 });
 
-test("formatVisitDistanceWhatsappLines keeps distances above GPS so Maps URLs cannot swallow them", () => {
-  const lines = formatVisitDistanceWhatsappLines({
+test("formatVisitGpsWhatsappLines keeps a trailing space after Maps pins", () => {
+  const distanceLines = formatVisitDistanceWhatsappLines({
     latitude: 26.436174,
     longitude: 50.102497,
     distanceFromCustomerKm: 0.03,
     distanceFromPreviousKm: 0,
     waitingMinutes: null,
   });
-  const text = lines.join("\n");
-  const distanceIndex = text.indexOf("Distance from customer:");
-  const gpsIndex = text.indexOf("GPS:");
-  assert.ok(distanceIndex > -1);
-  assert.ok(gpsIndex > distanceIndex);
-  assert.match(text, /Distance from customer: 0\.03 km\nDistance from previous: 0\.00 km\nEst\. waiting: -\nGPS: https:\/\/maps\.google\.com\/\?q=26\.436174,50\.102497 $/);
+  const gpsLines = formatVisitGpsWhatsappLines({
+    latitude: 26.436174,
+    longitude: 50.102497,
+    distanceFromCustomerKm: 0.03,
+    distanceFromPreviousKm: 0,
+    waitingMinutes: null,
+  });
+  assert.match(
+    distanceLines.join("\n"),
+    /Distance from customer: 0\.03 km\nDistance from previous: 0\.00 km\nEst\. waiting: -$/,
+  );
+  assert.match(
+    gpsLines.join("\n"),
+    /GPS: https:\/\/maps\.google\.com\/\?q=26\.436174,50\.102497 $/,
+  );
 });
 
 test("findPreviousVisitDistanceAnchors skips later rows and idle pings for waiting", () => {

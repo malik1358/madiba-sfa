@@ -4,7 +4,10 @@ import {
   formatDayActivityWhatsappLines,
 } from "./dayActivityWhatsapp.js";
 import { formatKsaDateOnly, formatKsaDateTime } from "./workdayActivity.js";
-import { formatVisitDistanceWhatsappLines } from "./visitDistanceWhatsapp.js";
+import {
+  formatVisitDistanceWhatsappLines,
+  formatVisitGpsWhatsappLines,
+} from "./visitDistanceWhatsapp.js";
 import { normalizeWhatsappSummaryText } from "./whatsappText.js";
 import { formatWorkingHoursWhatsappLines } from "./workingHoursWhatsapp.js";
 
@@ -191,7 +194,6 @@ export function buildCollectionVisitSummary(row, form, options = {}, labels = CO
     },
   ));
   lines.push(...formatVisitDistanceWhatsappLines(options.visitDistance, {
-    gps: labels.gps,
     distanceFromCustomer: labels.distanceFromCustomer,
     distanceFromPrevious: labels.distanceFromPrevious,
     estWaiting: labels.estWaiting,
@@ -203,7 +205,7 @@ export function buildCollectionVisitSummary(row, form, options = {}, labels = CO
   if (lastVisitLines.length > 0) {
     lines.push("", ...lastVisitLines);
   }
-  // Time on field sits above the day totals block at the end of the share.
+  // Time on field sits above the day totals block near the end of the share.
   appendWorkingHoursAndDayActivityLines(
     lines,
     formatWorkingHoursWhatsappLines(options.workingHours, {
@@ -211,6 +213,11 @@ export function buildCollectionVisitSummary(row, form, options = {}, labels = CO
     }),
     formatDayActivityWhatsappLines(options.dayActivity),
   );
+  // GPS Maps URL must be last: Android WhatsApp can collapse the share into one
+  // line and any mid-body pin then swallows every following field.
+  lines.push(...formatVisitGpsWhatsappLines(options.visitDistance, {
+    gps: labels.gps,
+  }));
   return normalizeWhatsappSummaryText(lines.join("\n"));
 }
 
@@ -264,13 +271,14 @@ export function patchCollectionVisitSummaryVisitDistance(
   if (!text) return text;
 
   const distanceLines = formatVisitDistanceWhatsappLines(metrics, {
-    gps: labels.gps,
     distanceFromCustomer: labels.distanceFromCustomer,
     distanceFromPrevious: labels.distanceFromPrevious,
     estWaiting: labels.estWaiting,
   });
-  const block = distanceLines.join("\n").replace(/^\n/, "");
-  if (!block) return text;
+  const gpsLines = formatVisitGpsWhatsappLines(metrics, { gps: labels.gps });
+  const distanceBlock = distanceLines.join("\n").replace(/^\n/, "");
+  const gpsBlock = gpsLines.join("\n").replace(/^\n/, "");
+  if (!distanceBlock) return text;
 
   // Replace English or legacy Arabic GPS/distance/waiting blocks so server
   // patches do not append a second English block under an Arabic summary.
@@ -295,9 +303,10 @@ export function patchCollectionVisitSummaryVisitDistance(
     },
   ];
 
+  let replacedDistance = false;
   for (const set of distanceLabelSets) {
-    // Prefer legacy GPS-first matches so an older pin line above Arabic/English
-    // distances is consumed; then match current GPS-last order.
+    // Prefer legacy GPS-first / GPS-inline matches so older pins are consumed;
+    // then match distance-only blocks used when GPS sits at the message end.
     const distanceBlockPatterns = [
       new RegExp(
         `(?:\\n|^)${escapeRegExp(set.gps)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromCustomer)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromPrevious)}:\\s*[^\\n]*\\n${escapeRegExp(set.estWaiting)}:\\s*[^\\n]*`,
@@ -314,24 +323,44 @@ export function patchCollectionVisitSummaryVisitDistance(
     ];
     for (const distanceBlockPattern of distanceBlockPatterns) {
       if (distanceBlockPattern.test(text)) {
-        return text.replace(distanceBlockPattern, `\n${block}`);
+        text = text.replace(distanceBlockPattern, `\n${distanceBlock}`);
+        replacedDistance = true;
+        break;
       }
     }
+    if (replacedDistance) break;
   }
 
-  const lastVisitAnchors = [
-    labels.summaryLastVisitDate,
-    "Last visit date",
-    "تاريخ آخر زيارة",
-  ].filter(Boolean);
-  for (const lastVisitAnchor of lastVisitAnchors) {
-    const lastVisitPattern = new RegExp(`\\n${escapeRegExp(lastVisitAnchor)}:`);
-    if (lastVisitPattern.test(text)) {
-      return text.replace(lastVisitPattern, `\n\n${block}\n\n${lastVisitAnchor}:`);
+  if (!replacedDistance) {
+    const lastVisitAnchors = [
+      labels.summaryLastVisitDate,
+      "Last visit date",
+      "تاريخ آخر زيارة",
+    ].filter(Boolean);
+    let inserted = false;
+    for (const lastVisitAnchor of lastVisitAnchors) {
+      const lastVisitPattern = new RegExp(`\\n${escapeRegExp(lastVisitAnchor)}:`);
+      if (lastVisitPattern.test(text)) {
+        text = text.replace(lastVisitPattern, `\n\n${distanceBlock}\n\n${lastVisitAnchor}:`);
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted) {
+      text = `${text.trimEnd()}\n\n${distanceBlock}`;
     }
   }
 
-  return `${text.trimEnd()}\n\n${block}`;
+  // Drop any leftover GPS lines, then pin the Maps URL at the absolute end.
+  for (const set of distanceLabelSets) {
+    const gpsLinePattern = new RegExp(`(?:\\n|^)${escapeRegExp(set.gps)}:\\s*[^\\n]*`, "gm");
+    text = text.replace(gpsLinePattern, "");
+  }
+  text = text.replace(/\n{3,}/g, "\n\n").trimEnd();
+  if (gpsBlock) {
+    text = `${text}\n\n${gpsBlock}`;
+  }
+  return text;
 }
 
 export function patchCollectionVisitSummaryEnglishRemark(

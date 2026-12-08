@@ -52,7 +52,8 @@ test("buildFieldVisitWhatsappSummary builds compact visit message", () => {
   assert.match(summary, /Visit date\/time:/);
   assert.match(summary, /GPS: -/);
   assert.match(summary, /Distance from customer: -/);
-  assert.match(summary, /Est. waiting: -\nGPS: -\n\nTime on field: -/);
+  assert.match(summary, /Est. waiting: -\n\nTime on field: -/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
 });
 
 test("buildFieldVisitWhatsappSummary includes working hours till the visit", () => {
@@ -69,10 +70,11 @@ test("buildFieldVisitWhatsappSummary includes working hours till the visit", () 
     workingHours: { known: true, value: "1h 26m", minutes: 86 },
   });
 
-  assert.match(summary, /Est\. waiting: -\nGPS: -\n\nTime on field: 1h 26m/);
+  assert.match(summary, /Est\. waiting: -\n\nTime on field: 1h 26m/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
 });
 
-test("buildFieldVisitWhatsappSummary includes live visit distance metrics at the end", () => {
+test("buildFieldVisitWhatsappSummary includes live visit distance metrics before day totals", () => {
   const summary = buildFieldVisitWhatsappSummary({
     customer: {
       customer_code: "1542",
@@ -94,7 +96,9 @@ test("buildFieldVisitWhatsappSummary includes live visit distance metrics at the
 
   assert.match(summary, /Total: 0\n\nDistance from customer: 0.12 km/);
   assert.match(summary, /Distance from previous: 3.40 km/);
-  assert.match(summary, /Est. waiting: 25 min\nGPS: https:\/\/maps\.google\.com\/\?q=24\.7136,46\.6753 /);
+  assert.match(summary, /Est. waiting: 25 min/);
+  assert.match(summary, /GPS: https:\/\/maps\.google\.com\/\?q=24\.7136,46\.6753 $/m);
+  assert.match(summary, /Time on field:[\s\S]*GPS: https:\/\/maps\.google\.com\/\?q=24\.7136,46\.6753 /);
   assert.doesNotMatch(summary, /Last visit date/);
 });
 
@@ -154,7 +158,7 @@ test("buildFieldVisitWhatsappSummary omits outstanding when is_prospect is set",
   assert.doesNotMatch(summary, /900/);
 });
 
-test("buildFieldVisitWhatsappSummary appends last visit date after GPS metrics", () => {
+test("buildFieldVisitWhatsappSummary appends GPS after last visit and day totals", () => {
   const summary = buildFieldVisitWhatsappSummary({
     customer: {
       customer_code: "1010",
@@ -181,9 +185,9 @@ test("buildFieldVisitWhatsappSummary appends last visit date after GPS metrics",
     lastVisitAt: "2026-10-15",
   });
 
-  assert.match(summary, /Est\. waiting: -\nGPS: https:\/\/maps\.google\.com\/\?q=24\.592775,46\.711635 \n\nLast visit date: 15\/10\/2026\.\n\nTime on field: -/);
-  assert.doesNotMatch(summary, /Last visit date:[\s\S]*GPS:/);
-  assert.ok(summary.trimEnd().endsWith("Time on field: -"));
+  assert.match(summary, /Est\. waiting: -\n\nLast visit date: 15\/10\/2026\.\n\nTime on field: -/);
+  assert.match(summary, /Last visit date:[\s\S]*GPS:/);
+  assert.match(summary, /Time on field:[\s\S]*GPS: https:\/\/maps\.google\.com\/\?q=24\.592775,46\.711635 /);
 });
 
 test("buildFieldVisitWhatsappSummary reads last visit date from the customer row", () => {

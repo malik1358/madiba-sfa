@@ -5,7 +5,10 @@ import {
   formatDayActivityWhatsappLines,
 } from "./dayActivityWhatsapp.js";
 import { formatSalesOrderNumberForDisplay } from "./salesOrderNumber.js";
-import { formatVisitDistanceWhatsappLines } from "./visitDistanceWhatsapp.js";
+import {
+  formatVisitDistanceWhatsappLines,
+  formatVisitGpsWhatsappLines,
+} from "./visitDistanceWhatsapp.js";
 import { formatOrderVatLabel, normalizePricingType, VAT_RATE } from "./regionalPricing.js";
 import { formatOrderSalesmanLabel } from "./orderSalesman.js";
 import { formatKsaDateTime } from "./workdayActivity.js";
@@ -112,7 +115,7 @@ export function buildOrderWhatsappSummary(snapshot, language = "en", options = {
     ...formatVisitDistanceWhatsappLines(snapshot.visitDistance),
   ];
 
-  // Time on field sits above the day totals block at the end of the share.
+  // Time on field sits above the day totals block near the end of the share.
   appendWorkingHoursAndDayActivityLines(
     lines,
     formatWorkingHoursWhatsappLines(
@@ -124,6 +127,8 @@ export function buildOrderWhatsappSummary(snapshot, language = "en", options = {
       isAr ? DAY_ACTIVITY_WHATSAPP_LABELS_AR : undefined,
     ),
   );
+  // GPS Maps URL last so a collapsed Android share cannot swallow later fields.
+  lines.push(...formatVisitGpsWhatsappLines(snapshot.visitDistance));
 
   return lines.join("\n");
 }

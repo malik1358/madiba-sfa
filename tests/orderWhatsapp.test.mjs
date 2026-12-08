@@ -26,7 +26,8 @@ test("buildOrderWhatsappSummary includes order totals and pdf note", () => {
   assert.match(summary, /Amount after VAT: 1,150/);
   assert.match(summary, /PDF attached\.\n\nDistance from customer: -/);
   assert.match(summary, /Distance from customer: -/);
-  assert.match(summary, /Est. waiting: -\nGPS: -\n\nTime on field: -/);
+  assert.match(summary, /Est. waiting: -\n\nTime on field: -/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
   assert.match(summary, /Payment: CASH/);
   assert.match(summary, /Region: dammam/);
 });
@@ -47,7 +48,8 @@ test("buildOrderWhatsappSummary includes working hours till the order", () => {
     workingHours: { known: true, value: "2h 5m", minutes: 125 },
   }, "en");
 
-  assert.match(summary, /Est\. waiting: -\nGPS: -\n\nTime on field: 2h 5m/);
+  assert.match(summary, /Est\. waiting: -\n\nTime on field: 2h 5m/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
 });
 
 test("buildOrderWhatsappSummary keeps gloves VAT at zero", () => {

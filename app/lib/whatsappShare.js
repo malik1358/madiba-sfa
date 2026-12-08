@@ -653,11 +653,18 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
     }, "share-text-files");
   }
 
+  // Android WhatsApp often drops the file or smashes the caption when both are
+  // shared together. Summary is already on the clipboard for paste.
+  const omitShareText = shouldOmitWebShareText(
+    typeof navigator !== "undefined" ? navigator.userAgent : "",
+  );
+  const fileShareText = omitShareText ? "" : shareMessage;
+
   if (await canUseNativeFileShare()) {
     try {
       await shareFilesViaCapacitor(
         shareFiles,
-        shareMessage,
+        fileShareText,
         dialogTitle,
         title,
       );
@@ -675,7 +682,7 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
       await sharePreparedFilesOnWeb(shareFiles, {
         title,
         message: shareMessage,
-        includeText: Boolean(shareMessage),
+        includeText: Boolean(fileShareText),
       });
       return successResult("web-share-files");
     } catch (error) {

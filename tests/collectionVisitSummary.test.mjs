@@ -76,9 +76,10 @@ test("buildCollectionVisitSummary includes queue priority and outstanding bucket
   assert.match(summary, /0-30: 1,000/);
   assert.match(summary, /Visit number today: 2/);
   assert.match(summary, />120: 0\n\nDistance from customer: -/);
-  assert.match(summary, /Est\. waiting: -\nGPS: -\n\nTime on field: -/);
+  assert.match(summary, /Est\. waiting: -\n\nTime on field: -/);
   assert.match(summary, /Distance from customer: -/);
   assert.match(summary, /Est. waiting: -/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
 });
 
 test("buildCollectionVisitSummary includes working hours till the visit", () => {
@@ -105,7 +106,8 @@ test("buildCollectionVisitSummary includes working hours till the visit", () => 
     },
   );
 
-  assert.match(summary, /Est\. waiting: -\nGPS: -\n\nTime on field: 3h 26m/);
+  assert.match(summary, /Est\. waiting: -\n\nTime on field: 3h 26m/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
 });
 
 test("buildCollectionVisitSummary includes last visit date, outcome, remarks, and amount when present", () => {
@@ -149,12 +151,13 @@ test("buildCollectionVisitSummary includes last visit date, outcome, remarks, an
   assert.match(summary, /Last visit remark \(English\): Partial collection completed/);
   assert.match(summary, /Visit number today: 33\./);
   assert.match(summary, /Visit date\/time: 14\/09\/2026, 11:15/);
-  assert.match(summary, /Est\. waiting: -\nGPS: -\n\nLast visit date: 10\/09\/2026, 13:00\./);
+  assert.match(summary, /Est\. waiting: -\n\nLast visit date: 10\/09\/2026, 13:00\./);
   assert.doesNotMatch(summary, /Visit number today: 33\.\nLast visit date:/);
   assert.doesNotMatch(summary, /Last visit date:[\s\S]*Outstanding:/);
+  assert.ok(summary.trimEnd().endsWith("GPS: -"));
 });
 
-test("buildCollectionVisitSummary places last visit after GPS as a separate trailing block", () => {
+test("buildCollectionVisitSummary places GPS after last visit and day totals", () => {
   const summary = buildCollectionVisitSummary(
     {
       customer_name: "1094 BLUE CRYSTAL STATIONERY",
@@ -198,10 +201,14 @@ test("buildCollectionVisitSummary places last visit after GPS as a separate trai
 
   assert.ok(visitNumberIndex > 0);
   assert.ok(outstandingIndex > visitNumberIndex);
-  assert.ok(gpsIndex > outstandingIndex);
-  assert.ok(lastVisitIndex > gpsIndex);
-  assert.match(summary, /Est\. waiting: 1 min\nGPS: https:\/\/maps\.google\.com\/\?q=24\.674411,46\.728291 \n\nLast visit date: 13\/09\/2026, 13:00\./);
+  assert.ok(lastVisitIndex > outstandingIndex);
+  assert.ok(gpsIndex > lastVisitIndex);
+  assert.match(summary, /Est\. waiting: 1 min\n\nLast visit date: 13\/09\/2026, 13:00\./);
   assert.match(summary, /Last visit amount received: 3,190\.\n\nTime on field: -/);
+  assert.match(
+    summary,
+    /Time on field: -[\s\S]*GPS: https:\/\/maps\.google\.com\/\?q=24\.674411,46\.728291 $/,
+  );
 });
 
 test("buildCollectionVisitSummary omits last visit amount when zero and skips empty last visit", () => {
@@ -316,8 +323,9 @@ Last visit outcome: Funds received.`;
   assert.match(patched, /Est\. waiting: 39 min/);
   assert.doesNotMatch(patched, /4h 22m/);
   assert.doesNotMatch(patched, /27\.69 km/);
-  assert.match(patched, /Est\. waiting: 39 min\nGPS: -\n\nLast visit date: 10\/09\/2026\./);
+  assert.match(patched, /Est\. waiting: 39 min\n\nLast visit date: 10\/09\/2026\./);
   assert.match(patched, /Last visit outcome: Funds received\./);
+  assert.ok(patched.trimEnd().endsWith("GPS: -"));
 });
 
 test("isArabicLocalizedCollectionSummary detects Arabic WhatsApp labels", () => {

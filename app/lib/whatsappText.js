@@ -3,7 +3,7 @@
  * turns summary text into CRLF (%0D%0A); WhatsApp then drops the breaks and the
  * message becomes one line. A Google Maps GPS link can then swallow everything
  * after it (shown as Distance%20from%20customer… in the chat). Strip CR here,
- * keep GPS last in formatVisitDistanceWhatsappLines, and avoid & in Maps URLs.
+ * keep the Maps GPS line at the absolute end of the share, and avoid & in Maps URLs.
  */
 export function normalizeWhatsappSummaryText(text) {
   return String(text || "")

@@ -1,0 +1,77 @@
+name: Play Store Promote Production
+
+# Manual only. Uses the Play Developer API + service account to inspect tracks
+# and promote the newest internal/alpha/beta release onto production.
+# Does not fill store listing / Data safety forms — those stay Console-only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry_run = inspect tracks only; promote = assign to production
+        type: choice
+        options:
+          - dry_run
+          - promote
+        default: dry_run
+      status:
+        description: Production release status when mode=promote
+        type: choice
+        options:
+          - draft
+          - completed
+        default: draft
+      source_track:
+        description: Optional source track (leave blank to pick newest of alpha/internal/beta)
+        type: choice
+        options:
+          - ""
+          - alpha
+          - internal
+          - beta
+        default: ""
+      confirm_public:
+        description: Type PUBLISH when status=completed
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-store-promote-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Guard completed promote
+        if: inputs.mode == 'promote' && inputs.status == 'completed'
+        run: |
+          if [ "${{ inputs.confirm_public }}" != "PUBLISH" ]; then
+            echo "Refusing completed production without confirm_public=PUBLISH."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+
+      - name: Install googleapis for Play API
+        run: npm install --no-save googleapis@148
+
+      - name: Inspect or promote
+        env:
+          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PLAY_PACKAGE_NAME: com.madiba.sfa
+          PLAY_PROMOTE_STATUS: ${{ inputs.status }}
+          PLAY_SOURCE_TRACK: ${{ inputs.source_track }}
+          PLAY_DRY_RUN: ${{ inputs.mode == 'dry_run' && '1' || '0' }}
+        run: node scripts/play/promoteProduction.mjs

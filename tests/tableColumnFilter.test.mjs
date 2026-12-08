@@ -1,14 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cellMatchesColumnFilter,
   columnFiltersAreActive,
   isSortableHeaderCell,
   rowTextsMatchColumnFilters,
   sortTableRowGroups,
   shouldShowTableRowGroup,
   syncStackedHeaderSticky,
+  syncTableFooterTotalsFromVisibleRows,
+  tableHasCustomHeaderFilters,
   textMatchesColumnFilter,
 } from "../app/lib/tableColumnFilter.js";
+import { buildExcelFilterState } from "../app/lib/excelColumnFilter.js";
 
 test("column filters match case-insensitively and ignore extra spaces", () => {
   assert.equal(textMatchesColumnFilter("Parvez Khan", "parvez"), true);
@@ -30,6 +34,45 @@ test("row texts honor each column filter independently", () => {
   assert.equal(rowTextsMatchColumnFilters(row, ["c-1", "madina", "zia", ""]), false);
   assert.equal(rowTextsMatchColumnFilters(row, ["", "", "", ""]), true);
   assert.equal(columnFiltersAreActive(["", "  "]), false);
+});
+
+test("excel multi-select column filters match selected values and exclude-contains", () => {
+  const george = buildExcelFilterState({ selected: ["GEORGE", "BELAL"] });
+  const excludeLegal = buildExcelFilterState({ excludeContains: "Legal" });
+  assert.equal(cellMatchesColumnFilter("GEORGE", george), true);
+  assert.equal(cellMatchesColumnFilter("Parvez", george), false);
+  assert.equal(cellMatchesColumnFilter("1054C Legal", excludeLegal), false);
+  assert.equal(cellMatchesColumnFilter("1136C", excludeLegal), true);
+  assert.equal(columnFiltersAreActive([buildExcelFilterState()]), false);
+  assert.equal(columnFiltersAreActive([george]), true);
+  assert.equal(
+    rowTextsMatchColumnFilters(["Adwaa", "GEORGE"], [buildExcelFilterState(), george]),
+    true,
+  );
+});
+
+test("author Excel filters count as custom, injected filter-row Excel filters do not", () => {
+  const authorTable = {
+    querySelector() { return null; },
+    querySelectorAll(selector) {
+      if (selector === ":scope > thead .moduleExcelColumnFilter") {
+        return [{ closest: () => null }];
+      }
+      return [];
+    },
+  };
+  const injectedTable = {
+    querySelector() { return null; },
+    querySelectorAll(selector) {
+      if (selector === ":scope > thead .moduleExcelColumnFilter") {
+        return [{ closest: (sel) => (String(sel).includes("moduleTableColumnFilterRow") ? {} : null) }];
+      }
+      if (selector === ":scope > thead input, :scope > thead select") return [];
+      return [];
+    },
+  };
+  assert.equal(tableHasCustomHeaderFilters(authorTable), true);
+  assert.equal(tableHasCustomHeaderFilters(injectedTable), false);
 });
 
 test("stacked header sticky helper ignores tables without two header rows", () => {
@@ -168,6 +211,51 @@ test("amount-plus-delta cells sort by the amount, not the percent text", () => {
     sortTableRowGroups([up, plain, down], 0, "desc"),
     [plain, up, down],
   );
+});
+
+test("footer totals follow visible body rows after column filters", () => {
+  const visible = {
+    hidden: false,
+    classList: { contains: () => false },
+    querySelectorAll: () => [
+      { innerText: "Cust", dataset: {} },
+      { innerText: "1,000.5", dataset: { sortValue: "1000.5" } },
+    ],
+  };
+  const hidden = {
+    hidden: true,
+    classList: { contains: (name) => name === "moduleTableRowFilteredOut" },
+    querySelectorAll: () => [
+      { innerText: "Hidden", dataset: {} },
+      { innerText: "9,000", dataset: { sortValue: "9000" } },
+    ],
+  };
+  const strong = { textContent: "0" };
+  const count = { textContent: "2" };
+  const footerRow = {
+    cells: [
+      { colSpan: 1, classList: { contains: () => false }, querySelector: (sel) => (sel === ".moduleCode" ? count : null) },
+      {
+        colSpan: 1,
+        classList: { contains: (name) => name === "moduleBiTotalCol" },
+        querySelector: (sel) => (sel === "strong" ? strong : null),
+      },
+    ],
+  };
+  const table = {
+    querySelector(selector) {
+      if (selector === ":scope > tfoot tr.moduleBiTotalRow" || selector === ":scope > tfoot tr") return footerRow;
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector === ":scope > tbody > tr") return [visible, hidden];
+      return [];
+    },
+  };
+
+  assert.equal(syncTableFooterTotalsFromVisibleRows(table), true);
+  assert.equal(strong.textContent, "1,000.5");
+  assert.equal(count.textContent, "1");
 });
 
 test("empty expand/action headers are not sortable", () => {

@@ -4828,6 +4828,22 @@ th:has(.moduleTableColumnFilterInput) {
   margin-top: 0;
 }
 
+.moduleTableColumnFilterExcel {
+  width: 100%;
+  min-width: 88px;
+}
+
+.moduleTableColumnFilterRow .moduleTableColumnFilterExcel .moduleExcelColumnFilter,
+.moduleTableColumnFilterExcel .moduleExcelColumnFilter {
+  width: 100%;
+}
+
+.moduleTableColumnFilterRow .moduleExcelColumnFilterButton,
+th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
+  width: 100%;
+  justify-content: space-between;
+}
+
 .moduleTableWrap {
   overflow: visible;
   -webkit-overflow-scrolling: touch;

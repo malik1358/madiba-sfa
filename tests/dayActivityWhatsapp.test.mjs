@@ -150,6 +150,67 @@ test("resolveDayActivityTillMessage counts collection visits without payment", (
   assert.equal(stats.orderCount, 0);
 });
 
+test("resolveDayActivityTillMessage collapses duplicate collection amounts like Daily Visit Report", () => {
+  // Collector SM001 07/12/2026: real money was 2,000+2,200+9,000+500 = 13,700.
+  // A near-duplicate 9,000 save used to inflate WhatsApp to 22,700.
+  const stats = resolveDayActivityTillMessage({
+    entries: [
+      {
+        transactionType: "COLLECTION_VISIT",
+        userId: "collector-1",
+        customerCode: "1173C",
+        amountReceived: 2000,
+        visitOutcome: "FUNDS_RECEIVED",
+        savedAt: "2026-12-07T08:29:00.000Z",
+      },
+      {
+        transactionType: "COLLECTION_VISIT",
+        userId: "collector-1",
+        customerCode: "1625",
+        amountReceived: 2200,
+        visitOutcome: "FUNDS_RECEIVED",
+        savedAt: "2026-12-07T09:57:00.000Z",
+      },
+      {
+        transactionType: "COLLECTION_VISIT",
+        userId: "collector-1",
+        customerCode: "1468",
+        amountReceived: 9000,
+        visitOutcome: "FUNDS_RECEIVED",
+        savedAt: "2026-12-07T16:23:00.000Z",
+      },
+      {
+        transactionType: "COLLECTION_VISIT",
+        userId: "collector-1",
+        customerCode: "1468",
+        amountReceived: 9000,
+        visitOutcome: "FUNDS_RECEIVED",
+        savedAt: "2026-12-07T16:24:30.000Z",
+      },
+      {
+        transactionType: "COLLECTION_VISIT",
+        userId: "collector-1",
+        customerCode: "1539",
+        amountReceived: 0,
+        visitOutcome: "COME_BACK_LATER",
+        savedAt: "2026-12-07T09:27:00.000Z",
+      },
+    ],
+    untilAt: "2026-12-07T17:45:00.000Z",
+    currentEntry: {
+      transactionType: "COLLECTION_VISIT",
+      userId: "collector-1",
+      customerCode: "1299C",
+      amountReceived: 500,
+      visitOutcome: "FUNDS_RECEIVED",
+      savedAt: "2026-12-07T17:45:00.000Z",
+    },
+  });
+
+  assert.equal(stats.collectionValue, 13700);
+  assert.equal(stats.collectionCount, 5);
+});
+
 test("resolveDayActivityTillMessage includes current submitted order value", () => {
   const stats = resolveDayActivityTillMessage({
     entries: [

@@ -1,0 +1,71 @@
+name: Peek credit note
+
+on:
+  workflow_dispatch:
+    inputs:
+      customer_code:
+        description: Customer code
+        required: true
+        default: "1009"
+      voucher_number:
+        description: Voucher / credit note number
+        required: true
+        default: "883"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: peek-credit-note
+  cancel-in-progress: true
+
+jobs:
+  peek:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production-backup
+    env:
+      BACKUP_SUPABASE_URL: ${{ vars.BACKUP_SUPABASE_URL }}
+      BACKUP_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BACKUP_SUPABASE_SERVICE_ROLE_KEY }}
+      CUSTOMER_CODE: ${{ inputs.customer_code }}
+      VOUCHER_NUMBER: ${{ inputs.voucher_number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Peek voucher
+        run: node scripts/analysis/peek-credit-note.mjs > peek.json
+      - name: Upload JSON artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: peek-credit-note
+          path: peek.json
+          retention-days: 3
+      - name: Print summary
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from "node:fs";
+          const data = JSON.parse(fs.readFileSync("peek.json", "utf8"));
+          console.log(JSON.stringify({
+            customer: data.customer,
+            voucher: data.voucher,
+            activeBatchId: data.activeBatchId,
+            activeExactCount: data.activeExactCount,
+            activeAnyVariantCount: data.activeAnyVariantCount,
+            rawCustomerCount: data.rawCustomerCount,
+            rawAnyCustomerCount: data.rawAnyCustomerCount,
+            activeExactSummary: data.activeExactSummary,
+            rawCustomerSummary: data.rawCustomerSummary,
+            rawAnyCustomerSummary: data.rawAnyCustomerSummary,
+            batches: data.batches,
+            recentNumericCnLines: data.recentNumericCnLines,
+            rawAnyCustomerSample: data.rawAnyCustomerSample,
+          }, null, 2));
+          EOF

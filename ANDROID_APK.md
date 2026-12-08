@@ -457,12 +457,15 @@ Production makes **MADIBA SFA** installable from the public Play Store (no inter
 
 ### First production upload (draft)
 
-1. Finish the Console checklist above.
-2. GitHub → **Actions** → **Play Store Production** → **Run workflow**
-   - `status` = **draft**
-   - leave `confirm_public` empty
-3. In Play Console → **Production** → open the draft release → **Send for review** (or complete any remaining policy tasks Google flags).
-4. After Google approves, the app becomes publicly installable.
+1. Finish the Console checklist above (and complete **closed testing** if Console still requires it).
+2. Prefer GitHub → **Actions** → **Play Store Promote Production**:
+   - first `mode=dry_run` to inspect tracks
+   - then `mode=promote`, `status=draft` to assign the newest alpha/internal release to production as a draft
+3. Or upload a new AAB via **Play Store Production** (`status=draft`).
+4. In Play Console → **Production** → open the draft → **Send for review**.
+5. After Google approves, the app becomes publicly installable.
+
+Store listing / Data safety / screenshots / reviewer access cannot be completed by the service account API — those stay Console UI steps.
 
 ### Later production updates
 

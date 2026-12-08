@@ -14,6 +14,10 @@ on:
         description: Look-back window in days (when mode=days)
         required: false
         default: "4"
+      ksa_date:
+        description: Optional KSA date YYYY-MM-DD for mode=today (default = today)
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -32,6 +36,7 @@ jobs:
       BACKUP_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BACKUP_SUPABASE_SERVICE_ROLE_KEY }}
       MODE: ${{ inputs.mode || 'today' }}
       DAYS: ${{ inputs.days || '4' }}
+      KSA_DATE: ${{ inputs.ksa_date || '' }}
     steps:
       - uses: actions/checkout@v5
         with:

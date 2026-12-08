@@ -267,10 +267,14 @@ async function main() {
   if (!Number.isFinite(asOf.getTime())) throw new Error("Invalid AS_OF");
 
   let since;
+  let windowEnd = asOf;
   let ksaDate = "";
   if (MODE === "today") {
     ksaDate = String(process.env.KSA_DATE || "").trim() || getKsaDateString(asOf);
-    since = new Date(ksaDayBounds(ksaDate).startIso);
+    const bounds = ksaDayBounds(ksaDate);
+    since = new Date(bounds.startIso);
+    const dayEnd = new Date(bounds.endIso);
+    windowEnd = asOf.getTime() < dayEnd.getTime() ? asOf : dayEnd;
   } else {
     since = new Date(asOf.getTime() - DAYS * 24 * 60 * 60 * 1000);
   }
@@ -327,7 +331,7 @@ async function main() {
     if (!allUploadsByPerson.has(person)) allUploadsByPerson.set(person, []);
     allUploadsByPerson.get(person).push(upload);
 
-    if (uploadedMs >= since.getTime() && uploadedMs <= asOf.getTime()) {
+    if (uploadedMs >= since.getTime() && uploadedMs <= windowEnd.getTime()) {
       windowUploads.push(upload);
     }
   }
@@ -367,7 +371,7 @@ async function main() {
     if (!byPerson.has(target.salesman_name)) byPerson.set(target.salesman_name, []);
   }
 
-  const nowPending = pendingOrdersAt(orderMap, metaByOrder, asOf.getTime());
+  const nowPending = pendingOrdersAt(orderMap, metaByOrder, windowEnd.getTime());
   const people = [];
 
   for (const [person, list] of [...byPerson.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -458,9 +462,9 @@ async function main() {
       days: MODE === "days" ? DAYS : 1,
       ksaDate: ksaDate || null,
       sinceIso: since.toISOString(),
-      asOfIso: asOf.toISOString(),
+      asOfIso: windowEnd.toISOString(),
       sinceKsa: ksaStamp(since.toISOString()),
-      asOfKsa: ksaStamp(asOf.toISOString()),
+      asOfKsa: ksaStamp(windowEnd.toISOString()),
     },
     matchedProfiles: targets.map((p) => ({
       id: p.id,

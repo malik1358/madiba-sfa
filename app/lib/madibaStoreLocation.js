@@ -8,6 +8,8 @@ export const MADIBA_STORE_LABEL = "MADIBA store";
 export const MADIBA_STORE_LABEL_AR = "متجر ماديبا";
 export const MADIBA_STORE_CUSTOMER_GPS_ERROR =
   "Customer location cannot be set within 50 m of the MADIBA store. GPS is kept on the visit/order report only.";
+export const MADIBA_STORE_HOME_LOCATION_ERROR =
+  "Salesman home cannot be set within 50 m of the MADIBA store. That pin is the office, not a home — Login and Logout would stay blocked while at the store.";
 
 export function madibaStoreLocation() {
   return {
@@ -35,5 +37,11 @@ export function madibaStoreLabel(language = "en") {
 export function assertNotMadibaStoreCustomerLocation(location) {
   if (isAtMadibaStore(location)) {
     throw new Error(MADIBA_STORE_CUSTOMER_GPS_ERROR);
+  }
+}
+
+export function assertNotMadibaStoreHomeLocation(location) {
+  if (isAtMadibaStore(location)) {
+    throw new Error(MADIBA_STORE_HOME_LOCATION_ERROR);
   }
 }

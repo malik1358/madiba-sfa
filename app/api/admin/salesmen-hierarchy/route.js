@@ -830,6 +830,18 @@ export async function POST(request) {
         return NextResponse.json({ success: false, error: "Enter a valid latitude and longitude, or clear both fields." }, { status: 400 });
       }
 
+      if (!clearing) {
+        try {
+          const { assertNotMadibaStoreHomeLocation } = await import("../../../lib/madibaStoreLocation.js");
+          assertNotMadibaStoreHomeLocation({ latitude, longitude });
+        } catch (storeHomeError) {
+          return NextResponse.json({
+            success: false,
+            error: storeHomeError?.message || "Home location cannot be the MADIBA store.",
+          }, { status: 400 });
+        }
+      }
+
       const { data: target, error: targetError } = await admin
         .from("profiles")
         .select("id,salesman_code,salesman_name")

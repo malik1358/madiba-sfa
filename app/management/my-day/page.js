@@ -32,6 +32,7 @@ import {
   applyLatestVisitFromLogRow,
   MY_DAY_ATTENDANCE_ENTRY_TYPES,
   MY_DAY_VISIT_REPORT_LIMIT,
+  seedScheduleMapsFromLatestReports,
   visitReportsSinceIso,
 } from "../../lib/myDayPlannerLoad";
 import { isVisitStatusCustomer, removeDuplicateNameCodeCustomers } from "./customerEligibility";
@@ -723,6 +724,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
           fetchVisibleCustomersCached(session.access_token, scope, {
             enriched: true,
             includeLatestNearVisit: true,
+            includeVisitSchedule: true,
             forceRefresh: true,
           }).then((result) => result.data),
           routeQuery,
@@ -773,7 +775,6 @@ export default function MyDayPage({ mode = "default" } = {}) {
 
         let logsQuery = Promise.resolve({ data: [], error: null });
         let visitReportsQuery = Promise.resolve({ data: [], error: null });
-        let fallbackReportsQuery = Promise.resolve({ data: [], error: null });
         if (logsCheck.available) {
           logsQuery = supabase
             .from("daily_activity_logs")
@@ -789,20 +790,10 @@ export default function MyDayPage({ mode = "default" } = {}) {
             .order("created_at", { ascending: false })
             .limit(MY_DAY_VISIT_REPORT_LIMIT);
           if (!scope.hasAllAccess) {
+            // Always include the signed-in user (same as attendance logs). Scope
+            // visibleUserIds alone can be empty/stale on a cached sales-scope.
             logsQuery = logsQuery.in("user_id", logUserIds);
-            visitReportsQuery = visitReportsQuery.in("user_id", scope.visibleUserIds);
-          }
-        } else {
-          const settingKeys = scopedCustomerRows
-            .map((row) => String(row.customer_code || "").trim().toUpperCase())
-            .filter(Boolean)
-            .slice(0, 200)
-            .map((code) => `visit_report_latest:${code}`);
-          if (settingKeys.length > 0) {
-            fallbackReportsQuery = supabase
-              .from("system_settings")
-              .select("setting_key,setting_value")
-              .in("setting_key", settingKeys);
+            visitReportsQuery = visitReportsQuery.in("user_id", logUserIds);
           }
         }
 
@@ -812,14 +803,12 @@ export default function MyDayPage({ mode = "default" } = {}) {
           scheduledProspectsRes,
           logsRes,
           visitReportsRes,
-          fallbackReportsRes,
         ] = await Promise.all([
           salesmanProfilesQuery,
           newProspectsQuery,
           scheduledProspectsQuery,
           logsQuery,
           visitReportsQuery,
-          fallbackReportsQuery,
         ]);
 
         if (!salesmanProfilesRes.error) {
@@ -892,36 +881,31 @@ export default function MyDayPage({ mode = "default" } = {}) {
         const nextVisitByCustomer = new Map();
         const scheduleMetaByCustomer = new Map();
 
+        // Service-role schedules from /api/customers/visible (visit_report_latest).
+        // Browser RLS blocks salesmen from reading system_settings directly.
+        seedScheduleMapsFromLatestReports(
+          latestVisitByCustomer,
+          nextVisitByCustomer,
+          scheduleMetaByCustomer,
+          [...scopedCustomerRows, ...(openProspectCustomers || [])],
+          getSortTimestamp,
+        );
+
         if (logsCheck.available) {
-          (visitReportsRes.data || []).forEach((row) => {
-            applyLatestVisitFromLogRow(
-              latestVisitByCustomer,
-              nextVisitByCustomer,
-              row,
-              getSortTimestamp,
-              scheduleMetaByCustomer,
-            );
-          });
-        } else {
-          (fallbackReportsRes.data || []).forEach((row) => {
-            if (!row?.setting_value) return;
-            try {
-              const parsed = JSON.parse(String(row.setting_value));
+          if (visitReportsRes.error) {
+            nextWarnings.push("Visit activity logs could not be refreshed. Showing saved next-visit schedules.");
+            setWarnings(nextWarnings);
+          } else {
+            (visitReportsRes.data || []).forEach((row) => {
               applyLatestVisitFromLogRow(
                 latestVisitByCustomer,
                 nextVisitByCustomer,
-                {
-                  note: JSON.stringify(parsed),
-                  created_at: parsed?.captured_at || parsed?.saved_at || null,
-                  user_id: parsed?.saved_by_user_id || null,
-                },
+                row,
                 getSortTimestamp,
                 scheduleMetaByCustomer,
               );
-            } catch {
-              // Ignore malformed fallback records.
-            }
-          });
+            });
+          }
         }
 
         const schedulerNameByUserId = new Map();
@@ -2172,7 +2156,10 @@ export default function MyDayPage({ mode = "default" } = {}) {
       mergePlannedVisitRows(
         visitStatusRows,
         prospectScheduleRows,
-        (row) => Boolean(activeScheduledVisitDate(row.next_visit_at, row.last_visit_date)),
+        // next_visit_at is already cleared when a later visit fulfills it.
+        // Do not re-filter against near-visit-by-anyone (last_visit_date), which
+        // can hide a still-active personal schedule from Visit Schedule.
+        (row) => Boolean(String(row?.next_visit_at || row?.schedule_date || "").trim()),
       ).sort((a, b) => {
         const bySchedule = getSortTimestamp(a.next_visit_at) - getSortTimestamp(b.next_visit_at);
         if (bySchedule !== 0) return bySchedule;

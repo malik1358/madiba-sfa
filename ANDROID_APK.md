@@ -404,6 +404,8 @@ android/play-whatsnew/en-US/whatsnew
 | Upload failed: version code already used | Re-run workflow (run number increments) |
 | Upload failed: package not found | Create the app in Play Console with package `com.madiba.sfa` first |
 | Upload failed: API access | Re-check service account has Release manager in Play Console |
+| Production upload: **Precondition check failed** | AAB uploaded but production track commit blocked — finish store listing, screenshots, Data safety, content rating, countries, and App access in Play Console, then **Promote** the latest internal release to production (or re-run the production workflow) |
+| Production + Internal ran together | Wait for one job to finish; Play allows only one Console edit at a time |
 | Tester cannot see the app | They must open the opt-in link with the same Google account on their phone |
 | App not updating | Play Store â†’ MADIBA SFA â†’ check for update; or wait a few hours for rollout |
 

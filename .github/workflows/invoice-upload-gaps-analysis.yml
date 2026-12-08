@@ -1,0 +1,63 @@
+name: Invoice upload gaps analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Look-back window in days
+        required: false
+        default: "4"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: invoice-upload-gaps-analysis
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production-backup
+    env:
+      BACKUP_SUPABASE_URL: ${{ vars.BACKUP_SUPABASE_URL }}
+      BACKUP_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BACKUP_SUPABASE_SERVICE_ROLE_KEY }}
+      DAYS: ${{ inputs.days || '4' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Measure invoice upload gaps
+        run: node scripts/analysis/invoice-upload-gaps.mjs > gaps.json
+      - name: Upload JSON artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoice-upload-gaps
+          path: gaps.json
+          retention-days: 7
+      - name: Print compact summary
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from "node:fs";
+          const data = JSON.parse(fs.readFileSync("gaps.json", "utf8"));
+          console.log(JSON.stringify({
+            window: data.window,
+            matchedProfiles: data.matchedProfiles,
+            totalUploads: data.totalUploads,
+            people: (data.people || []).map((p) => ({
+              person: p.person,
+              code: p.salesmanCode,
+              uploads: p.uploadCount,
+              gaps: p.gapCount,
+              avg: p.avgGap,
+              median: p.medianGap,
+              min: p.minGap,
+              max: p.maxGap,
+            })),
+          }, null, 2));
+          EOF

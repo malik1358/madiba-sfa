@@ -1,3 +1,6 @@
+import { uniqueExcelFilterOptions } from "./biExcelFilters.js";
+import { excelFilterStateIsActive, matchesExcelColumnFilter } from "./excelColumnFilter.js";
+
 export function normalizeColumnFilterText(value) {
   return String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -16,15 +19,29 @@ export function textMatchesColumnFilter(cellText, filterText) {
   return normalizeColumnFilterText(cellText).includes(filter);
 }
 
+export function cellMatchesColumnFilter(cellText, filter) {
+  if (filter == null || filter === "") return true;
+  if (typeof filter === "object") {
+    return matchesExcelColumnFilter(cellText || "-", filter);
+  }
+  return textMatchesColumnFilter(cellText, filter);
+}
+
 export function columnFiltersAreActive(filterTexts) {
-  return (Array.isArray(filterTexts) ? filterTexts : []).some((value) => Boolean(normalizeColumnFilterText(value)));
+  return (Array.isArray(filterTexts) ? filterTexts : []).some((value) => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return excelFilterStateIsActive(value);
+    }
+    if (Array.isArray(value)) return value.length > 0;
+    return Boolean(normalizeColumnFilterText(value));
+  });
 }
 
 export function rowTextsMatchColumnFilters(cellTexts, filterTexts) {
   const filters = Array.isArray(filterTexts) ? filterTexts : [];
   if (!columnFiltersAreActive(filters)) return true;
   const texts = Array.isArray(cellTexts) ? cellTexts : [];
-  return filters.every((filter, index) => textMatchesColumnFilter(texts[index] ?? "", filter));
+  return filters.every((filter, index) => cellMatchesColumnFilter(texts[index] ?? "", filter));
 }
 
 export function shouldShowTableRowGroup({ cellTexts, cellCount, firstColSpan }, filterTexts) {
@@ -40,10 +57,17 @@ export function isFilteredOutTableRow(row) {
   return Boolean(row.classList?.contains?.("moduleTableRowFilteredOut"));
 }
 
+function isInjectedColumnFilterControl(element) {
+  return Boolean(
+    element?.closest?.("tr.moduleTableColumnFilterRow, .moduleTableColumnFilterExcel")
+    || element?.classList?.contains("moduleTableColumnFilterInput")
+  );
+}
+
 function isCustomHeaderFilterControl(element) {
   return Boolean(
     element?.matches?.("input, select")
-    && !element.classList.contains("moduleTableColumnFilterInput")
+    && !isInjectedColumnFilterControl(element)
   );
 }
 
@@ -61,9 +85,57 @@ export function getHeaderLabelRows(table) {
 
 export function tableHasCustomHeaderFilters(table) {
   if (!table) return false;
-  if (table.querySelector(":scope > thead .moduleExcelColumnFilter")) return true;
+  const hasAuthorExcelFilter = [...table.querySelectorAll(":scope > thead .moduleExcelColumnFilter")]
+    .some((element) => !element.closest("tr.moduleTableColumnFilterRow, .moduleTableColumnFilterExcel"));
+  if (hasAuthorExcelFilter) return true;
   return [...table.querySelectorAll(":scope > thead input, :scope > thead select")]
     .some((element) => isCustomHeaderFilterControl(element));
+}
+
+export function shouldAutoInjectExcelColumnFilters(table) {
+  if (!table) return false;
+  if (table.closest("[data-disable-column-filters], .moduleOrderEntry, .moduleOrderReview, .moduleExportableTable")) {
+    return false;
+  }
+  if (!table.matches?.(
+    "table.moduleTable, table.auditMatrix, table.auditCategoryMatrixV3, table.auditItemMatrix, table.auditPerformanceMatrix, table.auditQuickOrderTable, table.auditTransactionTable",
+  )) {
+    return false;
+  }
+  if (table.querySelector("tbody input, tbody select, tbody textarea")) return false;
+  if (tableHasCustomHeaderFilters(table)) return false;
+  return getFilterableHeaderCells(table).length > 0;
+}
+
+function primaryCellFilterText(cell) {
+  return String(cell?.innerText || cell?.textContent || "").replace(/\s+/g, " ").trim() || "-";
+}
+
+function isPinnedFilterRow(group) {
+  const firstCell = String(group?.primaryCells?.[0]?.innerText || group?.primaryCells?.[0]?.textContent || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  return group?.primary?.classList?.contains?.("moduleBiTotalRow")
+    || /^(grand\s+)?total\b/.test(firstCell)
+    || /^subtotal\b/.test(firstCell);
+}
+
+/** Distinct checkbox values per column from the full unfiltered body (hidden rows still count). */
+export function collectTableColumnFilterOptions(table, columnCount) {
+  const count = Math.max(0, Number(columnCount) || 0);
+  const buckets = Array.from({ length: count }, () => []);
+  if (!table || count === 0) return buckets.map(() => []);
+
+  groupTableBodyRows(table).forEach((group) => {
+    if (group.primaryCells.length === 1 && Number(group.primaryCells[0]?.colSpan || 1) > 1) return;
+    if (isPinnedFilterRow(group)) return;
+    for (let index = 0; index < count; index += 1) {
+      buckets[index].push(primaryCellFilterText(group.primaryCells[index]));
+    }
+  });
+
+  return buckets.map((values) => uniqueExcelFilterOptions(values));
 }
 
 function headerCellVisibleText(cell) {
@@ -73,6 +145,7 @@ function headerCellVisibleText(cell) {
       if (node.nodeType === 3) return true;
       if (node.nodeType !== 1) return false;
       return !node.classList?.contains("moduleTableColumnFilterInput")
+        && !node.classList?.contains("moduleTableColumnFilterExcel")
         && !node.classList?.contains("moduleReportSortButton")
         && !node.classList?.contains("moduleExcelColumnFilter");
     })

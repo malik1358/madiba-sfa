@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cellMatchesColumnFilter,
   columnFiltersAreActive,
   isSortableHeaderCell,
   rowTextsMatchColumnFilters,
   sortTableRowGroups,
   shouldShowTableRowGroup,
   syncStackedHeaderSticky,
+  tableHasCustomHeaderFilters,
   textMatchesColumnFilter,
 } from "../app/lib/tableColumnFilter.js";
+import { buildExcelFilterState } from "../app/lib/excelColumnFilter.js";
 
 test("column filters match case-insensitively and ignore extra spaces", () => {
   assert.equal(textMatchesColumnFilter("Parvez Khan", "parvez"), true);
@@ -30,6 +33,45 @@ test("row texts honor each column filter independently", () => {
   assert.equal(rowTextsMatchColumnFilters(row, ["c-1", "madina", "zia", ""]), false);
   assert.equal(rowTextsMatchColumnFilters(row, ["", "", "", ""]), true);
   assert.equal(columnFiltersAreActive(["", "  "]), false);
+});
+
+test("excel multi-select column filters match selected values and exclude-contains", () => {
+  const george = buildExcelFilterState({ selected: ["GEORGE", "BELAL"] });
+  const excludeLegal = buildExcelFilterState({ excludeContains: "Legal" });
+  assert.equal(cellMatchesColumnFilter("GEORGE", george), true);
+  assert.equal(cellMatchesColumnFilter("Parvez", george), false);
+  assert.equal(cellMatchesColumnFilter("1054C Legal", excludeLegal), false);
+  assert.equal(cellMatchesColumnFilter("1136C", excludeLegal), true);
+  assert.equal(columnFiltersAreActive([buildExcelFilterState()]), false);
+  assert.equal(columnFiltersAreActive([george]), true);
+  assert.equal(
+    rowTextsMatchColumnFilters(["Adwaa", "GEORGE"], [buildExcelFilterState(), george]),
+    true,
+  );
+});
+
+test("author Excel filters count as custom, injected filter-row Excel filters do not", () => {
+  const authorTable = {
+    querySelector() { return null; },
+    querySelectorAll(selector) {
+      if (selector === ":scope > thead .moduleExcelColumnFilter") {
+        return [{ closest: () => null }];
+      }
+      return [];
+    },
+  };
+  const injectedTable = {
+    querySelector() { return null; },
+    querySelectorAll(selector) {
+      if (selector === ":scope > thead .moduleExcelColumnFilter") {
+        return [{ closest: (sel) => (String(sel).includes("moduleTableColumnFilterRow") ? {} : null) }];
+      }
+      if (selector === ":scope > thead input, :scope > thead select") return [];
+      return [];
+    },
+  };
+  assert.equal(tableHasCustomHeaderFilters(authorTable), true);
+  assert.equal(tableHasCustomHeaderFilters(injectedTable), false);
 });
 
 test("stacked header sticky helper ignores tables without two header rows", () => {

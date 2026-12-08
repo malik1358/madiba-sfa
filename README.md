@@ -31,8 +31,9 @@ See [ANDROID_APK.md](ANDROID_APK.md) for the Capacitor Android shell (GPS tracki
 
 | Method | Best for |
 | --- | --- |
-| **Google Play internal testing** (recommended) | Field rollout — install and update from Play Store |
-| **Debug APK** (GitHub Actions → Android APK) | Quick testing before Play is set up |
+| **Google Play internal testing** | Staged native field updates (automatic on native `main` changes) |
+| **Google Play production** (manual) | Public Play Store install — no tester opt-in; see `ANDROID_APK.md` |
+| **Debug / release APK** (GitHub Actions → Android APK) | Sideload / artifact download |
 
 Quick start after installing Android Studio:
 

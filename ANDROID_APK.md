@@ -406,3 +406,53 @@ android/play-whatsnew/en-US/whatsnew
 | Upload failed: API access | Re-check service account has Release manager in Play Console |
 | Tester cannot see the app | They must open the opt-in link with the same Google account on their phone |
 | App not updating | Play Store â†’ MADIBA SFA â†’ check for update; or wait a few hours for rollout |
+
+---
+
+## Google Play — production (public)
+
+Production makes **MADIBA SFA** installable from the public Play Store (no internal-tester opt-in). Login remains company-only. Prefer keeping **internal testing** for staged native checks; use production when every salesman should install from Play without an invite list.
+
+### Repo support
+
+| Piece | Location |
+| --- | --- |
+| Listing copy + icon/feature graphic | `android/play-store-listing/` |
+| Manual production AAB upload | GitHub Actions → **Play Store Production** (`.github/workflows/play-store-production.yml`) |
+| Automatic native updates | Still **Play Store Internal** only — production is never auto-pushed |
+
+### Console checklist (do once before first public release)
+
+1. Open [Play Console](https://play.google.com/console) → **MADIBA SFA** (`com.madiba.sfa`).
+2. **Store listing** — paste text from `android/play-store-listing/en-US/`, upload `play-icon-512.png`, `play-feature-1024x500.png`, and **at least 2 phone screenshots**.
+3. **Privacy policy** — `https://madiba-sfa.vercel.app/privacy`.
+4. **App access** — restricted (company login). Provide a reviewer demo account, or a clear note that access is employer-issued and how Play can review.
+5. **Ads** — No.
+6. **Content rating** — complete the questionnaire.
+7. **Target audience** — 18+.
+8. **Data safety** — declare precise/background location, photos/files, account info; encrypted in transit; not sold; work/business purpose.
+9. Confirm countries (Saudi Arabia at minimum) and contact email.
+
+### First production upload (draft)
+
+1. Finish the Console checklist above.
+2. GitHub → **Actions** → **Play Store Production** → **Run workflow**
+   - `status` = **draft**
+   - leave `confirm_public` empty
+3. In Play Console → **Production** → open the draft release → **Send for review** (or complete any remaining policy tasks Google flags).
+4. After Google approves, the app becomes publicly installable.
+
+### Later production updates
+
+1. Prefer promoting a known-good **internal** build in Console when possible.
+2. Or run **Play Store Production** again:
+   - first upload with `status=draft`, review in Console, then publish; **or**
+   - `status=completed` and type **`PUBLISH`** in `confirm_public` only when you intentionally want an immediate completed production release.
+
+`versionCode` / `versionName` still come from the GitHub run number (`1.0.<run>`). Production and internal workflows have separate run counters — if Play rejects a reused version code, re-run so the number increments, or promote from internal in Console instead.
+
+### After public launch
+
+- Salesmen install from Play Store search (**MADIBA SFA**) or a direct listing link — no opt-in list.
+- Web/UI updates still come from Vercel (force-close and reopen).
+- Raise `android_apk_min_version_v1` / `MIN_ANDROID_APK_VERSION_CODE` when you need to block old sideloaded APKs.

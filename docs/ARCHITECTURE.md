@@ -354,6 +354,6 @@ These are large or shared. Read them fully enough to see callers before editing:
 - Tracking: `app/lib/nativeFieldTracking.js` + `app/components/NativeFieldTracking.jsx`. Foreground service notification, idle GPS after 15 minutes without transaction activity, check cycle every 5 minutes while the process runs. Pings pause during lunch and after end of day.
 - Push: device tokens in `device_push_tokens`; server FCM via `FIREBASE_SERVICE_ACCOUNT_JSON` and `app/lib/fcm.js`. Without Firebase server config, local inactivity alerts can still work; remote push does not.
 - Minimum APK: env + `system_settings.android_apk_min_version_v1`.
-- Operator guide: `ANDROID_APK.md` (battery unrestricted required before login, location all-the-time, Play internal testing, GitHub APK workflow).
+- Operator guide: `ANDROID_APK.md` (battery unrestricted required before login, location all-the-time, Play internal testing, manual Play production draft upload, GitHub APK workflow).
 
 Do not change Capacitor app id, tracking intervals, or battery/login gates unless the task explicitly asks for it.

@@ -1,0 +1,20 @@
+MADIBA SFA is the internal sales-force automation app for authorized MADIBA field staff in Saudi Arabia.
+
+Use it to:
+• Sign in and record morning attendance
+• Plan and complete customer visits
+• Raise orders and share order PDFs on WhatsApp
+• Record collections with receipt photos
+• Keep GPS field tracking active during the workday
+• Receive work alerts (inactivity and team notifications)
+
+Access requires a company login. Customers do not create accounts in this app.
+
+Permissions:
+• Location (including background while field tracking is active) for attendance and visit verification
+• Camera / photos for receipts, invoices, and visit documents
+• Notifications for work alerts
+• Battery unrestricted is required so tracking can keep running during the workday
+
+Privacy policy: https://madiba-sfa.vercel.app/privacy
+Package name: com.madiba.sfa

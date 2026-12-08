@@ -35,10 +35,33 @@ function sameOptionLists(left, right) {
   ));
 }
 
-function sameHeaderCells(left, right, cells) {
-  return left.length === cells.length
-    && left.every((item, index) => item.cell === cells[index] && item.label === cells[index].dataset.columnFilterLabel)
-    && right.length === cells.length;
+function sameHeaderCells(current, cells) {
+  return current.length === cells.length
+    && current.every((item, index) => (
+      item.cell === cells[index]
+      && item.label === cells[index].dataset.columnFilterLabel
+    ));
+}
+
+function isSelfFilterMutation(node) {
+  if (!node || node.nodeType !== 1) return false;
+  return Boolean(
+    node.closest?.("tr.moduleTableColumnFilterRow, .moduleTableColumnFilterExcel, .moduleExcelColumnFilterPanel, .moduleTableColumnFilterStatus")
+    || node.matches?.("tr.moduleTableColumnFilterRow, .moduleTableColumnFilterExcel, .moduleExcelColumnFilterPanel, .moduleTableColumnFilterStatus"),
+  );
+}
+
+function mutationTouchesDataRows(mutations, table) {
+  return mutations.some((mutation) => {
+    const targets = [mutation.target, ...mutation.addedNodes, ...mutation.removedNodes];
+    return targets.some((node) => {
+      if (!node || node.nodeType !== 1) return false;
+      if (isSelfFilterMutation(node)) return false;
+      if (table.contains(node) && node.closest?.("tbody, thead tr:not(.moduleTableColumnFilterRow)")) return true;
+      if (node === table || node.contains?.(table?.tBodies?.[0])) return true;
+      return false;
+    });
+  });
 }
 
 function renderExcelFilter(column, selected, options, allLabel, onChange) {
@@ -71,8 +94,12 @@ export default function TableColumnFilters({ tableHostRef, table: tableProp = nu
   const [useFilterRow, setUseFilterRow] = useState(false);
   const filtersRef = useRef(filters);
   const headerCellsRef = useRef(headerCells);
+  const optionListsRef = useRef(optionLists);
+  const syncingRef = useRef(false);
+  const debounceRef = useRef(0);
   filtersRef.current = filters;
   headerCellsRef.current = headerCells;
+  optionListsRef.current = optionLists;
 
   function resolveTable() {
     if (tableProp) return tableProp;
@@ -84,8 +111,16 @@ export default function TableColumnFilters({ tableHostRef, table: tableProp = nu
       setShownCount(null);
       return;
     }
-    const values = columns.map((_, index) => filtersRef.current[index] || emptyFilter());
-    setShownCount(applyColumnFiltersToTable(table, values));
+    syncingRef.current = true;
+    try {
+      const values = columns.map((_, index) => filtersRef.current[index] || emptyFilter());
+      setShownCount(applyColumnFiltersToTable(table, values));
+    } finally {
+      // Allow the browser to flush attribute/text mutations before we listen again.
+      requestAnimationFrame(() => {
+        syncingRef.current = false;
+      });
+    }
   }
 
   useLayoutEffect(() => {
@@ -95,7 +130,8 @@ export default function TableColumnFilters({ tableHostRef, table: tableProp = nu
     let frame = 0;
     let cancelled = false;
 
-    const syncHeaders = () => {
+    const syncHeaders = ({ refreshOptions = true, applyFilters = false } = {}) => {
+      if (cancelled || syncingRef.current) return;
       const table = resolveTable();
       if (!table || tableHasCustomHeaderFilters(table)) {
         setHasCustomFilters(Boolean(table && tableHasCustomHeaderFilters(table)));
@@ -115,15 +151,32 @@ export default function TableColumnFilters({ tableHostRef, table: tableProp = nu
         label: cell.dataset.columnFilterLabel || `Column ${index + 1}`,
         cell,
       }));
-      setHeaderCells((current) => {
-        if (sameHeaderCells(current, nextHeaders, cells)) return current;
+      const headersChanged = !sameHeaderCells(headerCellsRef.current, cells);
+      if (headersChanged) {
         headerCellsRef.current = nextHeaders;
-        return nextHeaders;
-      });
+        setHeaderCells(nextHeaders);
+      }
 
-      const nextOptions = collectTableColumnFilterOptions(table, cells.length);
-      setOptionLists((current) => (sameOptionLists(current, nextOptions) ? current : nextOptions));
-      applyCurrentFilters(table, nextHeaders);
+      if (refreshOptions) {
+        const nextOptions = collectTableColumnFilterOptions(table, cells.length);
+        if (!sameOptionLists(optionListsRef.current, nextOptions)) {
+          optionListsRef.current = nextOptions;
+          setOptionLists(nextOptions);
+        }
+      }
+
+      if (applyFilters || headersChanged) {
+        applyCurrentFilters(table, nextHeaders);
+      }
+    };
+
+    const scheduleSync = (options) => {
+      if (cancelled || syncingRef.current) return;
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      debounceRef.current = window.setTimeout(() => {
+        debounceRef.current = 0;
+        syncHeaders(options);
+      }, 80);
     };
 
     const attach = () => {
@@ -133,8 +186,22 @@ export default function TableColumnFilters({ tableHostRef, table: tableProp = nu
         frame = requestAnimationFrame(attach);
         return;
       }
-      syncHeaders();
-      observer = new MutationObserver(syncHeaders);
+      syncHeaders({ refreshOptions: true, applyFilters: true });
+      observer = new MutationObserver((mutations) => {
+        if (syncingRef.current) return;
+        if (mutations.every((mutation) => {
+          const nodes = [mutation.target, ...mutation.addedNodes, ...mutation.removedNodes];
+          return nodes.every((node) => node.nodeType !== 1 || isSelfFilterMutation(node));
+        })) {
+          return;
+        }
+        const table = resolveTable();
+        const dataChanged = mutationTouchesDataRows(mutations, table);
+        scheduleSync({
+          refreshOptions: dataChanged,
+          applyFilters: dataChanged && columnFiltersAreActive(filtersRef.current),
+        });
+      });
       observer.observe(host, { childList: true, subtree: true });
     };
 
@@ -143,6 +210,7 @@ export default function TableColumnFilters({ tableHostRef, table: tableProp = nu
     return () => {
       cancelled = true;
       if (frame) cancelAnimationFrame(frame);
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
       observer?.disconnect();
     };
   }, [enabled, tableHostRef, tableProp]);

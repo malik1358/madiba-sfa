@@ -1,5 +1,5 @@
 import { sumOrderLineValue } from "./collectionDaySummary.js";
-import { buildVisitDaySplit } from "./dailyVisitReportStats.js";
+import { buildVisitDaySplit, hideDuplicateVisitEntries } from "./dailyVisitReportStats.js";
 import { todayAttendanceBounds } from "./morningAttendance.js";
 import {
   timelineRowFromActivityLog,
@@ -107,6 +107,7 @@ export function normalizeDayActivityEntry(entry) {
   const parsed = parseActivityNote(entry?.note) || {};
   return {
     transactionType: mappedType,
+    userId: String(entry?.userId || entry?.user_id || entry?.created_by || "").trim(),
     customerCode: normalizeCode(
       entry?.customerCode
       || entry?.customer_code
@@ -180,6 +181,9 @@ function sameDayActivityEntry(left, right) {
  * Collection *count* includes every COLLECTION_VISIT (funds received and
  * without payment). Collection *value* is only money received — same split as
  * Daily Visit Report, but WhatsApp shows one Collections line for both.
+ * Near-duplicate collection saves (same user/customer/outcome/amount within
+ * 2 minutes) are collapsed with `hideDuplicateVisitEntries` so offline retries
+ * cannot inflate the WhatsApp amount above Daily Visit Report.
  */
 export function resolveDayActivityTillMessage({
   entries = [],
@@ -211,6 +215,12 @@ export function resolveDayActivityTillMessage({
     }
   }
 
+  // Match Daily Visit Report: drop multi-tap / offline-retry duplicates before
+  // summing Collections value (e.g. 13,700 + duplicate 9,000 → false 22,700).
+  const deduped = hideDuplicateVisitEntries(
+    prior.sort((left, right) => rowTimestamp(left) - rowTimestamp(right)),
+  );
+
   // Only bump posted order totals when this share's order is not already in DB.
   const splitOrderStats = currentAdded
     ? mergeCurrentOrderStats(orderStats || emptyOrderStats(), current)
@@ -223,7 +233,7 @@ export function resolveDayActivityTillMessage({
       repeatCustomerOrderValue: Number(orderStats?.repeatCustomerOrderValue || 0),
     };
 
-  const split = buildVisitDaySplit(prior, splitOrderStats);
+  const split = buildVisitDaySplit(deduped, splitOrderStats);
   const collectionVisits = Number(split.collectionCount || 0)
     + Number(split.collectionVisitWithoutPaymentCount || 0);
   return {
@@ -413,6 +423,7 @@ export async function loadTodayDayActivityEntries(supabase, userId) {
     collectionResult.data.forEach((row) => {
       entries.push({
         ...timelineRowFromCollectionVisit(row),
+        userId: row.created_by || userId,
         customerCode: row.customer_code,
         amountReceived: row.amount_received,
         visitOutcome: row.visit_outcome,

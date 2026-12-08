@@ -449,7 +449,9 @@ Production makes **MADIBA SFA** installable from the public Play Store (no inter
    - first upload with `status=draft`, review in Console, then publish; **or**
    - `status=completed` and type **`PUBLISH`** in `confirm_public` only when you intentionally want an immediate completed production release.
 
-`versionCode` / `versionName` still come from the GitHub run number (`1.0.<run>`). Production and internal workflows have separate run counters — if Play rejects a reused version code, re-run so the number increments, or promote from internal in Console instead.
+Production `versionCode` is `100000 +` the production workflow run number (e.g. first successful run → `100001`) so it stays above internal testing codes. Do not run **Play Store Production** and **Play Store Internal** at the same time — Play allows only one Console edit; concurrent jobs fail with “edit has expired” / precondition errors.
+
+**Easiest first public release:** in Play Console, open the latest **internal** release and **Promote to production** after the listing checklist is complete (no new AAB needed).
 
 ### After public launch
 

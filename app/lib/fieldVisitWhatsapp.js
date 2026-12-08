@@ -4,7 +4,10 @@ import {
   formatDayActivityWhatsappLines,
 } from "./dayActivityWhatsapp.js";
 import { formatKsaDateOnly, formatKsaDateTime } from "./workdayActivity.js";
-import { formatVisitDistanceWhatsappLines } from "./visitDistanceWhatsapp.js";
+import {
+  formatVisitDistanceWhatsappLines,
+  formatVisitGpsWhatsappLines,
+} from "./visitDistanceWhatsapp.js";
 import { formatWorkingHoursWhatsappLines } from "./workingHoursWhatsapp.js";
 
 function isProspectVisitCustomer(customer = {}) {
@@ -134,16 +137,18 @@ export function buildFieldVisitWhatsappSummary({
     ?? "";
   const lastVisitDate = formatLastVisitDateDisplay(resolvedLastVisitAt);
   if (lastVisitDate) {
-    // Match collection WhatsApp: blank line, then last visit after GPS metrics.
+    // Match collection WhatsApp: blank line, then last visit after distance metrics.
     lines.push("", `${labels.lastVisitDate}: ${lastVisitDate}.`);
   }
 
-  // Time on field sits above the day totals block at the end of the share.
+  // Time on field sits above the day totals block near the end of the share.
   appendWorkingHoursAndDayActivityLines(
     lines,
     formatWorkingHoursWhatsappLines(workingHours, { workingHours: labels.workingHours }),
     formatDayActivityWhatsappLines(dayActivity),
   );
+  // GPS Maps URL last so a collapsed Android share cannot swallow later fields.
+  lines.push(...formatVisitGpsWhatsappLines(visitDistance));
 
   return lines.join("\n");
 }

@@ -33,11 +33,14 @@ test("normalizeWhatsappSummaryText strips CRLF so WhatsApp keeps line breaks", (
 
 test("buildWhatsappShareUrl encodes CRLF summaries without %0D", () => {
   const url = buildWhatsappShareUrl(
-    "Customer: Test\r\nGPS: https://maps.google.com/?q=24.6,46.7\r\nDistance from customer: 1.00 km",
+    "Customer: Test\r\nDistance from customer: 1.00 km\r\nGPS: https://maps.google.com/?q=24.6,46.7 ",
   );
   assert.equal(url.includes("%0D"), false);
-  assert.ok(url.includes("Customer%3A%20Test%0AGPS%3A%20"));
+  assert.ok(url.includes("Customer%3A%20Test%0ADistance%20from%20customer"));
   assert.ok(url.includes("Distance%20from%20customer"));
+  const distancePos = url.indexOf("Distance%20from%20customer");
+  const gpsPos = url.indexOf("GPS%3A%20");
+  assert.ok(distancePos > -1 && gpsPos > distancePos);
 });
 
 test("buildGoogleMapsPointUrl avoids & so WhatsApp text URLs cannot truncate at query=", () => {
@@ -380,7 +383,8 @@ test("Android web share sends the collection file and keeps the summary for past
     assert.equal(result.method, "web-share-files");
     assert.equal(result.textCopied, true);
     assert.equal(result.embeddedSummary, false);
-    assert.equal(shared.text, "Collection visit summary");
+    // Android omits caption text so WhatsApp keeps the receipt; paste from clipboard.
+    assert.equal(shared.text, undefined);
     assert.equal(shared.files.length, 1);
     assert.equal(shared.files[0].name, "receipt.jpg");
   } finally {

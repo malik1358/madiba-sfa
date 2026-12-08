@@ -60,14 +60,29 @@ export function formatVisitGpsWhatsappValue(metrics = {}) {
   return buildGoogleMapsPointUrl(latitude, longitude);
 }
 
+export function formatVisitGpsWhatsappLines(metrics = {}, labels = {}) {
+  const resolvedLabels = { ...VISIT_DISTANCE_WHATSAPP_LABELS, ...labels };
+  // Trailing space after http(s) pins stops WhatsApp from treating the next
+  // character as part of the Maps URL when a share collapses onto one line.
+  const gpsValue = formatVisitGpsWhatsappValue(metrics);
+  const gpsLineValue = /^https?:\/\//i.test(gpsValue) ? `${gpsValue} ` : gpsValue;
+  return [
+    "",
+    `${resolvedLabels.gps}: ${gpsLineValue}`,
+  ];
+}
+
 export function formatVisitDistanceWhatsappLines(metrics = {}, labels = {}) {
   const resolvedLabels = { ...VISIT_DISTANCE_WHATSAPP_LABELS, ...labels };
   const waiting = metrics.waitingMinutes == null
     ? "-"
     : formatDurationMinutes(metrics.waitingMinutes);
+  // Distance metrics only. Callers append formatVisitGpsWhatsappLines at the
+  // absolute end of the share: Android WhatsApp often collapses the message
+  // into one line and a mid-body Maps URL then swallows every following field
+  // (shown as Distance%20from%20customer… / Last%20visit…).
   return [
     "",
-    `${resolvedLabels.gps}: ${formatVisitGpsWhatsappValue(metrics)}`,
     `${resolvedLabels.distanceFromCustomer}: ${formatVisitDistanceKm(metrics.distanceFromCustomerKm)}`,
     `${resolvedLabels.distanceFromPrevious}: ${formatVisitDistanceKm(metrics.distanceFromPreviousKm)}`,
     `${resolvedLabels.estWaiting}: ${waiting}`,

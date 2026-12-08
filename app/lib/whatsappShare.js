@@ -52,13 +52,37 @@ function openUrlWithoutLeaving(url) {
   }
 }
 
+function logWhatsappShareResult(result, context = "whatsapp-share") {
+  if (!result || typeof console === "undefined") return result;
+  try {
+    const detail = {
+      context,
+      success: Boolean(result.success),
+      method: result.method || null,
+      reason: result.reason || null,
+      fallback: Boolean(result.fallback),
+      textCopied: Boolean(result.textCopied),
+      embeddedSummary: Boolean(result.embeddedSummary),
+      filesDownloaded: Boolean(result.filesDownloaded),
+    };
+    if (result.success) {
+      console.info("[whatsapp-share]", detail);
+    } else {
+      console.warn("[whatsapp-share]", detail);
+    }
+  } catch {
+    // Logging must never break share.
+  }
+  return result;
+}
+
 export function openWhatsappDirect(text, options = {}) {
   const message = normalizeWhatsappSummaryText(text).trim();
   if (!message) {
-    return { success: false, reason: "empty" };
+    return logWhatsappShareResult({ success: false, reason: "empty" }, "open-direct");
   }
   if (typeof window === "undefined") {
-    return { success: false, reason: "unavailable" };
+    return logWhatsappShareResult({ success: false, reason: "unavailable" }, "open-direct");
   }
 
   const phoneNumber = options.shareComposerOnly
@@ -68,9 +92,9 @@ export function openWhatsappDirect(text, options = {}) {
   const webUrl = buildWhatsappShareUrl(message, phoneNumber);
   const launched = openUrlWithoutLeaving(appUrl);
   if (launched.success) {
-    return launched;
+    return logWhatsappShareResult(launched, "open-direct-app");
   }
-  return openUrlWithoutLeaving(webUrl);
+  return logWhatsappShareResult(openUrlWithoutLeaving(webUrl), "open-direct-web");
 }
 
 export async function isNativeMobilePlatform() {
@@ -547,7 +571,7 @@ export async function downloadWhatsappShareFiles(files = [], options = {}) {
 export async function shareTextOnWhatsapp(text, options = {}) {
   const message = normalizeWhatsappSummaryText(text).trim();
   if (!message) {
-    return { success: false, reason: "empty" };
+    return logWhatsappShareResult({ success: false, reason: "empty" }, "share-text");
   }
 
   const phoneNumber = String(options.phoneNumber || process.env.NEXT_PUBLIC_COLLECTION_WHATSAPP_NUMBER || "").trim();
@@ -560,10 +584,10 @@ export async function shareTextOnWhatsapp(text, options = {}) {
         title: String(options.title || "Collection visit").trim(),
         text: message,
       });
-      return { success: true, method: "web-share" };
+      return logWhatsappShareResult({ success: true, method: "web-share" }, "share-text");
     } catch (error) {
       if (error?.name === "AbortError") {
-        return { success: false, reason: "cancelled" };
+        return logWhatsappShareResult({ success: false, reason: "cancelled" }, "share-text");
       }
     }
   }
@@ -579,11 +603,11 @@ export async function shareTextOnWhatsapp(text, options = {}) {
         text: message,
         dialogTitle,
       });
-      return { success: true, method: "capacitor-share" };
+      return logWhatsappShareResult({ success: true, method: "capacitor-share" }, "share-text");
     } catch (error) {
       const cancelled = String(error?.message || error || "").toLowerCase().includes("cancel");
       if (cancelled) {
-        return { success: false, reason: "cancelled" };
+        return logWhatsappShareResult({ success: false, reason: "cancelled" }, "share-text");
       }
     }
   }
@@ -596,7 +620,7 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
   const incomingFiles = normalizeShareFiles(files);
 
   if (!originalMessage && incomingFiles.length === 0) {
-    return { success: false, reason: "empty" };
+    return logWhatsappShareResult({ success: false, reason: "empty" }, "share-text-files");
   }
 
   if (incomingFiles.length === 0) {
@@ -621,26 +645,33 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
   }
 
   function successResult(method) {
-    return {
+    return logWhatsappShareResult({
       success: true,
       method,
       textCopied: Boolean(originalMessage),
       embeddedSummary: false,
-    };
+    }, "share-text-files");
   }
+
+  // Android WhatsApp often drops the file or smashes the caption when both are
+  // shared together. Summary is already on the clipboard for paste.
+  const omitShareText = shouldOmitWebShareText(
+    typeof navigator !== "undefined" ? navigator.userAgent : "",
+  );
+  const fileShareText = omitShareText ? "" : shareMessage;
 
   if (await canUseNativeFileShare()) {
     try {
       await shareFilesViaCapacitor(
         shareFiles,
-        shareMessage,
+        fileShareText,
         dialogTitle,
         title,
       );
       return successResult("capacitor-share-files");
     } catch (error) {
       if (cancelledShare(error)) {
-        return { success: false, reason: "cancelled" };
+        return logWhatsappShareResult({ success: false, reason: "cancelled" }, "share-text-files");
       }
       // Missing native Filesystem/Share (outdated APK) falls through to Web Share / WhatsApp URL.
     }
@@ -651,12 +682,12 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
       await sharePreparedFilesOnWeb(shareFiles, {
         title,
         message: shareMessage,
-        includeText: Boolean(shareMessage),
+        includeText: Boolean(fileShareText),
       });
       return successResult("web-share-files");
     } catch (error) {
       if (cancelledShare(error)) {
-        return { success: false, reason: "cancelled" };
+        return logWhatsappShareResult({ success: false, reason: "cancelled" }, "share-text-files");
       }
     }
   }
@@ -667,16 +698,16 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
 
   if (!originalMessage) {
     if (downloaded) {
-      return {
+      return logWhatsappShareResult({
         success: true,
         method: "download-files",
         fallback: true,
         reason: "files-not-supported",
         textCopied: false,
         embeddedSummary: false,
-      };
+      }, "share-text-files");
     }
-    return { success: false, reason: "files-not-supported" };
+    return logWhatsappShareResult({ success: false, reason: "files-not-supported" }, "share-text-files");
   }
 
   const textResult = await shareTextOnWhatsapp(originalMessage, {
@@ -687,21 +718,21 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
 
   if (!textResult.success) {
     return downloaded
-      ? {
+      ? logWhatsappShareResult({
         success: true,
         method: "download-files",
         fallback: true,
         reason: "files-not-supported",
         textCopied: Boolean(originalMessage),
         embeddedSummary: false,
-      }
+      }, "share-text-files")
       : textResult;
   }
 
-  return {
+  return logWhatsappShareResult({
     ...textResult,
     fallback: true,
     reason: "files-not-supported",
     filesDownloaded: downloaded,
-  };
+  }, "share-text-files");
 }

@@ -348,6 +348,7 @@ Short version:
 
 - App id `com.madiba.sfa`. The WebView loads the hosted site (`CAPACITOR_SERVER_URL` or production Vercel).
 - Play internal testing remains the automatic native field path (`.github/workflows/play-store-internal.yml`).
+- Closed testing (required before production on this listing) is manual via `.github/workflows/play-store-closed.yml` (track `alpha`).
 - Public production uploads are manual only (`.github/workflows/play-store-production.yml`): default `status=draft`; `completed` requires typing `PUBLISH`. Listing copy lives in `android/play-store-listing/`. See `ANDROID_APK.md` production checklist.
 - Debug/release APK: `.github/workflows/android-apk.yml` or `npm run cap:build:apk` (PowerShell script).
 - `npm run cap:sync` / `cap:open:android` need Android Studio.

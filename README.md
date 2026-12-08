@@ -32,6 +32,7 @@ See [ANDROID_APK.md](ANDROID_APK.md) for the Capacitor Android shell (GPS tracki
 | Method | Best for |
 | --- | --- |
 | **Google Play internal testing** | Staged native field updates (automatic on native `main` changes) |
+| **Google Play closed testing** (manual) | Required before production — invite list; see `ANDROID_APK.md` |
 | **Google Play production** (manual) | Public Play Store install — no tester opt-in; see `ANDROID_APK.md` |
 | **Debug / release APK** (GitHub Actions → Android APK) | Sideload / artifact download |
 

@@ -188,6 +188,9 @@ export function buildCatalogueShareLines({
   sellingUnit = "",
   priceAmount = "",
   originalAmount = "",
+  baseUnitAmount = "",
+  baseUnitLabel = "",
+  baseUnitLabelArabic = "",
   cashDiscount = false,
   valueDiscount = false,
   schemeDiscount = false,
@@ -220,6 +223,18 @@ export function buildCatalogueShareLines({
     const price = String(priceAmount || "").trim();
     if (price) lines.push(...bilingual("price", `${price} SAR`, `${price} ر.س`));
     else lines.push(...bilingual("price", "Price unavailable", "السعر غير متوفر"));
+    const baseAmount = String(baseUnitAmount || "").trim();
+    const baseLabel = String(baseUnitLabel || "").trim();
+    if (baseAmount && baseLabel) {
+      const translatedBaseLabel = String(baseUnitLabelArabic || "").trim()
+        || catalogueGlossaryArabic(baseLabel)
+        || baseLabel;
+      lines.push(...bilingual(
+        "basePrice",
+        `${baseAmount} SAR per ${baseLabel}`,
+        `${baseAmount} ر.س لكل ${translatedBaseLabel}`,
+      ));
+    }
     const previous = String(originalAmount || "").trim();
     if (previous) lines.push(...bilingual("was", `Before discount: ${previous} SAR`, `قبل الخصم: ${previous} ر.س`));
 

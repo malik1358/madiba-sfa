@@ -18,6 +18,7 @@ import {
   prepareCataloguePhoto, readCataloguePhoto, requireCatalogueAccess, uploadCataloguePhoto,
 } from "../app/lib/productCatalogueServer.js";
 import { buildModuleAccess, listAccessibleNavGroups, localizedModuleLabel } from "../app/lib/moduleAccess.js";
+import { multiSelectMatches } from "../app/lib/multiSelect.js";
 import {
   buildAttachmentKey,
   buildImmutableProductCataloguePhotoKey,
@@ -144,6 +145,8 @@ test("catalogue price row shows lowest-unit rate beside the master-unit price", 
   assert.match(source, /styles\.baseUnitPrice/);
   assert.match(source, /baseUnitPrice\.rate/);
   assert.match(source, /unit\.key === "master"/);
+  assert.match(source, /baseUnitAmount:/);
+  assert.match(source, /baseUnitLabel:/);
 });
 
 test("catalogue flags selected cart items missing prices after a pricing change", () => {
@@ -213,6 +216,7 @@ test("catalogue only displays finite positive regional prices while New Order ke
     const context = {
       catalogueMode, regionPriceList, itemSearch, categoryFilter, mergedItemsMaster: items,
       isVisibleCatalogueItem, normalizeText: String, normalizeCategoryLabel: (value) => value,
+      multiSelectMatches,
       useMemo: (fn) => fn(),
     };
     vm.runInNewContext(selector, context);
@@ -593,6 +597,8 @@ test("catalogue carousel advances and share lines put price and packing on the i
     sellingUnit: "CTN",
     priceAmount: "12.50",
     originalAmount: "15.00",
+    baseUnitAmount: "0.13",
+    baseUnitLabel: "Pcs",
     cashDiscount: true,
     cashDiscountRate: 0.08,
     volumeSlabs: [
@@ -612,6 +618,8 @@ test("catalogue carousel advances and share lines put price and packing on the i
   assert.equal(catalogueShareLatinWords(arabic).length, 0);
   assert.match(text, /12\.50 SAR/);
   assert.match(text, /12\.50 ر\.س/);
+  assert.match(text, /0\.13 SAR per Pcs/);
+  assert.match(text, /0\.13 ر\.س لكل قطع/);
   assert.match(text, /Before discount: 15\.00 SAR/);
   assert.match(text, /قبل الخصم: 15\.00 ر\.س/);
   assert.match(text, /Cash discount: 8% · Cash only/);
@@ -627,12 +635,23 @@ test("catalogue carousel advances and share lines put price and packing on the i
     code: "G1",
     packing: "100 PCS / CTN",
     priceAmount: "12.50",
+    baseUnitAmount: "0.13",
+    baseUnitLabel: "Pcs",
     cashDiscountRate: 0.08,
     volumeSlabs: [{ threshold: 2000, rate: 0.02 }],
     includePrice: false,
   }).map((line) => line.text).join("\n");
   assert.match(withoutPrice, /Packing: 100 PCS \/ CTN/);
-  assert.doesNotMatch(withoutPrice, /12\.50|SAR|Price unavailable|السعر|Cash discount|Volume ≥/);
+  assert.doesNotMatch(withoutPrice, /12\.50|0\.13|SAR|Price unavailable|السعر|Cash discount|Volume ≥|per Pcs/);
+  const withoutBase = buildCatalogueShareLines({
+    name: "Vinyl Gloves",
+    code: "G1",
+    packing: "Loose",
+    priceAmount: "12.50",
+    region: "riyadh",
+  }).map((line) => line.text).join("\n");
+  assert.match(withoutBase, /12\.50 SAR/);
+  assert.doesNotMatch(withoutBase, /per /);
   const wrapped = wrapShareText("Packing: BOX ".repeat(12), 80, (value) => value.length * 8);
   assert.ok(wrapped.length > 1);
   assert.equal(wrapped.join(" "), "Packing: BOX ".repeat(12).trim());
@@ -693,7 +712,13 @@ test("share image paints packing and price onto the photo instead of a separate 
   const files = await buildCatalogueShareFiles({
     photos: [{ id: "photo-1" }],
     lines: buildCatalogueShareLines({
-      name: "Vinyl Gloves", code: "G1", packing: "100 PCS / CTN", priceAmount: "12.50", region: "dammam",
+      name: "Vinyl Gloves",
+      code: "G1",
+      packing: "100 PCS / CTN",
+      priceAmount: "12.50",
+      baseUnitAmount: "0.13",
+      baseUnitLabel: "Pcs",
+      region: "dammam",
     }),
     loadPhoto: async () => new Blob(["photo"]),
     fileCode: "G1",
@@ -708,6 +733,8 @@ test("share image paints packing and price onto the photo instead of a separate 
   assert.ok(texts.includes("التعبئة: 100 قطع / كرتون"));
   assert.ok(texts.includes("12.50 SAR"));
   assert.ok(texts.includes("12.50 ر.س"));
+  assert.ok(texts.includes("0.13 SAR per Pcs"));
+  assert.ok(texts.includes("0.13 ر.س لكل قطع"));
   assert.ok(texts.includes("Wholesale · Dammam · Ex VAT"));
   assert.ok(texts.includes("الجملة · الدمام · قبل الضريبة"));
   assert.ok(canvas.height > 600);

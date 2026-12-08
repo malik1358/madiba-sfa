@@ -526,9 +526,15 @@ export default function ProductCatalogue({
         }))
         .filter((slab) => slab.rate > 0)
       : [];
+    // Match the on-screen card: master rate is main, with implied lowest-unit rate beside it.
+    const baseUnitPrice = includePrice && hasPrice
+      ? orderBaseUnitRate(priced.rate, eodStock?.masterUnits, item.item_code)
+      : null;
     return {
       priceAmount: includePrice && hasPrice ? formatMoneyAmount(priced.rate) : "",
       originalAmount: includePrice && discounted ? formatMoneyAmount(price) : "",
+      baseUnitAmount: baseUnitPrice ? formatMoneyAmount(baseUnitPrice.rate) : "",
+      baseUnitLabel: baseUnitPrice ? String(baseUnitPrice.label || "").trim() : "",
       cashDiscount: includePrice && discounted && priced.applied.cash,
       valueDiscount: includePrice && discounted && priced.applied.value,
       schemeDiscount: includePrice && discounted && priced.applied.scheme,

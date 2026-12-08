@@ -7,7 +7,6 @@ import AdminLoginAsControl from "./components/AdminLoginAsControl";
 import AppBackButton from "./components/AppBackButton";
 import AppMainNav from "./components/AppMainNav";
 import ReportTableSorter from "./components/ReportTableSorter";
-import ReportTableExcelFilters from "./components/ReportTableExcelFilters";
 import NativeFieldTracking from "./components/NativeFieldTracking";
 import PwaShell from "./components/PwaShell";
 import { AppLanguageProvider } from "./lib/appLanguage";
@@ -68,7 +67,6 @@ export default function RootLayout({ children }) {
             <WorkdayTimesBar />
             <AppMainNav />
             <ReportTableSorter />
-            <ReportTableExcelFilters />
             <AppBackButton />
             <AdminLoginAsControl />
             <GlobalLogoutButton />

@@ -7,7 +7,6 @@ import { getSupabaseClient } from "../../lib/supabase";
 import { fetchSalesScope } from "../../lib/salesScope";
 import { applyCustomerSalesmanScopeFilter } from "../../lib/customerSalesmanAssignment";
 import {
-  fetchVisibleCustomersCached,
   hydrateFoundationFromCache,
   invalidateVisibleCustomersCache,
   readMyDaySnapshot,
@@ -37,6 +36,7 @@ import {
   visitReportsSinceIso,
 } from "../../lib/myDayPlannerLoad";
 import { fetchMyDayVisitSchedules } from "../../lib/myDayVisitSchedulesClient";
+import { loadMyDayVisibleCustomers } from "../../lib/myDayVisibleCustomers";
 import { isVisitStatusCustomer, removeDuplicateNameCodeCustomers } from "./customerEligibility";
 import { daysSinceKsaDate } from "../../lib/latestCustomerVisits.js";
 import { buildProspectScheduleRows, filterAndRankVisitCustomers, mergePlannedVisitRows, splitVisitCustomersByOutstanding, visitScheduleSalesmanKey } from "./visitPriority";
@@ -352,11 +352,11 @@ function getLogPreview(row) {
 }
 
 async function loadVisibleCustomers(accessToken, scope, options = {}) {
-  const result = await fetchVisibleCustomersCached(accessToken, scope, {
-    enriched: true,
-    ...options,
-  });
-  return result.data;
+  const result = await loadMyDayVisibleCustomers(accessToken, scope, options);
+  return {
+    customers: result.customers || [],
+    inactiveCustomers: result.inactiveCustomers || [],
+  };
 }
 
 function getStickyOffsetPx() {
@@ -629,28 +629,37 @@ export default function MyDayPage({ mode = "default" } = {}) {
         setGateAttendanceComplete(Boolean(readGateReadyState(session.user.id)?.attendanceComplete));
 
         const cachedSnapshot = await readMyDaySnapshot(session.user.id, today);
+        let cachedVisitRows = [];
+        let cachedInactiveRows = [];
+        let cachedRouteRows = [];
         if (cachedSnapshot) {
           setSummary(cachedSnapshot.summary || summary);
-          setRouteRows(cachedSnapshot.routeRows || []);
-          const cachedVisitRows = (cachedSnapshot.visitStatusRows || []).map(withVisitLastInvoice);
+          cachedRouteRows = Array.isArray(cachedSnapshot.routeRows) ? cachedSnapshot.routeRows : [];
+          setRouteRows(cachedRouteRows);
+          cachedVisitRows = (cachedSnapshot.visitStatusRows || []).map(withVisitLastInvoice);
+          cachedInactiveRows = Array.isArray(cachedSnapshot.inactiveCustomers)
+            ? cachedSnapshot.inactiveCustomers
+            : [];
           setVisitStatusRows(cachedVisitRows);
-          setInactiveCustomers(cachedSnapshot.inactiveCustomers || []);
+          setInactiveCustomers(cachedInactiveRows);
           setProspectScheduleRows(cachedSnapshot.prospectScheduleRows || []);
           setLoading(false);
           setRefreshing(true);
           // Fast path: attach Planned Visits schedules even when the heavy
           // customers refresh is still running or later times out.
-          void fetchMyDayVisitSchedules(
-            session.access_token,
-            cachedVisitRows.map((row) => row.customer_code),
-          )
-            .then((schedules) => {
-              if (!schedules.length) return;
-              setVisitStatusRows(
-                applySchedulesToVisitStatusRows(cachedVisitRows, schedules).map(withVisitLastInvoice),
-              );
-            })
-            .catch(() => {});
+          if (cachedVisitRows.length > 0) {
+            void fetchMyDayVisitSchedules(
+              session.access_token,
+              cachedVisitRows.map((row) => row.customer_code),
+            )
+              .then((schedules) => {
+                if (!schedules.length) return;
+                setVisitStatusRows(
+                  applySchedulesToVisitStatusRows(cachedVisitRows, schedules).map(withVisitLastInvoice),
+                );
+              })
+              .catch(() => {});
+          }
         } else {
           await waitForMobileSnapshotHydration(session.user.id);
         }
@@ -729,7 +738,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
           pendingOrdersRes,
           submittedTodayRes,
           todayOrdersRes,
-          visibilityPayload,
+          visibilityResult,
           routeRes,
           openProspectCustomers,
           visitSchedules,
@@ -738,20 +747,14 @@ export default function MyDayPage({ mode = "default" } = {}) {
           pendingOrdersQuery,
           submittedOrdersQuery,
           todayOrdersQuery,
-          fetchVisibleCustomersCached(session.access_token, scope, {
-            enriched: true,
-            includeLatestNearVisit: true,
-            includeVisitSchedule: true,
-            forceRefresh: true,
-          }).then((result) => result.data).catch(() => (
-            // Near-visit enrichment can time out on field networks; keep going
-            // with cache / lighter payload so Planned Visits can still load.
-            fetchVisibleCustomersCached(session.access_token, scope, {
-              enriched: true,
-              includeVisitSchedule: true,
-              forceRefresh: false,
-            }).then((result) => result.data)
-          )),
+          loadMyDayVisibleCustomers(session.access_token, scope, {
+            preferredCustomers: cachedVisitRows.length > 0
+              ? cachedVisitRows
+              : undefined,
+            preferredInactiveCustomers: cachedInactiveRows.length > 0
+              ? cachedInactiveRows
+              : undefined,
+          }),
           routeQuery,
           loadOpenProspectCustomers(session.access_token).catch(() => []),
           fetchMyDayVisitSchedules(session.access_token, []).catch(() => []),
@@ -763,8 +766,19 @@ export default function MyDayPage({ mode = "default" } = {}) {
         if (todayOrdersRes.error) throw todayOrdersRes.error;
         if (routeRes.error) throw routeRes.error;
 
-        const customerRows = visibilityPayload.customers || [];
-        const inactiveCustomerRows = visibilityPayload.inactiveCustomers || [];
+        if (visibilityResult?.warning) {
+          nextWarnings.push(
+            "Kept saved customers after a refresh returned empty. Pull to refresh again when the network is stable.",
+          );
+          setWarnings(nextWarnings);
+        }
+
+        const customerRows = Array.isArray(visibilityResult?.customers)
+          ? visibilityResult.customers
+          : [];
+        const inactiveCustomerRows = Array.isArray(visibilityResult?.inactiveCustomers)
+          ? visibilityResult.inactiveCustomers
+          : [];
         const scopedCustomerRows = customerRows;
 
         const visibleSalesmanCodes = [...new Set(
@@ -980,17 +994,6 @@ export default function MyDayPage({ mode = "default" } = {}) {
           return scope.visibleUserIds.includes(row.created_by) || scope.visibleSalesmanCodes.includes(String(row.salesman_code || "").trim().toUpperCase());
         });
 
-        setSummary({
-          visitsToday: todayCustomers.size,
-          followUps: followUpRows.length,
-          pendingOrders: visiblePendingOrders.length,
-          overdueVisits: overdueRows.length,
-          newCustomersAssigned: newProspectsCount,
-          completedVisits: productiveCustomers.size,
-        });
-
-        setRouteRows((routeRes.data || []).filter(isVisitStatusCustomer));
-
         function mapVisitStatusRow(row) {
           const customerCode = String(row.customer_code || "").trim().toUpperCase();
           const salesmanCode = String(row.current_salesman_code || row.salesman_code || "").trim().toUpperCase();
@@ -1045,52 +1048,79 @@ export default function MyDayPage({ mode = "default" } = {}) {
             return code && !seenVisitCodes.has(code);
           })
           .map(mapVisitStatusRow);
-        const nextVisitStatusRows = [...prospectVisitRows, ...customerVisitRows];
+        let nextVisitStatusRows = [...prospectVisitRows, ...customerVisitRows];
+        // Never overwrite a known book with an empty refresh (field wipe).
+        if (nextVisitStatusRows.length === 0 && cachedVisitRows.length > 0) {
+          nextVisitStatusRows = cachedVisitRows;
+          if (!visibilityResult?.warning) {
+            nextWarnings.push(
+              "Kept saved customers after a refresh returned empty. Pull to refresh again when the network is stable.",
+            );
+            setWarnings(nextWarnings);
+          }
+        }
 
-        setVisitStatusRows(nextVisitStatusRows);
-
-        setInactiveCustomers(
-          inactiveCustomerRows.map((row) => {
+        const nextInactiveCustomers = inactiveCustomerRows.length > 0
+          ? inactiveCustomerRows.map((row) => {
             const lastInvoiceDate = visitLastInvoiceDate(row);
             return {
               customer_code: row.customer_code,
               customer_name: row.customer_name,
               city: row.city,
               area: row.area,
-              salesman_code: String(row.current_salesman_code || "").trim().toUpperCase(),
-              salesman_name: salesmanNameByCode.get(String(row.current_salesman_code || "").trim().toUpperCase()) || String(row.current_salesman_code || "").trim().toUpperCase(),
+              salesman_code: String(row.current_salesman_code || row.salesman_code || "").trim().toUpperCase(),
+              salesman_name: salesmanNameByCode.get(String(row.current_salesman_code || row.salesman_code || "").trim().toUpperCase()) || String(row.current_salesman_code || row.salesman_code || "").trim().toUpperCase(),
               last_invoice_date: lastInvoiceDate,
               days_since_last_invoice: daysBetweenNullable(lastInvoiceDate),
               inactive_marked_at: row.inactive_marked_at || null,
             };
           })
-        );
+          : (cachedInactiveRows.length > 0 ? cachedInactiveRows : []);
 
-        void writeMyDaySnapshot(session.user.id, today, {
-          summary: {
-            visitsToday: todayCustomers.size,
-            followUps: followUpRows.length,
-            pendingOrders: visiblePendingOrders.length,
-            overdueVisits: overdueRows.length,
-            newCustomersAssigned: newProspectsCount,
-            completedVisits: productiveCustomers.size,
-          },
-          routeRows: (routeRes.data || []).filter(isVisitStatusCustomer),
-          visitStatusRows: nextVisitStatusRows,
-          inactiveCustomers: inactiveCustomerRows.map((row) => {
-            const lastInvoiceDate = visitLastInvoiceDate(row);
-            return {
+        const freshRouteRows = (routeRes.data || []).filter(isVisitStatusCustomer);
+        const nextRouteRows = freshRouteRows.length > 0
+          ? freshRouteRows
+          : (cachedRouteRows.length > 0
+            ? cachedRouteRows
+            : nextVisitStatusRows.slice(0, 20).map((row) => ({
               customer_code: row.customer_code,
               customer_name: row.customer_name,
               city: row.city,
               area: row.area,
-              salesman_code: String(row.current_salesman_code || "").trim().toUpperCase(),
-              salesman_name: salesmanNameByCode.get(String(row.current_salesman_code || "").trim().toUpperCase()) || String(row.current_salesman_code || "").trim().toUpperCase(),
-              last_invoice_date: lastInvoiceDate,
-              days_since_last_invoice: daysBetweenNullable(lastInvoiceDate),
-              inactive_marked_at: row.inactive_marked_at || null,
-            };
-          }),
+              latest_transaction_date: row.latest_transaction_date || row.last_invoice_date || null,
+              is_active: row.is_active !== false,
+            })));
+
+        setVisitStatusRows(nextVisitStatusRows);
+        setInactiveCustomers(nextInactiveCustomers);
+        setRouteRows(nextRouteRows);
+
+        const nextSummary = {
+          visitsToday: todayCustomers.size,
+          followUps: followUpRows.length,
+          pendingOrders: visiblePendingOrders.length,
+          overdueVisits: overdueRows.length,
+          newCustomersAssigned: newProspectsCount,
+          completedVisits: productiveCustomers.size,
+        };
+        // If we kept a non-empty book from cache, also keep prior summary totals
+        // that depend on that book instead of writing zeros over them.
+        const summaryToStore = nextVisitStatusRows.length > 0
+          && customerVisitRows.length === 0
+          && cachedSnapshot?.summary
+          ? {
+            ...cachedSnapshot.summary,
+            pendingOrders: visiblePendingOrders.length,
+            newCustomersAssigned: newProspectsCount,
+          }
+          : nextSummary;
+        setSummary(summaryToStore);
+
+        void writeMyDaySnapshot(session.user.id, today, {
+          summary: summaryToStore,
+          routeRows: nextRouteRows,
+          visitStatusRows: nextVisitStatusRows,
+          inactiveCustomers: nextInactiveCustomers,
           prospectScheduleRows: loadedProspectScheduleRows,
         });
       } catch (err) {

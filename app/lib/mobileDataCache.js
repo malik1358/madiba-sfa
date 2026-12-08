@@ -52,8 +52,8 @@ function customersCacheKey(
   includeInactive = false,
   { includeLatestNearVisit = false, includeVisitSchedule = false } = {},
 ) {
-  // v10: My Day schedule fields (next_visit_at) from visit_report_latest.
-  const prefix = enriched ? "customers:visible:enriched:v10" : "customers:visible:basic:v5";
+  // v11: drop empty enriched books cached after a failed My Day schedule refresh.
+  const prefix = enriched ? "customers:visible:enriched:v11" : "customers:visible:basic:v5";
   const inactiveSuffix = includeInactive ? ":with-inactive" : "";
   const nearVisitSuffix = includeLatestNearVisit ? ":near-visit" : "";
   const scheduleSuffix = includeVisitSchedule ? ":visit-schedule" : "";
@@ -231,7 +231,8 @@ function collectionScopeCacheKey(userId) {
 }
 
 function myDaySnapshotCacheKey(userId, dateKey) {
-  return `myday:v5:${String(userId || "").trim()}:${String(dateKey || "").trim()}`;
+  // v6: ignore empty My Day snapshots that wiped a salesman's book after a bad refresh.
+  return `myday:v6:${String(userId || "").trim()}:${String(dateKey || "").trim()}`;
 }
 
 function pendingOrdersCacheKey(userId, scope) {
@@ -445,18 +446,28 @@ export async function findCachedVisibleCustomerByCode(scope, customerCode) {
   return enrichedRows.find((row) => String(row?.customer_code || "").trim().toUpperCase() === code) || null;
 }
 
+function visibleCustomerRowsFromCacheValue(value, enriched) {
+  if (enriched) {
+    return Array.isArray(value?.customers) ? value.customers : [];
+  }
+  return Array.isArray(value) ? value : [];
+}
+
 export async function fetchVisibleCustomersCached(accessToken, scope, options = {}) {
   const enriched = Boolean(options.enriched);
   const includeInactive = Boolean(options.includeInactive);
   const includeLatestNearVisit = Boolean(options.includeLatestNearVisit);
   const includeVisitSchedule = Boolean(options.includeVisitSchedule);
   const ttlMs = enriched ? CACHE_TTL.customersEnrichedMs : CACHE_TTL.customersBasicMs;
+  const cacheKey = customersCacheKey(scope, enriched, includeInactive, {
+    includeLatestNearVisit,
+    includeVisitSchedule,
+  });
+  const prior = await readCacheEntry(cacheKey);
+  const priorRows = visibleCustomerRowsFromCacheValue(prior?.value, enriched);
 
-  return fetchWithLocalCache(
-    customersCacheKey(scope, enriched, includeInactive, {
-      includeLatestNearVisit,
-      includeVisitSchedule,
-    }),
+  const result = await fetchWithLocalCache(
+    cacheKey,
     ttlMs,
     () => fetchVisibleCustomersNetwork(accessToken, {
       enriched,
@@ -470,6 +481,20 @@ export async function fetchVisibleCustomersCached(accessToken, scope, options = 
       revalidate: Boolean(options.revalidate),
     },
   );
+
+  const freshRows = visibleCustomerRowsFromCacheValue(result?.data, enriched);
+  // Never persist an empty book over a known non-empty device cache.
+  if (freshRows.length === 0 && priorRows.length > 0) {
+    await writeCacheEntry(cacheKey, prior.value, { ttlMs });
+    return {
+      data: prior.value,
+      fromCache: true,
+      stale: true,
+      emptyRefreshIgnored: true,
+    };
+  }
+
+  return result;
 }
 
 function historyPayloadFromResponse(payload) {

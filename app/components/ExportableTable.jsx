@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef } from "react";
 import ExportExcelButton from "./ExportExcelButton";
 import TableColumnFilters from "./TableColumnFilters";
 import TableColumnVisibility from "./TableColumnVisibility";
-import { rowsFromHtmlTable } from "../lib/excelExport";
 import { syncStackedHeaderSticky } from "../lib/tableColumnFilter";
 import { normalizeTableId } from "../lib/tableColumnVisibility";
 
@@ -65,7 +64,7 @@ export default function ExportableTable({
           onError={onError}
           getRows={() => {
             const table = tableHostRef.current?.querySelector("table");
-            return [{ name: sheetName, rows: rowsFromHtmlTable(table) }];
+            return [{ name: sheetName, table }];
           }}
         />
       </div>

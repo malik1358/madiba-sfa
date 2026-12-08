@@ -61,10 +61,11 @@ function customersCacheKey(
 }
 
 function customerHistoryCacheKey(scope, customerCode, { fullHistory = false } = {}) {
-  // v11: Payment leftover unpays prior Paid (customer 1231 Payment 384).
+  // v17: sales upload now clears server history caches; bump so devices drop
+  // 24h local Settlement snapshots that still omit newly uploaded credit notes.
   // fullHistory = day-1 settlement history, not the 6-month BI window.
   const historySuffix = fullHistory ? ":full" : "";
-  return `history:v16${historySuffix}:${buildScopeHash(scope)}:${String(customerCode || "").trim().toUpperCase()}`;
+  return `history:v17${historySuffix}:${buildScopeHash(scope)}:${String(customerCode || "").trim().toUpperCase()}`;
 }
 
 function itemsMasterCacheKey() {
@@ -124,7 +125,7 @@ export function subscribeOutstandingCacheCleared(handler) {
   };
 }
 
-export const CUSTOMER_HISTORY_CACHE_PREFIX = "history:v16";
+export const CUSTOMER_HISTORY_CACHE_PREFIX = "history:v17";
 export const CUSTOMER_HISTORY_CACHE_CLEARED_EVENT = "madiba-customer-history-cache-cleared";
 const CUSTOMER_HISTORY_CACHE_CHANNEL = "madiba-customer-history-cache";
 

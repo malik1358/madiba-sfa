@@ -33,6 +33,7 @@ import {
   laterTransactionDate,
   resolveImportedBookOwner,
 } from "../../lib/customerBookOwner.js";
+import { clearAllCustomerHistoryCaches } from "../../lib/customerHistoryCache.js";
 
 export const runtime = "nodejs";
 // Full-year / multi-month Excel files (10k–20k+ rows) need longer than the
@@ -1197,6 +1198,19 @@ export async function POST(request) {
        ======================================================== */
 
     after(async () => {
+      try {
+        if (!supabaseUrl || !serviceKey) return;
+        const historyAdmin = createClient(supabaseUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        // Same-day customer_history_cache snapshots otherwise keep serving the
+        // pre-upload ledger (new credit notes / invoices look "not fetched").
+        const cleared = await clearAllCustomerHistoryCaches(historyAdmin);
+        console.info("Customer history caches cleared after sales upload:", { cleared });
+      } catch (historyCacheError) {
+        console.error("Customer history cache clear after sales upload failed:", historyCacheError);
+      }
+
       try {
         if (!supabaseUrl || !serviceKey) return;
         const rebuildAdmin = createClient(supabaseUrl, serviceKey, {

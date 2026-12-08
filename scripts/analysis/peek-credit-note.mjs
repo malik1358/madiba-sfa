@@ -165,7 +165,7 @@ async function main() {
   if (batchIds.length) {
     const { data, error } = await admin
       .from("import_batches")
-      .select("id,status,file_name,created_at,completed_at,total_rows")
+      .select("id,status,file_name,started_at,completed_at,total_rows,min_transaction_date,max_transaction_date")
       .in("id", batchIds);
     if (error) throw error;
     batches = data || [];

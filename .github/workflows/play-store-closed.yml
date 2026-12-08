@@ -1,0 +1,128 @@
+name: Play Store Closed
+
+# Manual only. Uploads a signed AAB to the default closed testing track (alpha).
+# Google requires a closed test before production for this listing.
+# Internal testing remains automatic via play-store-internal.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      status:
+        description: Play release status
+        type: choice
+        options:
+          - completed
+          - draft
+        default: completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-store-closed
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RELEASE_STATUS: ${{ inputs.status }}
+
+    steps:
+      - name: Resolve closed-testing version
+        id: version
+        run: |
+          # Sit above internal (~27) and below production (100000+).
+          code=$((50000 + ${{ github.run_number }}))
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=1.0.$code" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.status }}" = "draft" ]; then
+            echo "changes_not_sent=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changes_not_sent=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Closed testing versionCode=$code versionName=1.0.$code status=${{ inputs.status }}"
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Node.js 22+ for Capacitor
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+
+      - name: Verify Node.js version
+        run: |
+          node --version
+          node -e "const major = Number(process.versions.node.split('.')[0]); if (major < 22) { console.error('Capacitor requires Node.js >=22'); process.exit(1); }"
+
+      - name: Sync Capacitor Android
+        run: npm exec -- cap sync android
+
+      - name: Decode upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 secret is not set."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r\t ' | base64 --decode > "$RUNNER_TEMP/madiba-upload.keystore"
+          test -s "$RUNNER_TEMP/madiba-upload.keystore"
+
+      - name: Build release app bundle
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/madiba-upload.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew bundleRelease --no-daemon \
+            -PmadibaVersionCode="$VERSION_CODE" \
+            -PmadibaVersionName="$VERSION_NAME"
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: madiba-sfa-closed-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish to Play closed testing (alpha)
+        uses: r0adkll/upload-google-play@v1.1.3
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: com.madiba.sfa
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: alpha
+          status: ${{ inputs.status }}
+          changesNotSentForReview: ${{ steps.version.outputs.changes_not_sent }}
+          whatsNewDirectory: android/play-whatsnew

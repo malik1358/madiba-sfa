@@ -411,9 +411,29 @@ android/play-whatsnew/en-US/whatsnew
 
 ---
 
+## Google Play — closed testing (required before production)
+
+Play Console may require a **closed test** before production is unlocked (“You must run a closed test before you can apply to publish … to production”). Closed testing is still invite-only (email list), not public.
+
+### First closed release (Console)
+
+1. Testing → **Closed testing** → **Create closed testing release**.
+2. Prefer **Add from library** and pick the latest internal AAB (e.g. `1.0.26`), **or** upload  
+   `Downloads\madiba-sfa-closed-testing\app-release.aab` (same signed build from GitHub Actions).
+3. Save → **Preview and confirm** → start rollout to closed track.
+4. Testers → add a Google-account email list → copy the **opt-in link** to salesmen (once each).
+5. After the closed release is active long enough for Google’s checks, production becomes available to apply for.
+
+### Later closed uploads (GitHub)
+
+Actions → **Play Store Closed** (`.github/workflows/play-store-closed.yml`) → Run workflow.  
+Uploads to the default closed track (`alpha`). `versionCode` is `50000 + run_number`. Do not run this at the same time as Internal or Production uploads.
+
+---
+
 ## Google Play — production (public)
 
-Production makes **MADIBA SFA** installable from the public Play Store (no internal-tester opt-in). Login remains company-only. Prefer keeping **internal testing** for staged native checks; use production when every salesman should install from Play without an invite list.
+Production makes **MADIBA SFA** installable from the public Play Store (no internal-tester opt-in). Login remains company-only. Prefer keeping **internal testing** for staged native checks; use production when every salesman should install from Play without an invite list. Complete **closed testing** first if Console still blocks production.
 
 ### Repo support
 

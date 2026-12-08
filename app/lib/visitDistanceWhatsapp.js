@@ -65,12 +65,19 @@ export function formatVisitDistanceWhatsappLines(metrics = {}, labels = {}) {
   const waiting = metrics.waitingMinutes == null
     ? "-"
     : formatDurationMinutes(metrics.waitingMinutes);
+  // Keep GPS last. WhatsApp sometimes collapses a multi-line share into one
+  // line and treats a Maps URL as absorbing everything after it (shown as
+  // Distance%20from%20customer…). Distances above the pin stay readable even
+  // then. A trailing space after http(s) GPS values also stops the URL from
+  // eating the next token when anything still follows the pin.
+  const gpsValue = formatVisitGpsWhatsappValue(metrics);
+  const gpsLineValue = /^https?:\/\//i.test(gpsValue) ? `${gpsValue} ` : gpsValue;
   return [
     "",
-    `${resolvedLabels.gps}: ${formatVisitGpsWhatsappValue(metrics)}`,
     `${resolvedLabels.distanceFromCustomer}: ${formatVisitDistanceKm(metrics.distanceFromCustomerKm)}`,
     `${resolvedLabels.distanceFromPrevious}: ${formatVisitDistanceKm(metrics.distanceFromPreviousKm)}`,
     `${resolvedLabels.estWaiting}: ${waiting}`,
+    `${resolvedLabels.gps}: ${gpsLineValue}`,
   ];
 }
 

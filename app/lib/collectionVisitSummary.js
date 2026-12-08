@@ -296,12 +296,26 @@ export function patchCollectionVisitSummaryVisitDistance(
   ];
 
   for (const set of distanceLabelSets) {
-    const distanceBlockPattern = new RegExp(
-      `(?:\\n|^)(?:${escapeRegExp(set.gps)}:\\s*[^\\n]*\\n)?${escapeRegExp(set.distanceFromCustomer)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromPrevious)}:\\s*[^\\n]*\\n${escapeRegExp(set.estWaiting)}:\\s*[^\\n]*`,
-      "m",
-    );
-    if (distanceBlockPattern.test(text)) {
-      return text.replace(distanceBlockPattern, `\n${block}`);
+    // Prefer legacy GPS-first matches so an older pin line above Arabic/English
+    // distances is consumed; then match current GPS-last order.
+    const distanceBlockPatterns = [
+      new RegExp(
+        `(?:\\n|^)${escapeRegExp(set.gps)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromCustomer)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromPrevious)}:\\s*[^\\n]*\\n${escapeRegExp(set.estWaiting)}:\\s*[^\\n]*`,
+        "m",
+      ),
+      new RegExp(
+        `(?:\\n|^)${escapeRegExp(set.distanceFromCustomer)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromPrevious)}:\\s*[^\\n]*\\n${escapeRegExp(set.estWaiting)}:\\s*[^\\n]*(?:\\n${escapeRegExp(set.gps)}:\\s*[^\\n]*)?`,
+        "m",
+      ),
+      new RegExp(
+        `(?:\\n|^)${escapeRegExp(set.distanceFromCustomer)}:\\s*[^\\n]*\\n${escapeRegExp(set.distanceFromPrevious)}:\\s*[^\\n]*\\n${escapeRegExp(set.estWaiting)}:\\s*[^\\n]*`,
+        "m",
+      ),
+    ];
+    for (const distanceBlockPattern of distanceBlockPatterns) {
+      if (distanceBlockPattern.test(text)) {
+        return text.replace(distanceBlockPattern, `\n${block}`);
+      }
     }
   }
 

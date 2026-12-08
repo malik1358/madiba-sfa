@@ -104,7 +104,7 @@ test("buildOrderWhatsappSummary includes avg days to pay with blank lines around
     analytics: { paymentBehavior: { avgDaysToPay: 80, avgDaysToPay6m: 60 } },
   });
 
-  assert.match(summary, /PDF attached\.\n\nAvg days to pay: 80\n6-month avg: 60\n\nGPS:/);
+  assert.match(summary, /PDF attached\.\n\nAvg days to pay: 80\n6-month avg: 60\n\nDistance from customer:/);
 });
 
 test("buildFieldVisitWhatsappSummary includes avg days to pay with blank lines around it", () => {
@@ -122,7 +122,7 @@ test("buildFieldVisitWhatsappSummary includes avg days to pay with blank lines a
     avgDaysToPay: { avgDaysToPay: 45, avgDaysToPay6m: 30 },
   });
 
-  assert.match(summary, /Total: 100\n\nAvg days to pay: 45\n6-month avg: 30\n\nGPS:/);
+  assert.match(summary, /Total: 100\n\nAvg days to pay: 45\n6-month avg: 30\n\nDistance from customer:/);
 });
 
 test("buildFieldVisitWhatsappSummary reads avg days from customer local fields", () => {
@@ -141,7 +141,7 @@ test("buildFieldVisitWhatsappSummary reads avg days from customer local fields",
     salesmanName: "ABADALLA ANTHANATH",
   });
 
-  assert.match(summary, /Total: 69,088\.5\n\nAvg days to pay: 58\n6-month avg: 41\n\nGPS:/);
+  assert.match(summary, /Total: 69,088\.5\n\nAvg days to pay: 58\n6-month avg: 41\n\nDistance from customer:/);
 });
 
 test("buildCollectionVisitSummary includes avg days to pay with blank lines around it", () => {
@@ -168,7 +168,7 @@ test("buildCollectionVisitSummary includes avg days to pay with blank lines arou
   );
 
   assert.match(summary, /Visit date\/time: 30\/08\/2026, 11:15/);
-  assert.match(summary, />120: 0\n\nAvg days to pay: 80\n6-month avg: 55\n\nGPS:/);
+  assert.match(summary, />120: 0\n\nAvg days to pay: 80\n6-month avg: 55\n\nDistance from customer:/);
 });
 
 test("WhatsApp avg days uses the amount-weighted figure and skips cash vouchers", () => {

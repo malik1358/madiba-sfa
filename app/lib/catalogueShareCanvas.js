@@ -9,6 +9,7 @@ const ROLE_SIZE = {
   packing: 32,
   unit: 28,
   price: 54,
+  basePrice: 32,
   was: 28,
   discount: 28,
   meta: 26,
@@ -115,7 +116,7 @@ export async function renderCatalogueShareJpeg({
     context.direction = lineRtl ? "rtl" : "ltr";
     context.textAlign = lineRtl ? "right" : "left";
     context.font = `${line.role === "name" || line.role === "price" ? 700 : 500} ${line.size}px ${FONT_FAMILY}`;
-    context.fillStyle = line.role === "price" ? "#fff4c2" : "#ffffff";
+    context.fillStyle = line.role === "price" || line.role === "basePrice" ? "#fff4c2" : "#ffffff";
     context.fillText(line.text, x, y);
     if (line.role === "was") {
       const textWidth = context.measureText(line.text).width;

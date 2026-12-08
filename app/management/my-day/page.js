@@ -30,11 +30,13 @@ import {
 } from "../../lib/prospects";
 import {
   applyLatestVisitFromLogRow,
+  applySchedulesToVisitStatusRows,
   MY_DAY_ATTENDANCE_ENTRY_TYPES,
   MY_DAY_VISIT_REPORT_LIMIT,
   seedScheduleMapsFromLatestReports,
   visitReportsSinceIso,
 } from "../../lib/myDayPlannerLoad";
+import { fetchMyDayVisitSchedules } from "../../lib/myDayVisitSchedulesClient";
 import { isVisitStatusCustomer, removeDuplicateNameCodeCustomers } from "./customerEligibility";
 import { daysSinceKsaDate } from "../../lib/latestCustomerVisits.js";
 import { buildProspectScheduleRows, filterAndRankVisitCustomers, mergePlannedVisitRows, splitVisitCustomersByOutstanding, visitScheduleSalesmanKey } from "./visitPriority";
@@ -630,11 +632,25 @@ export default function MyDayPage({ mode = "default" } = {}) {
         if (cachedSnapshot) {
           setSummary(cachedSnapshot.summary || summary);
           setRouteRows(cachedSnapshot.routeRows || []);
-          setVisitStatusRows((cachedSnapshot.visitStatusRows || []).map(withVisitLastInvoice));
+          const cachedVisitRows = (cachedSnapshot.visitStatusRows || []).map(withVisitLastInvoice);
+          setVisitStatusRows(cachedVisitRows);
           setInactiveCustomers(cachedSnapshot.inactiveCustomers || []);
           setProspectScheduleRows(cachedSnapshot.prospectScheduleRows || []);
           setLoading(false);
           setRefreshing(true);
+          // Fast path: attach Planned Visits schedules even when the heavy
+          // customers refresh is still running or later times out.
+          void fetchMyDayVisitSchedules(
+            session.access_token,
+            cachedVisitRows.map((row) => row.customer_code),
+          )
+            .then((schedules) => {
+              if (!schedules.length) return;
+              setVisitStatusRows(
+                applySchedulesToVisitStatusRows(cachedVisitRows, schedules).map(withVisitLastInvoice),
+              );
+            })
+            .catch(() => {});
         } else {
           await waitForMobileSnapshotHydration(session.user.id);
         }
@@ -716,6 +732,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
           visibilityPayload,
           routeRes,
           openProspectCustomers,
+          visitSchedules,
         ] = await Promise.all([
           todaySalesQuery,
           pendingOrdersQuery,
@@ -726,9 +743,18 @@ export default function MyDayPage({ mode = "default" } = {}) {
             includeLatestNearVisit: true,
             includeVisitSchedule: true,
             forceRefresh: true,
-          }).then((result) => result.data),
+          }).then((result) => result.data).catch(() => (
+            // Near-visit enrichment can time out on field networks; keep going
+            // with cache / lighter payload so Planned Visits can still load.
+            fetchVisibleCustomersCached(session.access_token, scope, {
+              enriched: true,
+              includeVisitSchedule: true,
+              forceRefresh: false,
+            }).then((result) => result.data)
+          )),
           routeQuery,
           loadOpenProspectCustomers(session.access_token).catch(() => []),
+          fetchMyDayVisitSchedules(session.access_token, []).catch(() => []),
         ]);
 
         if (todaySalesRes.error) throw todaySalesRes.error;
@@ -881,13 +907,18 @@ export default function MyDayPage({ mode = "default" } = {}) {
         const nextVisitByCustomer = new Map();
         const scheduleMetaByCustomer = new Map();
 
-        // Service-role schedules from /api/customers/visible (visit_report_latest).
-        // Browser RLS blocks salesmen from reading system_settings directly.
+        // Service-role schedules from /api/my-day/visit-schedules (and optional
+        // fields on visible customers). Browser RLS blocks salesmen from reading
+        // system_settings directly, and the heavy customers refresh can time out.
         seedScheduleMapsFromLatestReports(
           latestVisitByCustomer,
           nextVisitByCustomer,
           scheduleMetaByCustomer,
-          [...scopedCustomerRows, ...(openProspectCustomers || [])],
+          [
+            ...(visitSchedules || []),
+            ...scopedCustomerRows,
+            ...(openProspectCustomers || []),
+          ],
           getSortTimestamp,
         );
 

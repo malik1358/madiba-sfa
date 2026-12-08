@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   applyLatestVisitFromLogRow,
+  applySchedulesToVisitStatusRows,
   MY_DAY_VISIT_REPORT_LIMIT,
   parseVisitReportLatestSchedule,
   seedScheduleMapsFromLatestReports,
@@ -138,6 +139,28 @@ test("seedScheduleMapsFromLatestReports fills Planned Visits when activity-log s
 
   assert.equal(planned.length, 1);
   assert.equal(planned[0].customer_code, "1641");
+});
+
+test("applySchedulesToVisitStatusRows patches next_visit_at onto cached My Day rows", () => {
+  const patched = applySchedulesToVisitStatusRows(
+    [{ customer_code: "1641", customer_name: "Naseem", next_visit_at: null }],
+    [{
+      customer_code: "1641",
+      next_visit_at: "2026-12-08",
+      scheduled_by_user_id: "user-belal",
+      scheduled_at: "2026-12-05T09:51:51.692Z",
+      latest_visit_report_at: "2026-12-05T09:51:51.692Z",
+    }],
+  );
+
+  assert.equal(patched[0].next_visit_at, "2026-12-08");
+  assert.equal(patched[0].scheduled_by_user_id, "user-belal");
+  const planned = mergePlannedVisitRows(
+    patched,
+    [],
+    (row) => Boolean(String(row?.next_visit_at || "").trim()),
+  );
+  assert.equal(planned.length, 1);
 });
 
 test("newer activity-log visits override seeded visit_report_latest schedules", () => {

@@ -348,6 +348,64 @@ export function syncStackedHeaderSticky(table) {
   return true;
 }
 
+function cellNumericTotalValue(cell) {
+  if (!cell) return null;
+  if (cell.dataset?.sortValue != null && String(cell.dataset.sortValue).trim() !== "") {
+    const fromSort = Number(cell.dataset.sortValue);
+    if (Number.isFinite(fromSort)) return fromSort;
+  }
+  return sortableNumber(cell.innerText || cell.textContent);
+}
+
+function formatFooterTotalAmount(value) {
+  return Number(value || 0).toLocaleString("en-SA", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
+/** Rebuild tfoot Total row amounts/count from rows still visible after column filters. */
+export function syncTableFooterTotalsFromVisibleRows(table) {
+  if (!table) return false;
+  const footerRow = table.querySelector(":scope > tfoot tr.moduleBiTotalRow")
+    || table.querySelector(":scope > tfoot tr");
+  if (!footerRow) return false;
+
+  const visibleGroups = groupTableBodyRows(table).filter((group) => {
+    if (isFilteredOutTableRow(group.primary)) return false;
+    if (isPinnedFilterRow(group)) return false;
+    if (group.primaryCells.length === 1 && Number(group.primaryCells[0]?.colSpan || 1) > 1) return false;
+    return true;
+  });
+
+  let columnIndex = 0;
+  [...footerRow.cells].forEach((footCell) => {
+    const span = Math.max(1, Number(footCell.colSpan || 1));
+    if (span === 1 && footCell.classList?.contains?.("moduleBiTotalCol")) {
+      let sum = 0;
+      let sawNumeric = false;
+      visibleGroups.forEach((group) => {
+        const value = cellNumericTotalValue(group.primaryCells[columnIndex]);
+        if (value == null) return;
+        sum += value;
+        sawNumeric = true;
+      });
+      if (sawNumeric) {
+        const formatted = formatFooterTotalAmount(sum);
+        const strong = footCell.querySelector("strong");
+        if (strong) strong.textContent = formatted;
+        else footCell.textContent = formatted;
+      }
+    }
+    columnIndex += span;
+  });
+
+  const countNode = footerRow.cells[0]?.querySelector?.(".moduleCode");
+  if (countNode) countNode.textContent = String(visibleGroups.length);
+
+  return true;
+}
+
 export function applyColumnFiltersToTable(table, filterTexts) {
   if (!table) return 0;
   const groups = groupTableBodyRows(table);
@@ -367,5 +425,6 @@ export function applyColumnFiltersToTable(table, filterTexts) {
     }
   });
 
+  syncTableFooterTotalsFromVisibleRows(table);
   return shown;
 }

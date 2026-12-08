@@ -8,6 +8,7 @@ import {
   sortTableRowGroups,
   shouldShowTableRowGroup,
   syncStackedHeaderSticky,
+  syncTableFooterTotalsFromVisibleRows,
   tableHasCustomHeaderFilters,
   textMatchesColumnFilter,
 } from "../app/lib/tableColumnFilter.js";
@@ -210,6 +211,51 @@ test("amount-plus-delta cells sort by the amount, not the percent text", () => {
     sortTableRowGroups([up, plain, down], 0, "desc"),
     [plain, up, down],
   );
+});
+
+test("footer totals follow visible body rows after column filters", () => {
+  const visible = {
+    hidden: false,
+    classList: { contains: () => false },
+    querySelectorAll: () => [
+      { innerText: "Cust", dataset: {} },
+      { innerText: "1,000.5", dataset: { sortValue: "1000.5" } },
+    ],
+  };
+  const hidden = {
+    hidden: true,
+    classList: { contains: (name) => name === "moduleTableRowFilteredOut" },
+    querySelectorAll: () => [
+      { innerText: "Hidden", dataset: {} },
+      { innerText: "9,000", dataset: { sortValue: "9000" } },
+    ],
+  };
+  const strong = { textContent: "0" };
+  const count = { textContent: "2" };
+  const footerRow = {
+    cells: [
+      { colSpan: 1, classList: { contains: () => false }, querySelector: (sel) => (sel === ".moduleCode" ? count : null) },
+      {
+        colSpan: 1,
+        classList: { contains: (name) => name === "moduleBiTotalCol" },
+        querySelector: (sel) => (sel === "strong" ? strong : null),
+      },
+    ],
+  };
+  const table = {
+    querySelector(selector) {
+      if (selector === ":scope > tfoot tr.moduleBiTotalRow" || selector === ":scope > tfoot tr") return footerRow;
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector === ":scope > tbody > tr") return [visible, hidden];
+      return [];
+    },
+  };
+
+  assert.equal(syncTableFooterTotalsFromVisibleRows(table), true);
+  assert.equal(strong.textContent, "1,000.5");
+  assert.equal(count.textContent, "1");
 });
 
 test("empty expand/action headers are not sortable", () => {

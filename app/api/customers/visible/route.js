@@ -39,6 +39,7 @@ import { dedupeCustomerMasterRows } from "../../../lib/customerMasterQuery.js";
 import { applyCustomerSalesmanScopeFilter } from "../../../lib/customerSalesmanAssignment.js";
 import { buildSalesMixByCustomer, excludeBuildingMaterialCustomers } from "../../../lib/buildingMaterialCustomerFilter.js";
 import { loadLatestNearVisitDatesByCustomer } from "../../../lib/latestCustomerVisits.js";
+import { loadVisitSchedulesFromLatestReports } from "../../../lib/myDayPlannerLoad.js";
 import { managementRoleIgnoresAuthUserListFailure } from "../../../lib/customersVisibleScope.js";
 
 export const runtime = "nodejs";
@@ -800,6 +801,7 @@ export async function GET(request) {
     const includeInactive = searchParams.get("includeInactive") === "1";
     const excludeBuildingMaterial = searchParams.get("excludeBuildingMaterial") === "1";
     const includeLatestNearVisit = searchParams.get("includeLatestNearVisit") === "1";
+    const includeVisitSchedule = searchParams.get("includeVisitSchedule") === "1";
 
     let {
       customers: responseCustomers,
@@ -826,6 +828,41 @@ export async function GET(request) {
         inactiveCustomers = inactiveCustomers.map(attachLatestVisit);
       } catch {
         warnings.push("latest-near-visit-unavailable");
+      }
+    }
+
+    if (includeVisitSchedule) {
+      try {
+        const schedules = await loadVisitSchedulesFromLatestReports(admin, [
+          ...responseCustomers,
+          ...inactiveCustomers,
+        ]);
+        const scheduleByCode = new Map(
+          schedules.map((schedule) => [normalizeCode(schedule.customer_code), schedule]),
+        );
+        const attachSchedule = (customer) => {
+          const schedule = scheduleByCode.get(normalizeCode(customer?.customer_code));
+          if (!schedule) {
+            return {
+              ...customer,
+              next_visit_at: customer?.next_visit_at || null,
+              scheduled_by_user_id: customer?.scheduled_by_user_id || null,
+              scheduled_at: customer?.scheduled_at || null,
+              latest_visit_report_at: customer?.latest_visit_report_at || null,
+            };
+          }
+          return {
+            ...customer,
+            next_visit_at: schedule.next_visit_at || null,
+            scheduled_by_user_id: schedule.scheduled_by_user_id || null,
+            scheduled_at: schedule.scheduled_at || null,
+            latest_visit_report_at: schedule.latest_visit_report_at || null,
+          };
+        };
+        responseCustomers = responseCustomers.map(attachSchedule);
+        inactiveCustomers = inactiveCustomers.map(attachSchedule);
+      } catch {
+        warnings.push("visit-schedule-unavailable");
       }
     }
 

@@ -46,10 +46,18 @@ function scopeCacheKey(userId) {
   return `scope:v2:${String(userId || "").trim()}`;
 }
 
-function customersCacheKey(scope, enriched = false, includeInactive = false) {
-  const prefix = enriched ? "customers:visible:enriched:v9" : "customers:visible:basic:v5";
+function customersCacheKey(
+  scope,
+  enriched = false,
+  includeInactive = false,
+  { includeLatestNearVisit = false, includeVisitSchedule = false } = {},
+) {
+  // v10: My Day schedule fields (next_visit_at) from visit_report_latest.
+  const prefix = enriched ? "customers:visible:enriched:v10" : "customers:visible:basic:v5";
   const inactiveSuffix = includeInactive ? ":with-inactive" : "";
-  return `${prefix}${inactiveSuffix}:${buildScopeHash(scope)}`;
+  const nearVisitSuffix = includeLatestNearVisit ? ":near-visit" : "";
+  const scheduleSuffix = includeVisitSchedule ? ":visit-schedule" : "";
+  return `${prefix}${inactiveSuffix}${nearVisitSuffix}${scheduleSuffix}:${buildScopeHash(scope)}`;
 }
 
 function customerHistoryCacheKey(scope, customerCode, { fullHistory = false } = {}) {
@@ -266,6 +274,7 @@ async function fetchVisibleCustomersNetwork(accessToken, {
   enriched = false,
   includeInactive = false,
   includeLatestNearVisit = false,
+  includeVisitSchedule = false,
 } = {}) {
   const params = new URLSearchParams();
   if (enriched) {
@@ -277,6 +286,9 @@ async function fetchVisibleCustomersNetwork(accessToken, {
   }
   if (includeLatestNearVisit) {
     params.set("includeLatestNearVisit", "1");
+  }
+  if (includeVisitSchedule) {
+    params.set("includeVisitSchedule", "1");
   }
   const query = params.toString() ? `?${params.toString()}` : "";
   const response = await fetch(`/api/customers/visible${query}`, {
@@ -437,12 +449,21 @@ export async function fetchVisibleCustomersCached(accessToken, scope, options = 
   const enriched = Boolean(options.enriched);
   const includeInactive = Boolean(options.includeInactive);
   const includeLatestNearVisit = Boolean(options.includeLatestNearVisit);
+  const includeVisitSchedule = Boolean(options.includeVisitSchedule);
   const ttlMs = enriched ? CACHE_TTL.customersEnrichedMs : CACHE_TTL.customersBasicMs;
 
   return fetchWithLocalCache(
-    customersCacheKey(scope, enriched, includeInactive),
+    customersCacheKey(scope, enriched, includeInactive, {
+      includeLatestNearVisit,
+      includeVisitSchedule,
+    }),
     ttlMs,
-    () => fetchVisibleCustomersNetwork(accessToken, { enriched, includeInactive, includeLatestNearVisit }),
+    () => fetchVisibleCustomersNetwork(accessToken, {
+      enriched,
+      includeInactive,
+      includeLatestNearVisit,
+      includeVisitSchedule,
+    }),
     {
       onUpdate: options.onUpdate,
       forceRefresh: Boolean(options.forceRefresh),

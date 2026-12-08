@@ -131,6 +131,29 @@ export function applyLatestVisitFromLogRow(
   }
 }
 
+/** Merge service-role schedule rows onto My Day visit-status rows (in place copy). */
+export function applySchedulesToVisitStatusRows(rows = [], schedules = []) {
+  const scheduleByCode = new Map(
+    (schedules || [])
+      .map((schedule) => [normalizeCustomerCode(schedule?.customer_code), schedule])
+      .filter(([code]) => Boolean(code)),
+  );
+  if (!scheduleByCode.size) return rows || [];
+
+  return (rows || []).map((row) => {
+    const code = normalizeCustomerCode(row?.customer_code);
+    const schedule = scheduleByCode.get(code);
+    if (!schedule) return row;
+    return {
+      ...row,
+      next_visit_at: schedule.next_visit_at || null,
+      scheduled_by_user_id: schedule.scheduled_by_user_id || row.scheduled_by_user_id || null,
+      scheduled_at: schedule.scheduled_at || row.scheduled_at || null,
+      latest_visit_report_at: schedule.latest_visit_report_at || row.latest_visit_report_at || null,
+    };
+  });
+}
+
 export async function loadVisitSchedulesFromLatestReports(admin, customers = []) {
   const codes = [...new Set(
     (customers || [])

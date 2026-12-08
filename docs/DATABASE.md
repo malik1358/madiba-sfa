@@ -118,7 +118,7 @@ Confirmed field prompt overwrites additionally use text sources `salesman_accept
 
 Field visit reports used by the current UI are also stored in `system_settings`:
 
-- `visit_report_latest:<customer code>` — latest field report JSON, including `next_visit_at`. My Day Planned Visits reads these through `/api/customers/visible?includeVisitSchedule=1` (service role); `system_settings` RLS is management-only, so salesmen cannot load them from the browser client.
+- `visit_report_latest:<customer code>` — latest field report JSON, including `next_visit_at`. My Day Planned Visits reads these through `/api/my-day/visit-schedules` and `/api/customers/visible?includeVisitSchedule=1` (service role); `system_settings` RLS is management-only, so salesmen cannot load them from the browser client.
 - `visit_report_history:<customer code>:<timestamp>`
 
 `daily_activity_logs`: `user_id`, `entry_type`, `note` (often JSON text), `created_at`. There is no separate attendance table. Known `entry_type` values in `app/lib/workdayActivity.js`:

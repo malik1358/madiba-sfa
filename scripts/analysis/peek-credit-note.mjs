@@ -143,31 +143,29 @@ async function main() {
       .order("id", { ascending: true }),
   );
 
-  const nearbyCreditNotes = await pageQuery(() =>
-    admin
-      .from("active_sales")
-      .select(selectCols)
-      .eq("customer_code", CUSTOMER)
-      .ilike("voucher_type", "%credit%")
-      .order("transaction_date", { ascending: false })
-      .limit(40),
-  );
+  const { data: nearbyCreditNotes, error: nearbyError } = await admin
+    .from("active_sales")
+    .select(selectCols)
+    .eq("customer_code", CUSTOMER)
+    .ilike("voucher_type", "%credit%")
+    .order("transaction_date", { ascending: false })
+    .limit(40);
+  if (nearbyError) throw nearbyError;
 
-  const recentNumericCns = await pageQuery(() =>
-    admin
-      .from("active_sales")
-      .select("voucher_number,transaction_date,voucher_type,reference,sales_amount,quantity")
-      .eq("customer_code", CUSTOMER)
-      .in("voucher_number", ["880", "881", "882", "883", "884", "885", "886", "887", "888", "889", "890"])
-      .order("voucher_number", { ascending: true }),
-  );
+  const { data: recentNumericCns, error: recentError } = await admin
+    .from("active_sales")
+    .select("voucher_number,transaction_date,voucher_type,reference,sales_amount,quantity,import_batch_id,customer_code")
+    .eq("customer_code", CUSTOMER)
+    .in("voucher_number", ["880", "881", "882", "883", "884", "885", "886", "887", "888", "889", "890"])
+    .order("voucher_number", { ascending: true });
+  if (recentError) throw recentError;
 
   const batchIds = [...new Set(rawAnyCustomer.map((row) => row.import_batch_id).filter(Boolean))];
   let batches = [];
   if (batchIds.length) {
     const { data, error } = await admin
       .from("import_batches")
-      .select("id,status,source_name,created_at,completed_at,total_rows")
+      .select("id,status,file_name,created_at,completed_at,total_rows")
       .in("id", batchIds);
     if (error) throw error;
     batches = data || [];

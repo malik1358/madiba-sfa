@@ -3,8 +3,15 @@ name: Invoice upload gaps analysis
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: today = current KSA day; days = rolling look-back
+        type: choice
+        options:
+          - today
+          - days
+        default: today
       days:
-        description: Look-back window in days
+        description: Look-back window in days (when mode=days)
         required: false
         default: "4"
 
@@ -23,6 +30,7 @@ jobs:
     env:
       BACKUP_SUPABASE_URL: ${{ vars.BACKUP_SUPABASE_URL }}
       BACKUP_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BACKUP_SUPABASE_SERVICE_ROLE_KEY }}
+      MODE: ${{ inputs.mode || 'today' }}
       DAYS: ${{ inputs.days || '4' }}
     steps:
       - uses: actions/checkout@v5
@@ -50,17 +58,23 @@ jobs:
           const data = JSON.parse(fs.readFileSync("gaps.json", "utf8"));
           console.log(JSON.stringify({
             window: data.window,
+            currentlyPendingInvoiceCreation: data.currentlyPendingInvoiceCreation,
             matchedProfiles: data.matchedProfiles,
             totalUploads: data.totalUploads,
             people: (data.people || []).map((p) => ({
               person: p.person,
               code: p.salesmanCode,
               uploads: p.uploadCount,
-              gaps: p.gapCount,
-              avg: p.avgGap,
-              median: p.medianGap,
-              min: p.minGap,
-              max: p.maxGap,
+              lastEver: p.lastUploadEverKsa,
+              lastEverOrder: p.lastUploadEverOrder,
+              lastInWindow: p.lastUploadInWindowKsa,
+              busyGaps: p.busyOnly?.gapCount,
+              busyAvg: p.busyOnly?.avgGap,
+              busyMedian: p.busyOnly?.medianGap,
+              busyMin: p.busyOnly?.minGap,
+              busyMax: p.busyOnly?.maxGap,
+              excludedIdleGaps: p.excludedGapCount,
+              timeline: p.timeline,
             })),
           }, null, 2));
           EOF

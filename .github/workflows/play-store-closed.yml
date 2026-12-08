@@ -37,11 +37,6 @@ jobs:
           code=$((50000 + ${{ github.run_number }}))
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "name=1.0.$code" >> "$GITHUB_OUTPUT"
-          if [ "${{ inputs.status }}" = "draft" ]; then
-            echo "changes_not_sent=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changes_not_sent=false" >> "$GITHUB_OUTPUT"
-          fi
           echo "Closed testing versionCode=$code versionName=1.0.$code status=${{ inputs.status }}"
 
       - name: Checkout
@@ -124,5 +119,6 @@ jobs:
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
           track: alpha
           status: ${{ inputs.status }}
-          changesNotSentForReview: ${{ steps.version.outputs.changes_not_sent }}
+          # Do not set changesNotSentForReview — this listing auto-sends changes for
+          # review and Play rejects the query parameter when it is present.
           whatsNewDirectory: android/play-whatsnew

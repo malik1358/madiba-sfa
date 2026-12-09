@@ -26,9 +26,60 @@ let activeUserId = null;
 let cycleInFlight = false;
 let appStateListener = null;
 let visibilityListener = null;
+let nativeGpsServiceActive = false;
 
 export const NATIVE_WORKDAY_READY_EVENT = "madiba-workday-ready";
 export const NATIVE_WORKDAY_STOP_EVENT = "madiba-workday-stop";
+
+async function getNativeGpsTrackerPlugin() {
+  try {
+    const { Capacitor, registerPlugin } = await import("@capacitor/core");
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return null;
+    if (!Capacitor.isPluginAvailable("NativeGpsTracker")) return null;
+    return registerPlugin("NativeGpsTracker");
+  } catch {
+    return null;
+  }
+}
+
+async function fetchNativeGpsToken(accessToken) {
+  const { response, payload } = await fetchJsonWithTimeout(
+    "/api/gps-ping/token",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+    },
+    15000,
+  );
+  if (!response.ok || !payload?.success) return null;
+  if (payload.skipped || !payload.token) return null;
+  return payload;
+}
+
+async function startNativeAndroidGpsService(userId) {
+  const plugin = await getNativeGpsTrackerPlugin();
+  if (!plugin) return false;
+
+  const supabase = getSupabaseClient();
+  if (!supabase) return false;
+
+  const session = await resolveAuthSession(supabase, 8000);
+  if (!session?.access_token || session.user?.id !== userId) return false;
+
+  const tokenPayload = await fetchNativeGpsToken(session.access_token);
+  if (!tokenPayload?.token) return false;
+
+  const apiUrl = `${window.location.origin}/api/gps-ping`;
+  await plugin.start({
+    token: tokenPayload.token,
+    apiUrl,
+    intervalMs: Number(tokenPayload.interval_ms) || 15 * 60 * 1000,
+  });
+  return true;
+}
 
 export async function isNativeAndroidPlatform() {
   if (typeof window === "undefined") return false;
@@ -320,12 +371,15 @@ async function runTrackingCycle(userId) {
     }
 
     const now = Date.now();
-    if (shouldCaptureIdleGpsPing({
-      now,
-      lastActivityTs,
-      lastGpsPingTs,
-      idleMs: BACKGROUND_GPS_IDLE_MS,
-    })) {
+    if (
+      !nativeGpsServiceActive
+      && shouldCaptureIdleGpsPing({
+        now,
+        lastActivityTs,
+        lastGpsPingTs,
+        idleMs: BACKGROUND_GPS_IDLE_MS,
+      })
+    ) {
       const location = await captureNativeLocation();
       const saved = await postGpsPing(session.access_token, location);
       if (saved) {
@@ -412,7 +466,10 @@ export async function startNativeFieldTracking(userId) {
   activeUserId = userId;
 
   await ensureNativePermissions();
-  await startForegroundServiceNotification();
+  nativeGpsServiceActive = await startNativeAndroidGpsService(userId).catch(() => false);
+  if (!nativeGpsServiceActive) {
+    await startForegroundServiceNotification();
+  }
   await registerPushNotifications(userId);
   await installResumeListeners(userId);
 
@@ -439,8 +496,18 @@ export async function stopNativeFieldTracking() {
   }
 
   activeUserId = null;
+  nativeGpsServiceActive = false;
 
   if (!(await isNativeAndroidPlatform())) return;
+
+  try {
+    const plugin = await getNativeGpsTrackerPlugin();
+    if (plugin) {
+      await plugin.stop();
+    }
+  } catch {
+    // Ignore native GPS tracker stop failures.
+  }
 
   try {
     const { ForegroundService } = await import("@capawesome-team/capacitor-android-foreground-service");

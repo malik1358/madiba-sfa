@@ -2,6 +2,11 @@ import { createClient } from "@supabase/supabase-js";
 import { buildGpsActivityNote, normalizeGpsCapturePlatform } from "../../lib/geo.js";
 import { shouldRequireTransactionGps } from "../../lib/moduleAccess.js";
 import {
+  NATIVE_GPS_MIN_SPACING_MS,
+  isNativeGpsToken,
+  verifyNativeGpsToken,
+} from "../../lib/nativeGpsToken.js";
+import {
   isWithinActiveWorkSession,
   ksaDayBounds,
   getKsaDateString,
@@ -18,17 +23,34 @@ function normalizeRole(value) {
 async function getAuthUser(request) {
   const authHeader = request.headers.get("authorization") || "";
   if (!authHeader.startsWith("Bearer ")) {
-    throw new Error("No authorization header provided");
+    const err = new Error("No authorization header provided");
+    err.status = 401;
+    throw err;
   }
 
-  const token = authHeader.slice(7);
+  const token = authHeader.slice(7).trim();
+  if (isNativeGpsToken(token)) {
+    const secret = process.env.NATIVE_GPS_TOKEN_SECRET || serviceKey;
+    const verified = verifyNativeGpsToken(token, { secret });
+    if (!verified.valid) {
+      const err = new Error(`Invalid native GPS token (${verified.reason})`);
+      err.status = 401;
+      throw err;
+    }
+    return { id: verified.userId, viaNativeToken: true };
+  }
+
   const supabase = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
 
   const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) throw new Error("Unable to verify user session");
+  if (error || !user) {
+    const err = new Error("Unable to verify user session");
+    err.status = 401;
+    throw err;
+  }
   return user;
 }
 
@@ -111,13 +133,20 @@ export async function POST(request) {
 
     const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select("role")
+      .select("role,is_active")
       .eq("id", user.id)
       .maybeSingle();
 
     if (profileError) throw profileError;
+    if (profile?.is_active === false) {
+      return Response.json({ success: true, skipped: true, reason: "user_inactive" });
+    }
     if (!shouldRequireTransactionGps(normalizeRole(profile?.role))) {
       return Response.json({ success: true, skipped: true, reason: "role_exempt" });
+    }
+
+    if (await hasEndedWorkday(admin, user.id)) {
+      return Response.json({ success: true, skipped: true, reason: "workday_ended" });
     }
 
     const workSession = await loadActiveWorkSession(admin, user.id);
@@ -125,11 +154,17 @@ export async function POST(request) {
       return Response.json({ success: true, skipped: true, reason: "outside_active_work_session" });
     }
 
-    if (await hasEndedWorkday(admin, user.id)) {
-      return Response.json({ success: true, skipped: true, reason: "workday_ended" });
+    const source = String(body?.source || "native_idle").trim() || "native_idle";
+    const latestPingRow = [...(workSession.userLogs || [])]
+      .reverse()
+      .find((row) => row.entry_type === "GPS_PING");
+    if (latestPingRow) {
+      const latestPingMs = logEventTimestamp(latestPingRow) || Date.parse(latestPingRow.created_at || "");
+      if (Number.isFinite(latestPingMs) && Date.now() - latestPingMs < NATIVE_GPS_MIN_SPACING_MS) {
+        return Response.json({ success: true, skipped: true, reason: "recent_ping_exists" });
+      }
     }
 
-    const source = String(body?.source || "native_idle").trim() || "native_idle";
     const platform = normalizeGpsCapturePlatform(body?.platform, source);
     const { error: insertError } = await admin.from("daily_activity_logs").insert({
       user_id: user.id,
@@ -144,9 +179,10 @@ export async function POST(request) {
       captured_at: new Date().toISOString(),
     });
   } catch (error) {
+    const status = Number(error?.status) || 400;
     return Response.json(
       { success: false, error: error.message || "Unable to save GPS ping." },
-      { status: 400 },
+      { status },
     );
   }
 }

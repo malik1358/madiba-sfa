@@ -355,7 +355,7 @@ Short version:
 - `npm run cap:sync` / `cap:open:android` need Android Studio.
 - Minimum version is enforced at login via env and `system_settings.android_apk_min_version_v1`.
 - Phones need Location → All the time, notifications, and Battery → Unrestricted before login/morning attendance.
-- Native idle GPS: every 5 minutes while running; save idle ping after 15 minutes without visit/order/collection. Inactivity lock-screen alert at 45 minutes, repeats every 15 minutes. Pauses during lunch.
+- Native background GPS: Android `FieldTrackingService` (`NativeGpsTracker` plugin) wakes via `AlarmManager` every 15 minutes even when the screen is off/minimized and posts to `/api/gps-ping` with a workday-scoped token from `/api/gps-ping/token` (older APKs fall back to the JS 5-minute/15-minute idle loop). Inactivity lock-screen alert at 45 minutes, repeats every 15 minutes. Pauses during lunch and stops on `END_OF_DAY`. Requires an APK rebuild for existing phones to get the native service.
 - Preserve this behavior unless the task explicitly changes Android/Capacitor.
 
 Do not commit keystores, `android/keystore.properties`, or paste server private keys into `google-services.json`. `android/app/google-services.json` is currently tracked as Firebase client config.

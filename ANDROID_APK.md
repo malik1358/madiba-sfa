@@ -26,9 +26,8 @@ The workflow also runs automatically when `android/` or Capacitor config changes
 
 While logged in during an active work session, the app will:
 
-- Show a persistent **â€œMADIBA field tracking activeâ€** notification (Android foreground service)
-- Check location every **5 minutes** while the app process is running, and save an **idle GPS ping** once **15 minutes pass with no visit/order/collection activity** (not a fixed ping every 15 minutes on the clock)
-- When Soyeb reopens the app after it was minimized, a **catch-up ping** runs immediately if the 15-minute idle threshold was already reached
+- Show a persistent **“MADIBA field tracking active”** notification (Android foreground service `FieldTrackingService`)
+- Wake every **15 minutes** natively via `AlarmManager` (even when the screen is locked or the app is minimized), fetch GPS via Android `LocationManager`, and post a `GPS_PING` during the active work session (requires **Battery → Unrestricted** and **Location → Allow all the time**; older APKs fall back to the WebView JS loop)
 - Show a **lock-screen alert** if no visit/order/collection is recorded for 45 minutes (repeats every 15 minutes while still idle)
 
 **Important:** Android may pause JavaScript timers when the screen is off or another app is in front. For reliable tracking, keep MADIBA open or return to it periodically, set **Battery â†’ Unrestricted**, and grant **Location â†’ Allow all the time**. Pings are also paused during **lunch break** (between Lunch out and Lunch in).

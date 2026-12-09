@@ -558,6 +558,124 @@ test("runInactivityEmailCycle reminds every 30 minutes when a field user has not
   assert.equal(sent.length, 2);
 });
 
+test("runInactivityEmailCycle sends no-activity alerts to the Grok Bot webhook instead of email", async () => {
+  const emailSent = [];
+  const webhookSent = [];
+  const logTable = createLogTable();
+  const cycleRows = [];
+  const cycleLoginAt = "2026-09-06T03:00:00.000Z";
+  const admin = {
+    from(table) {
+      if (table === "push_notification_log") return logTable;
+      if (table === "inactivity_email_cycle_log") return createCycleTable(cycleRows);
+      if (table === "profiles") {
+        return {
+          select() {
+            return {
+              in() {
+                return Promise.resolve({
+                  data: [
+                    { id: "u1", salesman_name: "Ahmed", salesman_code: "SM001", email: "ahmed@company.com", report_email: "" },
+                  ],
+                  error: null,
+                });
+              },
+            };
+          },
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    },
+  };
+
+  const options = {
+    env: {
+      GROK_BOT_WEBHOOK_URL: "https://api2.cursor.sh/automations/webhook/test-id",
+      GROK_BOT_WEBHOOK_SECRET: "Bearer test-token",
+    },
+    send: async (message) => {
+      emailSent.push(message);
+      return { provider: "test" };
+    },
+    sendGrokBot: async (config, message) => {
+      webhookSent.push({ config, message });
+      return { provider: "grok_bot", agentId: "agent-1" };
+    },
+    resolveChain: async () => [{ id: "boss" }],
+    loadActiveUsers: async () => ([
+      { userId: "u1", loginLog: { created_at: cycleLoginAt, note: JSON.stringify({ captured_at: cycleLoginAt }) } },
+    ]),
+    loadActivity: async () => ({
+      logs: [visitAt("2026-09-06T03:10:00.000Z")],
+      collections: [],
+      orders: [],
+    }),
+    loadPendingLoginUsers: async () => [],
+  };
+
+  const first = await runInactivityEmailCycle(admin, {
+    ...options,
+    now: new Date("2026-09-06T05:30:00.000Z"),
+  });
+
+  assert.equal(first.sent, 1);
+  assert.equal(emailSent.length, 0);
+  assert.equal(webhookSent.length, 1);
+  assert.equal(webhookSent[0].config.authorization, "Bearer test-token");
+  assert.match(webhookSent[0].message.subject, /Ahmed \(SM001\)/);
+  assert.equal(first.details[0].provider, "grok_bot");
+  assert.equal(cycleRows[0].sent, 1);
+
+  const second = await runInactivityEmailCycle(admin, {
+    ...options,
+    now: new Date("2026-09-06T05:40:00.000Z"),
+  });
+  assert.equal(second.details[0].reason, "already_sent");
+  assert.equal(webhookSent.length, 1);
+});
+
+test("runInactivityEmailCycle runs without SMTP when the Grok Bot webhook is configured", async () => {
+  const webhookSent = [];
+  const admin = {
+    from(table) {
+      if (table === "push_notification_log") return createLogTable();
+      if (table === "inactivity_email_cycle_log") return createCycleTable([]);
+      if (table === "profiles") {
+        return {
+          select() {
+            return { in: () => Promise.resolve({ data: [], error: null }) };
+          },
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    },
+  };
+
+  const result = await runInactivityEmailCycle(admin, {
+    env: {
+      GROK_BOT_WEBHOOK_URL: "https://api2.cursor.sh/automations/webhook/test-id",
+      GROK_BOT_WEBHOOK_SECRET: "Bearer test-token",
+    },
+    send: async () => {
+      throw new Error("should not send email");
+    },
+    sendGrokBot: async (config, message) => {
+      webhookSent.push(message);
+      return { provider: "grok_bot" };
+    },
+    now: new Date("2026-09-06T08:05:00.000Z"),
+    loadActiveUsers: async () => [],
+    loadActivity: async () => ({ logs: [], collections: [], orders: [] }),
+    loadPendingLoginUsers: async () => [{ userId: "u1" }],
+    resolveChain: async () => [],
+  });
+
+  assert.equal(result.skipped, false);
+  assert.equal(result.loginRemindersSent, 1);
+  assert.equal(webhookSent.length, 1);
+  assert.match(webhookSent[0].subject, /Not logged in by 11:00/);
+});
+
 test("attachInactivityEmailSendGaps measures minutes between emails for the same user", () => {
   const rows = attachInactivityEmailSendGaps([
     { userId: "u1", sentAt: "2026-09-09T07:05:00.000Z" },

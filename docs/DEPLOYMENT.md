@@ -213,7 +213,6 @@ Values belong in Vercel, GitHub Actions secrets, or a local `.env.local` that is
 | `NEXT_PUBLIC_COLLECTION_WHATSAPP_NUMBER` | Optional pre-filled WhatsApp number |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP. `SMTP_FROM` is required for SMTP and Resend |
 | `RESEND_API_KEY` | Alternative mail transport |
-| `GROK_BOT_WEBHOOK_URL`, `GROK_BOT_WEBHOOK_SECRET` | Grok Bot (Cursor Automation) incoming webhook for no-activity and not-logged-in-by-11:00 alerts. Secret is the full `Authorization: Bearer …` value (or just the token). When both are set, those two alert types are posted to the bot and not emailed. If either is missing, they fall back to email |
 | `DAILY_VISIT_REPORT_TO` | Extra visit-report inbox |
 | `DAILY_VISIT_REPORT_SEND_TO_USERS` | `false` sends only the extra inbox |
 | `DAILY_POTENTIAL_SALES_TARGETS_TO` | Optional comma-separated recipients for the separate daily full target digest, grouped by salesman |

@@ -20,7 +20,6 @@ const sampleReport = {
   summary: {
     dammamToRiyadhItems: 1,
     riyadhToDammamItems: 2,
-    riyadhToStoreItems: 3,
     storeToRiyadhItems: 1,
     storeStockItems: 4,
   },
@@ -58,19 +57,6 @@ const sampleReport = {
         totalCbm: 1.2,
       }],
       totalCbm: 1.2,
-    },
-    riyadhToStore: {
-      rows: [{
-        itemCode: "A003",
-        itemName: "Warehouse not store",
-        unit: "CTN",
-        sourceQty: 12,
-        destinationQty: 0,
-        suggestedQty: 5,
-        usedUnsoldMinimum: true,
-        totalCbm: 0.4,
-      }],
-      totalCbm: 0.4,
     },
     storeToRiyadh: {
       rows: [{
@@ -138,13 +124,16 @@ test("builds city and store digests with excel attachments", () => {
   assert.equal(messages[0].groupKey, "dammamRiyadh");
   assert.equal(messages[1].groupKey, "storeRiyadh");
   assert.match(messages[0].subject, /Dammam ↔ Riyadh/);
-  assert.match(messages[1].subject, /Store ↔ Riyadh/);
+  assert.match(messages[1].subject, /Store → Riyadh/);
   assert.match(messages[0].html, /In Dammam, not in Riyadh/);
-  assert.match(messages[1].html, /In Riyadh warehouse, not in Store/);
+  assert.match(messages[1].html, /In Store, not in Riyadh warehouse/);
+  assert.doesNotMatch(messages[1].html, /In Riyadh warehouse, not in Store/);
   assert.equal(messages[0].attachments.length, 1);
   assert.equal(messages[1].attachments.length, 1);
   assert.match(messages[0].attachments[0].filename, /dammamRiyadh/);
   assert.match(messages[1].attachments[0].filename, /storeRiyadh/);
+  const storeWb = XLSX.read(messages[1].attachments[0].content, { type: "buffer" });
+  assert.deepEqual(storeWb.SheetNames, ["Store to Riyadh"]);
 });
 
 test("excel attachment includes all report columns", () => {

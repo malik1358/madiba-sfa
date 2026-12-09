@@ -18,7 +18,6 @@ export const INTER_CITY_TRANSFER_UNSOLD_MIN_QTY = 5;
 export const INTER_CITY_TRANSFER_DIRECTIONS = {
   riyadhToDammam: { key: "riyadhToDammam", source: "riyadh", destination: "dammam" },
   dammamToRiyadh: { key: "dammamToRiyadh", source: "dammam", destination: "riyadh" },
-  riyadhToStore: { key: "riyadhToStore", source: "riyadh", destination: "store" },
   storeToRiyadh: { key: "storeToRiyadh", source: "store", destination: "riyadh" },
 };
 
@@ -161,14 +160,13 @@ export function stockQtyPositive(value) {
 
 /**
  * Items with stock in one place and none in the other:
- * Riyadh ↔ Dammam, Riyadh warehouse → Store (Dukan), and Store → Riyadh warehouse.
+ * Riyadh ↔ Dammam and Store → Riyadh warehouse (one-way return from Store).
  * Local/non-A0 item codes and building-material items (category or name pattern) are omitted.
- * @returns {{ riyadhToDammam: object[], dammamToRiyadh: object[], riyadhToStore: object[], storeToRiyadh: object[] }}
+ * @returns {{ riyadhToDammam: object[], dammamToRiyadh: object[], storeToRiyadh: object[] }}
  */
 export function findInterCityStockImbalances(stockRows = [], { categoryByCode = null } = {}) {
   const riyadhToDammam = [];
   const dammamToRiyadh = [];
-  const riyadhToStore = [];
   const storeToRiyadh = [];
   const categories = categoryByCode instanceof Map ? categoryByCode : null;
 
@@ -218,16 +216,6 @@ export function findInterCityStockImbalances(stockRows = [], { categoryByCode = 
         direction: INTER_CITY_TRANSFER_DIRECTIONS.dammamToRiyadh.key,
       });
     }
-    if (stockQtyPositive(riyadhWarehouseQty) && !stockQtyPositive(storeQty)) {
-      riyadhToStore.push({
-        ...base,
-        sourceCity: "riyadh",
-        destinationCity: "store",
-        sourceQty: riyadhWarehouseQty,
-        destinationQty: storeQty,
-        direction: INTER_CITY_TRANSFER_DIRECTIONS.riyadhToStore.key,
-      });
-    }
     if (stockQtyPositive(storeQty) && !stockQtyPositive(riyadhWarehouseQty)) {
       storeToRiyadh.push({
         ...base,
@@ -242,9 +230,8 @@ export function findInterCityStockImbalances(stockRows = [], { categoryByCode = 
 
   riyadhToDammam.sort((a, b) => a.itemCode.localeCompare(b.itemCode));
   dammamToRiyadh.sort((a, b) => a.itemCode.localeCompare(b.itemCode));
-  riyadhToStore.sort((a, b) => a.itemCode.localeCompare(b.itemCode));
   storeToRiyadh.sort((a, b) => a.itemCode.localeCompare(b.itemCode));
-  return { riyadhToDammam, dammamToRiyadh, riyadhToStore, storeToRiyadh };
+  return { riyadhToDammam, dammamToRiyadh, storeToRiyadh };
 }
 
 /**
@@ -492,7 +479,6 @@ export function buildInterCityStockTransferReport({
   const peaks = buildPeakWeeklySalesByItemCity(windowSaleRows);
   const riyadhToDammam = decorateInterCityTransferRows(imbalances.riyadhToDammam, peaks);
   const dammamToRiyadh = decorateInterCityTransferRows(imbalances.dammamToRiyadh, peaks);
-  const riyadhToStore = decorateInterCityTransferRows(imbalances.riyadhToStore, peaks);
   const storeToRiyadh = decorateInterCityTransferRows(imbalances.storeToRiyadh || [], peaks);
 
   const sumSuggested = (rows) => roundEodQty(
@@ -521,13 +507,6 @@ export function buildInterCityStockTransferReport({
         itemCount: dammamToRiyadh.length,
         suggestedTotalQty: sumSuggested(dammamToRiyadh),
       },
-      riyadhToStore: {
-        ...INTER_CITY_TRANSFER_DIRECTIONS.riyadhToStore,
-        label: "Riyadh → Store",
-        rows: riyadhToStore,
-        itemCount: riyadhToStore.length,
-        suggestedTotalQty: sumSuggested(riyadhToStore),
-      },
       storeToRiyadh: {
         ...INTER_CITY_TRANSFER_DIRECTIONS.storeToRiyadh,
         label: "Store → Riyadh",
@@ -539,11 +518,9 @@ export function buildInterCityStockTransferReport({
     summary: {
       riyadhToDammamItems: riyadhToDammam.length,
       dammamToRiyadhItems: dammamToRiyadh.length,
-      riyadhToStoreItems: riyadhToStore.length,
       storeToRiyadhItems: storeToRiyadh.length,
       riyadhToDammamSuggestedQty: sumSuggested(riyadhToDammam),
       dammamToRiyadhSuggestedQty: sumSuggested(dammamToRiyadh),
-      riyadhToStoreSuggestedQty: sumSuggested(riyadhToStore),
       storeToRiyadhSuggestedQty: sumSuggested(storeToRiyadh),
       riyadhStockItems: coverage.riyadhItems,
       dammamStockItems: coverage.dammamItems,
@@ -683,10 +660,6 @@ export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
     report.directions?.dammamToRiyadh?.rows || [],
     map,
   );
-  const riyadhToStore = applyMasterUnitsToInterCityRows(
-    report.directions?.riyadhToStore?.rows || [],
-    map,
-  );
   const storeToRiyadh = applyMasterUnitsToInterCityRows(
     report.directions?.storeToRiyadh?.rows || [],
     map,
@@ -710,12 +683,6 @@ export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
         itemCount: dammamToRiyadh.length,
         suggestedTotalQty: sumSuggested(dammamToRiyadh),
       },
-      riyadhToStore: {
-        ...report.directions?.riyadhToStore,
-        rows: riyadhToStore,
-        itemCount: riyadhToStore.length,
-        suggestedTotalQty: sumSuggested(riyadhToStore),
-      },
       storeToRiyadh: {
         ...report.directions?.storeToRiyadh,
         rows: storeToRiyadh,
@@ -729,9 +696,7 @@ export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
       dammamToRiyadhItems: dammamToRiyadh.length,
       riyadhToDammamSuggestedQty: sumSuggested(riyadhToDammam),
       dammamToRiyadhSuggestedQty: sumSuggested(dammamToRiyadh),
-      riyadhToStoreSuggestedQty: sumSuggested(riyadhToStore),
       storeToRiyadhSuggestedQty: sumSuggested(storeToRiyadh),
-      riyadhToStoreItems: riyadhToStore.length,
       storeToRiyadhItems: storeToRiyadh.length,
     },
   };
@@ -770,7 +735,6 @@ export function applyCbmToInterCityReport(report, cbmPerCtnMap = {}) {
   );
   const riyadhToDammam = decorate(report.directions?.riyadhToDammam?.rows);
   const dammamToRiyadh = decorate(report.directions?.dammamToRiyadh?.rows);
-  const riyadhToStore = decorate(report.directions?.riyadhToStore?.rows);
   const storeToRiyadh = decorate(report.directions?.storeToRiyadh?.rows);
   return {
     ...report,
@@ -786,11 +750,6 @@ export function applyCbmToInterCityReport(report, cbmPerCtnMap = {}) {
         rows: dammamToRiyadh,
         totalCbm: sumCbm(dammamToRiyadh),
       },
-      riyadhToStore: {
-        ...report.directions?.riyadhToStore,
-        rows: riyadhToStore,
-        totalCbm: sumCbm(riyadhToStore),
-      },
       storeToRiyadh: {
         ...report.directions?.storeToRiyadh,
         rows: storeToRiyadh,
@@ -801,7 +760,6 @@ export function applyCbmToInterCityReport(report, cbmPerCtnMap = {}) {
       ...report.summary,
       riyadhToDammamTotalCbm: sumCbm(riyadhToDammam),
       dammamToRiyadhTotalCbm: sumCbm(dammamToRiyadh),
-      riyadhToStoreTotalCbm: sumCbm(riyadhToStore),
       storeToRiyadhTotalCbm: sumCbm(storeToRiyadh),
     },
   };

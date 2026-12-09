@@ -15,8 +15,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Inter-city Stock Transfer", ar: "نقل المخزون بين المدن" },
   subtitle: {
-    en: "Catalogue items with stock in Riyadh but not Dammam (and vice versa), plus Riyadh warehouse ↔ Store (Dukan) gaps. Quantities show in cartons (master units) when a conversion exists. Peak weekly sales use the last 5 weeks (Store has no voucher sales — Store peak stays 0 / unsold min, not Riyadh’s peak). Suggested transfer covers ≥15 days at the destination, but the source keeps ≥30 days of its own peak weekly sales when it has pace; never-sold destinations get a minimum of 5. Blocked / under-30 source-cover zeros are hidden; blank source cover (no sales pace) with a positive suggestion stays listed. On warehouse↔Store tabs, Riyadh qty is warehouse only. CBM = cartons × CBM/Ctn (costing sheet column F). Building materials excluded.",
-    ar: "أصناف الكتالوج المتوفرة في الرياض وغير المتوفرة في الدمام (والعكس)، بالإضافة إلى فجوات مستودع الرياض ↔ المتجر (الدكان). الكميات بالكراتين عند توفر التحويل. أعلى مبيعات أسبوعية خلال آخر 5 أسابيع (المتجر بلا قسائم — ذروة المتجر 0 / حد أدنى لغير المباع، وليست ذروة الرياض). النقل المقترح يغطي 15 يوماً في الوجهة مع إبقاء 30 يوماً في المصدر عند وجود وتيرة؛ الوجهات غير المباعة حد أدنى 5. تُخفى أصفار التغطية الممنوعة/تحت 30؛ التغطية الفارغة مع اقتراح موجب تبقى. في تبويبات المستودع↔المتجر كمية الرياض للمستودع فقط. الحجم (CBM) = الكراتين × CBM/كرتون (عمود F). مواد البناء مستثناة.",
+    en: "Catalogue items with stock in Riyadh but not Dammam (and vice versa), plus Store (Dukan) → Riyadh warehouse returns. Quantities show in cartons (master units) when a conversion exists. Peak weekly sales use the last 5 weeks (Store has no voucher sales — Store peak stays 0, not Riyadh’s peak). Suggested transfer covers ≥15 days at the destination, but the source keeps ≥30 days of its own peak weekly sales when it has pace; never-sold destinations get a minimum of 5. Blocked / under-30 source-cover zeros are hidden; blank source cover (no sales pace) with a positive suggestion stays listed. On Store → Riyadh, Riyadh qty is warehouse only. CBM = cartons × CBM/Ctn (costing sheet column F). Building materials excluded.",
+    ar: "أصناف الكتالوج المتوفرة في الرياض وغير المتوفرة في الدمام (والعكس)، بالإضافة إلى مرتجعات المتجر (الدكان) ← مستودع الرياض. الكميات بالكراتين عند توفر التحويل. أعلى مبيعات أسبوعية خلال آخر 5 أسابيع (المتجر بلا قسائم — ذروة المتجر 0، وليست ذروة الرياض). النقل المقترح يغطي 15 يوماً في الوجهة مع إبقاء 30 يوماً في المصدر عند وجود وتيرة؛ الوجهات غير المباعة حد أدنى 5. تُخفى أصفار التغطية الممنوعة/تحت 30؛ التغطية الفارغة مع اقتراح موجب تبقى. في تبويب المتجر ← الرياض كمية الرياض للمستودع فقط. الحجم (CBM) = الكراتين × CBM/كرتون (عمود F). مواد البناء مستثناة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },
@@ -44,7 +44,6 @@ const TEXT = {
   store: { en: "Store", ar: "المتجر" },
   riyadhToDammam: { en: "Riyadh → Dammam", ar: "الرياض ← الدمام" },
   dammamToRiyadh: { en: "Dammam → Riyadh", ar: "الدمام ← الرياض" },
-  riyadhToStore: { en: "Riyadh → Store", ar: "الرياض ← المتجر" },
   storeToRiyadh: { en: "Store → Riyadh", ar: "المتجر ← الرياض" },
   items: { en: "Items", ar: "الأصناف" },
   suggestedTotal: { en: "Suggested qty", ar: "الكمية المقترحة" },
@@ -83,7 +82,6 @@ const TEXT = {
 const DIRECTION_CITIES = {
   riyadhToDammam: { source: "riyadh", destination: "dammam" },
   dammamToRiyadh: { source: "dammam", destination: "riyadh" },
-  riyadhToStore: { source: "riyadh", destination: "store" },
   storeToRiyadh: { source: "store", destination: "riyadh" },
 };
 
@@ -358,11 +356,11 @@ export default function InterCityStockTransferPage() {
     : direction === "storeToRiyadh"
       ? Number(summary.storeStockItems || 0)
       : Number(summary.riyadhStockItems || 0);
-  const thinThreshold = direction === "riyadhToStore" || direction === "storeToRiyadh" ? 1 : 20;
+  const thinThreshold = direction === "storeToRiyadh" ? 1 : 20;
   const thinSourceHint = sourceStockCount < thinThreshold
     ? withCity(t("thinSource"), t(cities.source)).replace("{count}", String(sourceStockCount))
     : "";
-  const emptyStoreHint = (direction === "riyadhToStore" || direction === "storeToRiyadh")
+  const emptyStoreHint = direction === "storeToRiyadh"
     && Number(summary.storeStockItems || 0) === 0
     ? withCity(t("thinSource"), t("store")).replace("{count}", "0")
     : "";
@@ -403,7 +401,6 @@ export default function InterCityStockTransferPage() {
               {`${t("stockCoverage")}: ${t("riyadh")} ${summary.riyadhStockItems || 0} · ${t("dammam")} ${summary.dammamStockItems || 0} · ${t("store")} ${summary.storeStockItems || 0}`}
               {` · ${t("riyadhToDammam")}: ${summary.riyadhToDammamItems || 0} (${t("suggestedTotal")} ${formatQty(summary.riyadhToDammamSuggestedQty || 0)} · ${t("totalCbm")} ${formatCbm(summary.riyadhToDammamTotalCbm || 0)})`}
               {` · ${t("dammamToRiyadh")}: ${summary.dammamToRiyadhItems || 0} (${t("suggestedTotal")} ${formatQty(summary.dammamToRiyadhSuggestedQty || 0)} · ${t("totalCbm")} ${formatCbm(summary.dammamToRiyadhTotalCbm || 0)})`}
-              {` · ${t("riyadhToStore")}: ${summary.riyadhToStoreItems || 0} (${t("suggestedTotal")} ${formatQty(summary.riyadhToStoreSuggestedQty || 0)} · ${t("totalCbm")} ${formatCbm(summary.riyadhToStoreTotalCbm || 0)})`}
               {` · ${t("storeToRiyadh")}: ${summary.storeToRiyadhItems || 0} (${t("suggestedTotal")} ${formatQty(summary.storeToRiyadhSuggestedQty || 0)} · ${t("totalCbm")} ${formatCbm(summary.storeToRiyadhTotalCbm || 0)})`}
             </p>
             {thinSourceHint && !loading ? <p className="moduleHint">{thinSourceHint}</p> : null}
@@ -422,13 +419,6 @@ export default function InterCityStockTransferPage() {
                 onClick={() => setDirection("dammamToRiyadh")}
               >
                 {t("dammamToRiyadh")} ({summary.dammamToRiyadhItems || 0})
-              </button>
-              <button
-                type="button"
-                className={`moduleInlineButton${direction === "riyadhToStore" ? " moduleInlineButton--active" : ""}`}
-                onClick={() => setDirection("riyadhToStore")}
-              >
-                {t("riyadhToStore")} ({summary.riyadhToStoreItems || 0})
               </button>
               <button
                 type="button"

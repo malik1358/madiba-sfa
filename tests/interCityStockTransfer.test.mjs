@@ -42,7 +42,7 @@ test("Tally section titles are not treated as stock items", () => {
 });
 
 test("finds stock available in one city and not the other", () => {
-  const { riyadhToDammam, dammamToRiyadh, riyadhToStore, storeToRiyadh } = findInterCityStockImbalances([
+  const { riyadhToDammam, dammamToRiyadh, storeToRiyadh, riyadhToStore } = findInterCityStockImbalances([
     {
       itemCode: "A004101",
       itemName: "Only Riyadh",
@@ -78,12 +78,10 @@ test("finds stock available in one city and not the other", () => {
 
   assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004101", "A004105"]);
   assert.deepEqual(dammamToRiyadh.map((row) => row.itemCode), ["A004102"]);
-  assert.deepEqual(riyadhToStore.map((row) => row.itemCode), ["A004101", "A004104"]);
+  assert.equal(riyadhToStore, undefined);
   assert.deepEqual(storeToRiyadh.map((row) => row.itemCode), ["A004105"]);
   assert.equal(riyadhToDammam[0].sourceQty, 40);
   assert.equal(riyadhToDammam[0].destinationQty, 0);
-  assert.equal(riyadhToStore[0].sourceQty, 40);
-  assert.equal(riyadhToStore.find((row) => row.itemCode === "A004104").sourceQty, 15);
   assert.equal(storeToRiyadh[0].sourceQty, 22);
   assert.equal(storeToRiyadh[0].destinationQty, 0);
 });
@@ -346,16 +344,11 @@ test("builds both direction reports with suggested quantities", () => {
   assert.ok(report.directions.dammamToRiyadh.rows[0].daysCoverAfterAtSource >= 30);
   assert.equal(report.summary.riyadhToDammamSuggestedQty, 75);
   assert.equal(report.summary.dammamToRiyadhSuggestedQty, 20);
-  // Riyadh → Store: Store has no voucher sales, so peak weekly dest is 0 (not Riyadh's peak).
-  const glovesToStore = report.directions.riyadhToStore.rows.find((row) => row.itemCode === "A004400");
-  assert.ok(glovesToStore);
-  assert.equal(glovesToStore.peakWeeklyQty, 0);
-  assert.equal(glovesToStore.suggestedQty, 5);
-  assert.equal(glovesToStore.usedUnsoldMinimum, true);
+  assert.equal(report.directions.riyadhToStore, undefined);
 });
 
 test("store-only Riyadh stock still counts as in Riyadh vs Dammam and Store → Riyadh", () => {
-  const { riyadhToDammam, dammamToRiyadh, riyadhToStore, storeToRiyadh } = findInterCityStockImbalances([
+  const { riyadhToDammam, dammamToRiyadh, storeToRiyadh } = findInterCityStockImbalances([
     {
       itemCode: "A004500",
       itemName: "Shop only",
@@ -365,7 +358,6 @@ test("store-only Riyadh stock still counts as in Riyadh vs Dammam and Store → 
   assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004500"]);
   assert.equal(riyadhToDammam[0].sourceQty, 9);
   assert.deepEqual(dammamToRiyadh, []);
-  assert.deepEqual(riyadhToStore, []);
   assert.deepEqual(storeToRiyadh.map((row) => row.itemCode), ["A004500"]);
   assert.equal(storeToRiyadh[0].sourceQty, 9);
   assert.equal(storeToRiyadh[0].destinationQty, 0);

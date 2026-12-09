@@ -1,5 +1,5 @@
 import { withSalesScopeMatchers } from "./customerAccess.js";
-import { removeDuplicateNameCodeCustomers } from "./customerCode.js";
+import { canonicalCustomerCode, removeDuplicateNameCodeCustomers } from "./customerCode.js";
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
 import {
   applyCustomerSalesmanScopeFilter,
@@ -20,6 +20,18 @@ export function customerSearchOrFilter(query) {
   if (needle.length < 2) return "";
   const pattern = /[^A-Za-z0-9]/.test(needle) ? `"%${needle}%"` : `%${needle}%`;
   return `customer_code.ilike.${pattern},customer_name.ilike.${pattern}`;
+}
+
+/**
+ * Numeric account codes ("1468", "1468_Name", "1468-BRANCH") are one customer.
+ * Dedupe those by canonical code. Non-numeric codes keep their own raw key so
+ * unrelated name-coded customers that share a first word are never merged.
+ */
+export function searchDedupeKey(row) {
+  const code = normalizeSearchText(row?.customer_code);
+  if (!code) return "";
+  const canonical = normalizeSearchText(canonicalCustomerCode(code));
+  return /^\d{3,6}[A-Z]?$/.test(canonical) ? canonical : code;
 }
 
 export function customerMatchesSearchScope(customer, scope) {
@@ -135,14 +147,18 @@ export async function findCustomersForSettlementSearch(admin, scope, query) {
     );
   }
 
-  const seen = new Set();
-  const merged = [];
+  const byKey = new Map();
   for (const row of [...primaryRows, ...sharedRows]) {
     const code = normalizeSearchText(row?.customer_code);
-    if (!code || seen.has(code) || !customerMatchesSearchScope(row, matched)) continue;
-    seen.add(code);
-    merged.push(row);
+    if (!code || !customerMatchesSearchScope(row, matched)) continue;
+    const key = searchDedupeKey(row);
+    const existing = byKey.get(key);
+    // Keep the clean coded row (e.g. "1468") over messy copies ("1468_Customer Name").
+    if (!existing || (code === key && normalizeSearchText(existing.customer_code) !== key)) {
+      byKey.set(key, row);
+    }
   }
+  const merged = [...byKey.values()];
 
   return rankCustomerSearchRows(removeDuplicateNameCodeCustomers(merged), query).slice(0, SEARCH_LIMIT).map((row) => ({
     customer_code: row.customer_code,

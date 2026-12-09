@@ -1,0 +1,46 @@
+name: Hourly APK Update Reminder Push
+
+on:
+  schedule:
+    # Every hour 08:00-19:00 KSA (05:00-16:00 UTC), Saturday through Thursday
+    - cron: "0 5-16 * * 0-4,6"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force send even outside business hours or if already sent this hour (1 or 0)"
+        required: false
+        default: "0"
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger hourly APK update reminder push
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FORCE_FLAG: ${{ github.event.inputs.force }}
+        run: |
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+
+          CRON_SECRET_TRIMMED="$(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          TARGET_URL="https://madiba-sfa.vercel.app/api/cron/apk-update-reminder-push"
+          if [[ "$FORCE_FLAG" == "1" ]]; then
+            TARGET_URL="${TARGET_URL}?force=1"
+          fi
+
+          status_code="$(curl -sS -L --post301 --post302 --post303 -o response.json -w "%{http_code}" -X POST "$TARGET_URL" \
+            -H "x-cron-secret: $CRON_SECRET_TRIMMED" \
+            -H "Content-Type: application/json" \
+            --data '{}')"
+
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            echo "APK update reminder push failed with HTTP $status_code"
+            cat response.json
+            exit 1
+          fi
+
+          echo "APK update reminder push succeeded with HTTP $status_code"
+          cat response.json

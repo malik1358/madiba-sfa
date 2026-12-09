@@ -6,14 +6,18 @@ import { shouldEnableBackgroundGps, shouldRequireGpsAccessGate, shouldShowWorkda
 import { getSupabaseClient } from "../lib/supabase";
 import { translate, useAppLanguage } from "../lib/appLanguage";
 import { autoCloseForgottenWorkdays, BACKGROUND_GPS_IDLE_MS, IDLE_GPS_ACTIVITY_ENTRY_TYPES, shouldCaptureIdleGpsPing } from "../lib/workdayActivity";
-import { NATIVE_WORKDAY_READY_EVENT } from "../lib/nativeFieldTracking";
+import {
+  checkNativeBackgroundLocationStatus,
+  isNativeAndroidPlatform,
+  NATIVE_WORKDAY_READY_EVENT,
+  openNativeAppSettings,
+} from "../lib/nativeFieldTracking";
 import {
   isAndroidBatteryRestricted,
   openAndroidBatterySettings,
   requestAndroidBatteryUnrestricted,
 } from "../lib/androidBatteryOptimization";
 import { evaluateNativeAndroidApkVersion } from "../lib/androidAppVersion";
-import { isNativeAndroidPlatform } from "../lib/nativeFieldTracking";
 import AndroidApkUpdateRequired from "./AndroidApkUpdateRequired";
 import WorkdayInactivityPrompt from "./WorkdayInactivityPrompt";
 import LunchInSuggestionPrompt from "./LunchInSuggestionPrompt";
@@ -48,6 +52,12 @@ const TEXT = {
   openBatterySettings: { en: "Open battery settings", ar: "فتح إعدادات البطارية" },
   allowUnrestrictedBattery: { en: "Allow unrestricted battery", ar: "السماح ببطارية غير مقيدة" },
   checkBatteryAgain: { en: "Check again", ar: "تحقق مرة أخرى" },
+  backgroundLocationTitle: { en: "Allow location all the time", ar: "السماح بالموقع طوال الوقت" },
+  backgroundLocationDescription: {
+    en: "MADIBA SFA requires Location permission set to \"Allow all the time\" so 15-minute GPS tracking works in the background. Tap Open app settings → Permissions → Location → Allow all the time, then return and tap Check again.",
+    ar: "يتطلب تطبيق MADIBA SFA ضبط إذن الموقع على «السماح طوال الوقت» حتى يعمل تتبع GPS كل 15 دقيقة في الخلفية. اضغط «فتح إعدادات التطبيق» ← الأذونات ← الموقع ← السماح طوال الوقت، ثم عُد واضغط «تحقق مرة أخرى».",
+  },
+  openAppSettings: { en: "Open app settings", ar: "فتح إعدادات التطبيق" },
   checkingBattery: { en: "Checking battery settings...", ar: "جاري التحقق من إعدادات البطارية..." },
   locationTitle: { en: "Location access required", ar: "الوصول إلى الموقع مطلوب" },
   locationDescription: {
@@ -179,6 +189,7 @@ export default function MorningAttendanceGate({
   const [batteryReady, setBatteryReady] = useState(false);
   const [checkingBattery, setCheckingBattery] = useState(false);
   const [locationReady, setLocationReady] = useState(false);
+  const [backgroundLocationBlocked, setBackgroundLocationBlocked] = useState(false);
   const [checkingLocation, setCheckingLocation] = useState(false);
   const [locationError, setLocationError] = useState("");
   const [apkVersionReady, setApkVersionReady] = useState(true);
@@ -240,10 +251,20 @@ export default function MorningAttendanceGate({
     const forceRecheck = options.force === true;
 
     if (!locationCheckRequired || !hasActiveSession) {
+      setBackgroundLocationBlocked(false);
       setLocationReady(true);
       setLocationError("");
       return true;
     }
+
+    const bgLocation = await checkNativeBackgroundLocationStatus();
+    if (bgLocation.supported && !bgLocation.granted) {
+      setBackgroundLocationBlocked(true);
+      setLocationReady(false);
+      setLocationError(t("backgroundLocationDescription"));
+      return false;
+    }
+    setBackgroundLocationBlocked(false);
 
     let userId = "";
     const supabase = getSupabaseClient();
@@ -809,7 +830,8 @@ export default function MorningAttendanceGate({
   }, [nativeAndroidApp]);
 
   useEffect(() => {
-    if (!locationCheckRequired || locationReady || accessPending) return undefined;
+    if (!locationCheckRequired || accessPending) return undefined;
+    if (locationReady && !nativeAndroidApp) return undefined;
 
     let cancelled = false;
 
@@ -1012,15 +1034,32 @@ export default function MorningAttendanceGate({
         <div className="moduleShell">
           <section className="moduleSection">
             <div className="moduleSectionHeader">
-              <h2>{checkingLocation ? t("checkingLocation") : t("locationTitle")}</h2>
+              <h2>
+                {checkingLocation
+                  ? t("checkingLocation")
+                  : backgroundLocationBlocked
+                    ? t("backgroundLocationTitle")
+                    : t("locationTitle")}
+              </h2>
             </div>
             {!checkingLocation && (
               <>
-                <div className="moduleHint">{locationError || t("locationDescription")}</div>
+                <div className="moduleHint">
+                  {locationError || (backgroundLocationBlocked ? t("backgroundLocationDescription") : t("locationDescription"))}
+                </div>
                 <div className="moduleActionRow">
+                  {backgroundLocationBlocked ? (
+                    <button
+                      type="button"
+                      className="modulePrimaryButton"
+                      onClick={() => openNativeAppSettings()}
+                    >
+                      {t("openAppSettings")}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="modulePrimaryButton"
+                    className={backgroundLocationBlocked ? "moduleInlineButton moduleActionButton" : "modulePrimaryButton"}
                     onClick={() => verifyLocationAccess(true, { force: true })}
                   >
                     {t("checkLocationAgain")}

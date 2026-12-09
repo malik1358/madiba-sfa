@@ -75,6 +75,43 @@ test("settlement search hides the name-as-code ghost when the coded customer mat
   assert.deepEqual(result.map((row) => row.customer_code), ["1625"]);
 });
 
+test("settlement search shows one row for a numeric code and its messy copy", async () => {
+  const messyFirst = [
+    { customer_code: "1468_Bahr Al-Takhfid Trading Company", customer_name: "1468_Bahr Al-Takhfid Trading Company", current_salesman_code: "AHMED NABIL" },
+    { customer_code: "1468", customer_name: "Bahr Al-Takhfid Trading Company", current_salesman_code: "AHMED NABIL" },
+  ];
+  const makeAdmin = (rows) => ({
+    from: () => ({
+      select() { return this; },
+      or() { return this; },
+      order() { return this; },
+      limit() { return Promise.resolve({ data: rows, error: null }); },
+    }),
+  });
+
+  const result = await findCustomersForSettlementSearch(makeAdmin(messyFirst), { hasAllAccess: true }, "1468");
+  assert.deepEqual(result.map((row) => row.customer_code), ["1468"]);
+
+  const cleanFirst = [...messyFirst].reverse();
+  const reversed = await findCustomersForSettlementSearch(makeAdmin(cleanFirst), { hasAllAccess: true }, "1468");
+  assert.deepEqual(reversed.map((row) => row.customer_code), ["1468"]);
+});
+
+test("settlement search does not merge different name-coded customers that share a first word", async () => {
+  const rows = [
+    { customer_code: "ABC TRADING", customer_name: "ABC TRADING", current_salesman_code: "X" },
+    { customer_code: "ABC FOODS", customer_name: "ABC FOODS", current_salesman_code: "X" },
+  ];
+  const query = {
+    select() { return this; },
+    or() { return this; },
+    order() { return this; },
+    limit() { return Promise.resolve({ data: rows, error: null }); },
+  };
+  const result = await findCustomersForSettlementSearch({ from: () => query }, { hasAllAccess: true }, "ABC");
+  assert.equal(result.length, 2);
+});
+
 test("company-wide lookup scope skips the full sales-scope resolver", async () => {
   let fullCalls = 0;
   const admin = {

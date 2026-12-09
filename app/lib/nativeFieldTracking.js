@@ -42,6 +42,39 @@ async function getNativeGpsTrackerPlugin() {
   }
 }
 
+export async function checkNativeBackgroundLocationStatus() {
+  try {
+    const plugin = await getNativeGpsTrackerPlugin();
+    if (!plugin || typeof plugin.getBackgroundLocationStatus !== "function") {
+      return { supported: false, granted: true };
+    }
+    const result = await plugin.getBackgroundLocationStatus();
+    if (typeof result?.granted !== "boolean") {
+      return { supported: false, granted: true };
+    }
+    return {
+      supported: true,
+      granted: result.granted,
+      fineGranted: Boolean(result.fineGranted),
+      backgroundGranted: Boolean(result.backgroundGranted),
+      sdkInt: Number(result.sdkInt || 0),
+    };
+  } catch {
+    return { supported: false, granted: true };
+  }
+}
+
+export async function openNativeAppSettings() {
+  try {
+    const plugin = await getNativeGpsTrackerPlugin();
+    if (!plugin || typeof plugin.openAppSettings !== "function") return false;
+    await plugin.openAppSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function fetchNativeGpsToken(accessToken) {
   const { response, payload } = await fetchJsonWithTimeout(
     "/api/gps-ping/token",

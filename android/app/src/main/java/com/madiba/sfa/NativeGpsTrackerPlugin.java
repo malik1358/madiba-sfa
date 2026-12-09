@@ -1,7 +1,12 @@
 package com.madiba.sfa;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 
 import androidx.core.content.ContextCompat;
 
@@ -59,6 +64,40 @@ public class NativeGpsTrackerPlugin extends Plugin {
         ret.put("running", FieldTrackingService.isRunning(context));
         ret.put("lastPingAtMs", FieldTrackingService.getLastPingMs(context));
         ret.put("intervalMs", FieldTrackingService.getIntervalMs(context));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getBackgroundLocationStatus(PluginCall call) {
+        Context context = getContext();
+        boolean fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean foregroundGranted = fineGranted || coarseGranted;
+        boolean backgroundGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                ? foregroundGranted
+                : ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+
+        JSObject ret = new JSObject();
+        ret.put("granted", foregroundGranted && backgroundGranted);
+        ret.put("fineGranted", fineGranted);
+        ret.put("backgroundGranted", backgroundGranted);
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context context = getContext();
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", context.getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(intent);
+
+        JSObject ret = new JSObject();
+        ret.put("opened", true);
         call.resolve(ret);
     }
 }

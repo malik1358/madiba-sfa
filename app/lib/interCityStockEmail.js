@@ -24,8 +24,8 @@ export const INTER_CITY_STOCK_EMAIL_GROUPS = {
   },
   storeRiyadh: {
     key: "storeRiyadh",
-    label: "Store ↔ Riyadh",
-    sectionKeys: ["riyadhToStore", "storeToRiyadh"],
+    label: "Store → Riyadh",
+    sectionKeys: ["storeToRiyadh"],
     defaultTo: [WAREHOUSE_INVOICE_ILIYAS_EMAIL, INTER_CITY_STOCK_EMAIL_VILYATH],
   },
 };
@@ -59,18 +59,6 @@ const SECTIONS = [
     afterDestLabel: "After at Dammam",
     remainSourceLabel: "Left at Riyadh",
     daysCoverDestLabel: "Days cover after at Dammam",
-  },
-  {
-    key: "riyadhToStore",
-    title: "In Riyadh warehouse, not in Store",
-    sheetName: "Riyadh to Store",
-    sourceLabel: "Riyadh qty",
-    destLabel: "Store qty",
-    sourcePeakLabel: "Peak weekly (Riyadh)",
-    daysCoverSourceLabel: "Days cover left at Riyadh",
-    afterDestLabel: "After at Store",
-    remainSourceLabel: "Left at Riyadh",
-    daysCoverDestLabel: "Days cover after at Store",
   },
   {
     key: "storeToRiyadh",
@@ -390,7 +378,6 @@ export function buildInterCityStockEmail(report = {}, {
     counts: {
       dammamToRiyadhItems: Number(summary.dammamToRiyadhItems || 0),
       riyadhToDammamItems: Number(summary.riyadhToDammamItems || 0),
-      riyadhToStoreItems: Number(summary.riyadhToStoreItems || 0),
       storeToRiyadhItems: Number(summary.storeToRiyadhItems || 0),
       storeStockItems: Number(summary.storeStockItems || 0),
       stockDate,

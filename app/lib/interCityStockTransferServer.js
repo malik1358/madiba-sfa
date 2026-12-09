@@ -167,7 +167,6 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
     ...new Set([
       ...imbalances.riyadhToDammam.map((row) => normalizeInterCityItemCode(row.itemCode)),
       ...imbalances.dammamToRiyadh.map((row) => normalizeInterCityItemCode(row.itemCode)),
-      ...(imbalances.riyadhToStore || []).map((row) => normalizeInterCityItemCode(row.itemCode)),
       ...(imbalances.storeToRiyadh || []).map((row) => normalizeInterCityItemCode(row.itemCode)),
     ].filter(Boolean)),
   ];

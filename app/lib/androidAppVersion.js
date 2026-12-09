@@ -5,9 +5,10 @@ import {
 } from "./androidAppVersionPolicy.js";
 import { isNativeAndroidPlatform } from "./nativeFieldTracking.js";
 
+export const DEFAULT_ANDROID_APK_DOWNLOAD_URL = "https://drive.google.com/drive/folders/1JAFT_puHz2XapwSZbtcXCzyaVFZSCDJ1?usp=sharing";
 const NATIVE_GPS_REQUIRED_LABEL = "1.0.58+ (Native GPS)";
-const NATIVE_GPS_MESSAGE_EN = "Please install the latest MADIBA SFA APK (with updated background GPS tracking) from your administrator, then tap Check again.";
-const NATIVE_GPS_MESSAGE_AR = "يرجى تثبيت أحدث إصدار من تطبيق MADIBA SFA (مع تحديث تتبع GPS في الخلفية) من المسؤول، ثم اضغط تحقق مرة أخرى.";
+const NATIVE_GPS_MESSAGE_EN = "This MADIBA SFA version is outdated. Tap Download latest APK below to install the updated version (with 15-minute background GPS), then tap Check again.";
+const NATIVE_GPS_MESSAGE_AR = "إصدار MADIBA SFA الحالي قديم. اضغط على «تنزيل أحدث APK» أدناه لتثبيت النسخة المحدثة (مع تتبع GPS في الخلفية كل 15 دقيقة)، ثم اضغط «تحقق مرة أخرى».";
 
 async function hasNativeGpsTrackerPlugin() {
   try {
@@ -68,15 +69,20 @@ export async function evaluateNativeAndroidApkVersion() {
     hasNativeGpsTracker,
   });
 
+  const downloadUrl = minimum.downloadUrl || DEFAULT_ANDROID_APK_DOWNLOAD_URL;
   const effectiveMinimum = !hasNativeGpsTracker && !versionOutdated
     ? {
       ...minimum,
       minVersionCode: Math.max(minimum.minVersionCode || 0, 58),
       minVersionName: NATIVE_GPS_REQUIRED_LABEL,
+      downloadUrl,
       messageEn: NATIVE_GPS_MESSAGE_EN,
       messageAr: NATIVE_GPS_MESSAGE_AR,
     }
-    : minimum;
+    : {
+      ...minimum,
+      downloadUrl,
+    };
 
   return {
     applies: minimum.minVersionCode > 0 || !hasNativeGpsTracker,

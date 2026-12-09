@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  isAndroidApkBlocked,
   isAndroidApkVersionOutdated,
   parseAndroidApkMinVersionConfig,
   resolveAndroidApkMinVersionConfig,
@@ -42,5 +43,24 @@ test("parseAndroidApkMinVersionConfig accepts JSON strings", () => {
       messageEn: "",
       messageAr: "",
     },
+  );
+});
+
+test("isAndroidApkBlocked blocks APKs missing NativeGpsTracker regardless of versionCode", () => {
+  assert.equal(
+    isAndroidApkBlocked({ currentVersionCode: 100004, minVersionCode: 22, hasNativeGpsTracker: false }),
+    true,
+  );
+  assert.equal(
+    isAndroidApkBlocked({ currentVersionCode: 28, minVersionCode: 22, hasNativeGpsTracker: true }),
+    false,
+  );
+  assert.equal(
+    isAndroidApkBlocked({ currentVersionCode: 58, minVersionCode: 22, hasNativeGpsTracker: true }),
+    false,
+  );
+  assert.equal(
+    isAndroidApkBlocked({ currentVersionCode: 21, minVersionCode: 22, hasNativeGpsTracker: true }),
+    true,
   );
 });

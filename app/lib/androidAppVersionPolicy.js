@@ -56,3 +56,12 @@ export function isAndroidApkVersionOutdated(currentVersionCode, minVersionCode) 
   if (!Number.isFinite(current) || current <= 0) return true;
   return current < minimum;
 }
+
+export function isAndroidApkBlocked({
+  currentVersionCode = 0,
+  minVersionCode = 0,
+  hasNativeGpsTracker = true,
+} = {}) {
+  if (hasNativeGpsTracker === false) return true;
+  return isAndroidApkVersionOutdated(currentVersionCode, minVersionCode);
+}

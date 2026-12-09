@@ -18,7 +18,6 @@ import {
   loadUsersPendingMorningLogin,
 } from "./workdayActivityLoaders.js";
 import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
-import { resolveGrokBotWebhookConfig, sendGrokBotAlert } from "./grokBotWebhook.js";
 import { isMissingSchemaColumn } from "./performanceKpis.js";
 import { isMissingRelationError } from "./schemaGuards.js";
 import { resolveUserReportEmail } from "./dailyVisitReportEmail.js";
@@ -232,34 +231,9 @@ async function sendHierarchyAlert({
   notificationType,
   send,
   env,
-  grokBot,
 }) {
   if (await hasSentInactivityEmail(admin, referenceKey)) {
     return { userId, status: "skipped", reason: "already_sent" };
-  }
-
-  // Grok Bot webhook replaces email for these alert types when configured.
-  if (grokBot) {
-    try {
-      const result = await grokBot.send(grokBot.config, message);
-      await logInactivityEmail(admin, {
-        userId,
-        notificationType,
-        title: message.subject,
-        body: message.text,
-        successCount: 1,
-        failureCount: 0,
-        referenceKey,
-      });
-      return { userId, status: "sent", to: [], provider: result?.provider || "grok_bot" };
-    } catch (error) {
-      return {
-        userId,
-        status: "failed",
-        to: [],
-        error: error.message || "Unable to send Grok Bot alert",
-      };
-    }
   }
 
   const chain = await resolveChain(admin, userId);
@@ -313,13 +287,10 @@ export async function runInactivityEmailCycle(admin, {
   loadActiveUsers = loadActiveFieldUsers,
   loadActivity = loadUserActivity,
   loadPendingLoginUsers = loadUsersPendingMorningLogin,
-  sendGrokBot = sendGrokBotAlert,
 } = {}) {
   const reportDate = getKsaDateString(now);
-  const grokBotConfig = resolveGrokBotWebhookConfig(env);
-  const grokBot = grokBotConfig ? { config: grokBotConfig, send: sendGrokBot } : null;
 
-  if (!grokBot && !isEmailConfigured(getMailerConfig(env))) {
+  if (!isEmailConfigured(getMailerConfig(env))) {
     const skippedResult = {
       ok: true,
       skipped: true,
@@ -370,7 +341,6 @@ export async function runInactivityEmailCycle(admin, {
       notificationType: LATE_LOGIN_EMAIL_TYPE,
       send,
       env,
-      grokBot,
     });
     details.push({ ...outcome, kind: "late_login" });
     if (outcome.status === "sent") loginRemindersSent += 1;
@@ -442,7 +412,6 @@ export async function runInactivityEmailCycle(admin, {
       notificationType: INACTIVITY_EMAIL_TYPE,
       send,
       env,
-      grokBot,
     });
     details.push({
       ...outcome,

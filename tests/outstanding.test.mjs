@@ -980,6 +980,91 @@ test("resolveMachineOpenOutstandingForDisplay prefers FIFO residuals over Tally 
   );
 });
 
+test("resolveMachineOpenOutstandingForDisplay preserves Tally due_date, overdue_days, and salesman on matched refs", () => {
+  const tallyOutstanding = {
+    bucketLabels: ["0-30", "31-60"],
+    customer: {
+      customer_code: "1316",
+      customer_name: "Abdullah Salmeen",
+      salesman: "PARVEZ",
+      buckets: { "0-30": 11199, "31-60": 4549 },
+      open_invoices: 2,
+      total_outstanding: 15748,
+    },
+    customerInvoices: [
+      {
+        invoice_date: "2026-10-28",
+        ref_no: "RNFD/633",
+        pending_amount: 1214,
+        due_date: "2026-11-27",
+        overdue_days: 12,
+        invoice_day: 42,
+        salesman: "PARVEZ",
+      },
+      {
+        invoice_date: "2026-11-05",
+        ref_no: "rnfd/681",
+        pending_amount: 3335,
+        due_date: "2026-12-05",
+        overdue_days: 4,
+        invoice_day: 33,
+        salesman: "AHMED",
+      },
+    ],
+  };
+  const paymentSettlement = {
+    invoices: [
+      { invoice_date: "2026-10-28", voucher_number: "RNFD/633", remaining: 1214.28, open_days: 42, status: "Partial" },
+      { invoice_date: "2026-11-05", voucher_number: "RNFD/681", remaining: 3335, open_days: 33, status: "Open" },
+      { invoice_date: "2026-12-07", voucher_number: "RNFD/833", remaining: 3450, open_days: 1, status: "Open" },
+    ],
+  };
+
+  const resolved = resolveMachineOpenOutstandingForDisplay({
+    outstanding: tallyOutstanding,
+    paymentSettlement,
+    todayIso: "2026-12-09T09:00:00.000Z",
+  });
+
+  assert.equal(resolved.source, "machine_open");
+  assert.deepEqual(
+    resolved.customerInvoices.map((row) => ({
+      ref_no: row.ref_no,
+      pending_amount: row.pending_amount,
+      due_date: row.due_date,
+      overdue_days: row.overdue_days,
+      invoice_day: row.invoice_day,
+      salesman: row.salesman,
+    })),
+    [
+      {
+        ref_no: "RNFD/633",
+        pending_amount: 1214.28,
+        due_date: "2026-11-27",
+        overdue_days: 12,
+        invoice_day: 42,
+        salesman: "PARVEZ",
+      },
+      {
+        ref_no: "RNFD/681",
+        pending_amount: 3335,
+        due_date: "2026-12-05",
+        overdue_days: 4,
+        invoice_day: 33,
+        salesman: "AHMED",
+      },
+      {
+        ref_no: "RNFD/833",
+        pending_amount: 3450,
+        due_date: "",
+        overdue_days: 0,
+        invoice_day: 1,
+        salesman: "PARVEZ",
+      },
+    ],
+  );
+});
+
 test("resolveMachineOpenOutstandingForDisplay keeps Tally upload when settlement is missing", () => {
   const tallyOutstanding = {
     bucketLabels: ["0-30", "31-60"],

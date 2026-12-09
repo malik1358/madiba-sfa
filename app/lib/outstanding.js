@@ -1484,20 +1484,38 @@ export function resolveMachineOpenOutstandingForDisplay({
       return String(left?.voucher_number || "").localeCompare(String(right?.voucher_number || ""));
     });
 
+  const tallyByRef = new Map();
+  sourceInvoices.forEach((row) => {
+    const key = normalizeOutstandingRef(row?.ref_no || row?.voucher_number);
+    if (key && !tallyByRef.has(key)) tallyByRef.set(key, row);
+  });
+
   const machineCustomer = buildMachineOpenOutstandingCustomer(openInvoices, labels);
   const customerInvoices = openInvoices.map((invoice) => {
     const invoiceDay = toNumber(invoice?.open_days);
+    const refNo = String(invoice?.voucher_number || "").trim();
+    const tallyMatch = tallyByRef.get(normalizeOutstandingRef(refNo)) || null;
+    const dueDate = invoice?.due_date || tallyMatch?.due_date || "";
+    const overdueDays = resolveOverdueDaysFromDueDate({
+      due_date: dueDate,
+      overdue_days: invoice?.overdue_days ?? tallyMatch?.overdue_days,
+    }, todayIso);
+    const salesman = String(
+      invoice?.salesman
+      || invoice?.salesman_name
+      || tallyMatch?.salesman
+      || tallyMatch?.salesman_name
+      || sourceCustomer?.salesman
+      || "",
+    ).trim();
     return {
       invoice_date: invoice?.invoice_date || "",
-      ref_no: String(invoice?.voucher_number || "").trim(),
+      ref_no: refNo,
       pending_amount: toNumber(invoice?.remaining),
-      due_date: invoice?.due_date || "",
-      overdue_days: resolveOverdueDaysFromDueDate({
-        due_date: invoice?.due_date,
-        overdue_days: invoice?.overdue_days,
-      }, todayIso),
+      due_date: dueDate,
+      overdue_days: overdueDays,
       invoice_day: invoiceDay,
-      salesman: String(invoice?.salesman || invoice?.salesman_name || "").trim(),
+      salesman,
     };
   });
 

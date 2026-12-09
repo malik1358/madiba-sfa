@@ -1,0 +1,91 @@
+import { createClient } from "@supabase/supabase-js";
+import { shouldRequireTransactionGps } from "../../../lib/moduleAccess.js";
+import {
+  NATIVE_GPS_PING_INTERVAL_MS,
+  signNativeGpsToken,
+} from "../../../lib/nativeGpsToken.js";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+function normalizeRole(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+export async function POST(request) {
+  try {
+    if (!supabaseUrl || !serviceKey) {
+      return Response.json(
+        { success: false, error: "Server configuration is incomplete." },
+        { status: 500 },
+      );
+    }
+
+    const authHeader = request.headers.get("authorization") || "";
+    if (!authHeader.startsWith("Bearer ")) {
+      return Response.json(
+        { success: false, error: "No authorization header provided." },
+        { status: 401 },
+      );
+    }
+
+    const jwt = authHeader.slice(7).trim();
+    const userClient = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${jwt}` } },
+    });
+
+    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    if (authError || !user) {
+      return Response.json(
+        { success: false, error: "Unable to verify user session." },
+        { status: 401 },
+      );
+    }
+
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("role,is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) throw profileError;
+    if (profile?.is_active === false) {
+      return Response.json(
+        { success: false, error: "User account is inactive." },
+        { status: 403 },
+      );
+    }
+
+    if (!shouldRequireTransactionGps(normalizeRole(profile?.role))) {
+      return Response.json({
+        success: true,
+        skipped: true,
+        reason: "role_exempt",
+      });
+    }
+
+    const secret = process.env.NATIVE_GPS_TOKEN_SECRET || serviceKey;
+    const { token, expMs, ksaDate } = signNativeGpsToken({
+      userId: user.id,
+      secret,
+    });
+
+    return Response.json({
+      success: true,
+      token,
+      ksa_date: ksaDate,
+      expires_at: new Date(expMs).toISOString(),
+      interval_ms: NATIVE_GPS_PING_INTERVAL_MS,
+    });
+  } catch (error) {
+    return Response.json(
+      { success: false, error: error.message || "Unable to issue native GPS token." },
+      { status: 400 },
+    );
+  }
+}

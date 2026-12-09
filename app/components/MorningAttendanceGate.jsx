@@ -776,7 +776,7 @@ export default function MorningAttendanceGate({
   }, [attendanceRequired, accessPending, batteryCheckRequired, roleNeedsAttendance]);
 
   useEffect(() => {
-    if (!nativeAndroidApp || apkVersionReady) return undefined;
+    if (!nativeAndroidApp) return undefined;
 
     let cancelled = false;
 
@@ -806,7 +806,7 @@ export default function MorningAttendanceGate({
         window.removeEventListener("focus", handleResume);
       }
     };
-  }, [nativeAndroidApp, apkVersionReady]);
+  }, [nativeAndroidApp]);
 
   useEffect(() => {
     if (!locationCheckRequired || locationReady || accessPending) return undefined;

@@ -1,8 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ExcelColumnFilter from "../../components/ExcelColumnFilter";
 import ExportableTable from "../../components/ExportableTable";
 import { fetchJsonWithTimeout, resolveAuthSession } from "../../lib/authSession";
+import {
+  DAY_OF_MONTH_OPTIONS,
+  dayOfMonthFromDateKey,
+  dayOfMonthRangeThrough,
+} from "../../lib/categoryGrowth";
+import { selectedExcelFilterValues } from "../../lib/excelColumnFilter";
 import { ITEMS_SOLD_AT_LOSS_FILTER_KEYS } from "../../lib/itemsSoldAtLoss";
 import { getSupabaseClient } from "../../lib/supabase";
 import BiExcelHead, { useBiExcelFilters } from "./BiExcelHead";
@@ -57,6 +64,7 @@ export default function ItemsSoldAtLossReport({
   const [error, setError] = useState("");
   const [accessDenied, setAccessDenied] = useState(false);
   const [report, setReport] = useState(null);
+  const [selectedDays, setSelectedDays] = useState([]);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -98,7 +106,12 @@ export default function ItemsSoldAtLossReport({
     void loadReport();
   }, [loadReport]);
 
-  const rows = useMemo(() => (Array.isArray(report?.rows) ? report.rows : []), [report]);
+  const rows = useMemo(() => {
+    const raw = Array.isArray(report?.rows) ? report.rows : [];
+    if (!selectedDays.length) return raw;
+    const daySet = new Set(selectedDays);
+    return raw.filter((row) => daySet.has(dayOfMonthFromDateKey(row.transactionDate)));
+  }, [report, selectedDays]);
   const filterValueOf = useMemo(() => (row, key) => cellValue(row, key), []);
   const { filters, options, visibleRows, setFilter } = useBiExcelFilters(
     rows,
@@ -132,9 +145,22 @@ export default function ItemsSoldAtLossReport({
             {periodLabel ? ` · ${periodLabel}` : ""}
           </p>
         </div>
-        <button type="button" className="moduleButton" onClick={() => void loadReport()} disabled={loading}>
-          {labels.refresh}
-        </button>
+        <div className="moduleInlineStack">
+          <label className="moduleField moduleBiFieldFilter">
+            Day of month
+            <ExcelColumnFilter
+              label="Day of month"
+              options={DAY_OF_MONTH_OPTIONS}
+              selected={selectedDays}
+              onChange={(next) => setSelectedDays(selectedExcelFilterValues(next))}
+              onSelectThrough={(option) => setSelectedDays(dayOfMonthRangeThrough(Number(option)))}
+              selectThroughLabel={(option) => `Till ${option}`}
+            />
+          </label>
+          <button type="button" className="moduleButton" onClick={() => void loadReport()} disabled={loading}>
+            {labels.refresh}
+          </button>
+        </div>
       </div>
 
       {loading ? <div className="moduleLoading">{labels.loading}</div> : null}

@@ -4746,6 +4746,36 @@ th:has(.moduleTableColumnFilterInput) {
   margin-top: 2px;
 }
 
+.moduleExcelColumnFilterOptionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.moduleExcelColumnFilterOptionRow .moduleExcelColumnFilterOption {
+  flex: 1 1 auto;
+}
+
+.moduleExcelColumnFilterQuickAction {
+  flex: 0 0 auto;
+  border: 1px solid #b9cfd4;
+  border-radius: 6px;
+  background: #edf5f7;
+  color: #0f4c5c;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.moduleExcelColumnFilterQuickAction:hover {
+  background: #0f4c5c;
+  border-color: #0f4c5c;
+  color: #ffffff;
+}
+
 .moduleExcelColumnFilterEmpty {
   padding: 10px 4px;
   color: #5b7b82;

@@ -8,7 +8,7 @@ import {
   isCollectionOnlyAccess,
   normalizeAccessRole,
 } from "./moduleAccess.js";
-import { isOfficeSuppliesSale } from "./performanceKpis.js";
+import { isLocalItemSale, isOfficeSuppliesSale } from "./performanceKpis.js";
 import { ECOM_SALESMAN_TOKENS } from "./salesmanTeamMom.js";
 import { amountInclVatFromExcl, vatRateForProduct } from "./regionalPricing.js";
 import { parseOutstandingSheetDate, toNumber } from "./outstanding.js";
@@ -18,21 +18,34 @@ import {
   normalizeReportSalesmanName,
 } from "./salesmanReportIdentity.js";
 
-/** Day buckets measured from invoice date to receipt date. */
+/** Day buckets measured from invoice date to the invoice's last payment date. */
 export const INCENTIVE_FAST_DAYS = 35;
 export const INCENTIVE_SLOW_DAYS = 60;
 /** Cash deals (RC / DC / JC vouchers) must be collected inside this window. */
 export const INCENTIVE_CASH_DAYS = 3;
 
-/** Scheme rates. Collection rates apply to the net (ex-VAT) value collected. */
+/**
+ * Receipts dated on/after this KSA calendar day use the raised Other rates.
+ * Earlier collections keep 1% / 0.5%. Electronics/Local rates are unchanged.
+ */
+export const INCENTIVE_OTHER_RATE_CUTOVER = "2026-12-01";
+
+/** Scheme rates from the Dec 2026 Other cutover. Collection rates apply to net (ex-VAT). */
 export const INCENTIVE_RATES = {
   cashFast: 0.002,
   officeSuppliesFast: 0.0025,
   electronicsFast: 0.004,
   electronicsSlow: 0.002,
+  otherFast: 0.02,
+  otherSlow: 0.01,
+  salesGrowth: 0.005,
+};
+
+/** Pre-cutover Other rates (receipts before 2026-12-01). */
+export const INCENTIVE_RATES_BEFORE_OTHER_CUTOVER = {
+  ...INCENTIVE_RATES,
   otherFast: 0.01,
   otherSlow: 0.005,
-  salesGrowth: 0.005,
 };
 
 export const INCENTIVE_TIER_KEYS = [
@@ -48,12 +61,21 @@ export const INCENTIVE_TIER_KEYS = [
 export const INCENTIVE_TIER_LABELS = {
   cashFast: { en: "Cash ≤3d", ar: "نقدي ≤3 أيام" },
   officeSuppliesFast: { en: "Office ≤35d", ar: "قرطاسية ≤35 يوم" },
-  electronicsFast: { en: "Electronics ≤35d", ar: "إلكترونيات ≤35 يوم" },
-  electronicsSlow: { en: "Electronics 36-60d", ar: "إلكترونيات 36-60 يوم" },
+  electronicsFast: { en: "Electronics/Local ≤35d", ar: "إلكترونيات/محلي ≤35 يوم" },
+  electronicsSlow: { en: "Electronics/Local 36-60d", ar: "إلكترونيات/محلي 36-60 يوم" },
   otherFast: { en: "Other ≤35d", ar: "أخرى ≤35 يوم" },
   otherSlow: { en: "Other 36-60d", ar: "أخرى 36-60 يوم" },
   late: { en: "Late (no incentive)", ar: "متأخر (بدون حافز)" },
 };
+
+/** Rates that apply to a receipt dated on `asOfDate` (YYYY-MM-DD). */
+export function resolveIncentiveRates(asOfDate = "") {
+  const date = dateOnly(asOfDate);
+  if (ISO_DATE.test(date) && date < INCENTIVE_OTHER_RATE_CUTOVER) {
+    return INCENTIVE_RATES_BEFORE_OTHER_CUTOVER;
+  }
+  return INCENTIVE_RATES;
+}
 
 /**
  * Salesman codes a non-admin viewer may see on Salesman Incentive.
@@ -157,6 +179,35 @@ function invoiceKey(invoiceDate, voucherNumber) {
   return `${dateOnly(invoiceDate)}::${String(voucherNumber || "").trim()}`;
 }
 
+/** Calendar days from invoice date to a later payment date (never negative). */
+function incentiveDaysBetween(laterIso, earlierIso) {
+  const earlier = dateOnly(earlierIso);
+  const later = dateOnly(laterIso);
+  if (!ISO_DATE.test(earlier) || !ISO_DATE.test(later)) return null;
+  const earlierMs = Date.parse(`${earlier}T00:00:00Z`);
+  const laterMs = Date.parse(`${later}T00:00:00Z`);
+  if (!Number.isFinite(earlierMs) || !Number.isFinite(laterMs)) return null;
+  return Math.max(0, Math.round((laterMs - earlierMs) / 86400000));
+}
+
+/**
+ * Latest receipt date that FIFO-settled each invoice.
+ * Partial payments all use this date for the collection-speed bucket — not the
+ * installment's own date, and not an average.
+ */
+export function lastPaymentDateByInvoice(allocations = []) {
+  const map = new Map();
+  (Array.isArray(allocations) ? allocations : []).forEach((allocation) => {
+    const invoiceDate = dateOnly(allocation?.invoice_date);
+    const receiptDate = dateOnly(allocation?.receipt_date);
+    if (!ISO_DATE.test(invoiceDate) || !ISO_DATE.test(receiptDate)) return;
+    const key = invoiceKey(invoiceDate, allocation?.voucher_number);
+    const previous = map.get(key);
+    if (!previous || receiptDate > previous) map.set(key, receiptDate);
+  });
+  return map;
+}
+
 function emptyTierBase() {
   return INCENTIVE_TIER_KEYS.reduce((carry, key) => {
     carry[key] = 0;
@@ -199,10 +250,13 @@ export function isElectronicsSale(row = {}) {
     || text.includes("كهربائ");
 }
 
-/** Incentive category class for one sales line. Office supplies wins over electronics. */
+/**
+ * Incentive category class for one sales line.
+ * Office supplies wins; Electronics and Local share one bucket; else Other.
+ */
 export function classifyIncentiveCategory(row = {}) {
   if (isOfficeSuppliesSale(row)) return "officeSupplies";
-  if (isElectronicsSale(row)) return "electronics";
+  if (isElectronicsSale(row) || isLocalItemSale(row)) return "electronics";
   return "other";
 }
 
@@ -211,31 +265,34 @@ export function classifyIncentiveCategory(row = {}) {
  * Cash deals (RC / DC / JC vouchers) only earn 0.20%, and only within 3 days.
  * No category rate applies to a cash deal.
  * Office supplies: 0.25% within 35 days.
- * Electronics: 0.40% within 35 days, 0.20% within 60 days.
- * Other categories: 1% within 35 days, 0.5% within 60 days.
+ * Electronics and Local together: 0.40% within 35 days, 0.20% within 60 days.
+ * Other: 1% / 0.5% before 2026-12-01 receipts; 2% / 1% from that day.
+ * `days` must already be measured to the invoice's last payment date.
+ * Pass `asOfDate` (the credited receipt date) so the Dec 2026 Other cutover applies.
  */
-export function collectionIncentiveTier(days, { category = "other", cashDeal = false } = {}) {
+export function collectionIncentiveTier(days, { category = "other", cashDeal = false, asOfDate = "" } = {}) {
   if (days == null || days === "") return { ...LATE_TIER };
   const value = Number(days);
   if (!Number.isFinite(value) || value < 0) return { ...LATE_TIER };
+  const rates = resolveIncentiveRates(asOfDate);
 
   if (cashDeal) {
     return value <= INCENTIVE_CASH_DAYS
-      ? { key: "cashFast", rate: INCENTIVE_RATES.cashFast }
+      ? { key: "cashFast", rate: rates.cashFast }
       : { ...LATE_TIER };
   }
   if (category === "officeSupplies") {
     return value <= INCENTIVE_FAST_DAYS
-      ? { key: "officeSuppliesFast", rate: INCENTIVE_RATES.officeSuppliesFast }
+      ? { key: "officeSuppliesFast", rate: rates.officeSuppliesFast }
       : { ...LATE_TIER };
   }
   if (category === "electronics") {
-    if (value <= INCENTIVE_FAST_DAYS) return { key: "electronicsFast", rate: INCENTIVE_RATES.electronicsFast };
-    if (value <= INCENTIVE_SLOW_DAYS) return { key: "electronicsSlow", rate: INCENTIVE_RATES.electronicsSlow };
+    if (value <= INCENTIVE_FAST_DAYS) return { key: "electronicsFast", rate: rates.electronicsFast };
+    if (value <= INCENTIVE_SLOW_DAYS) return { key: "electronicsSlow", rate: rates.electronicsSlow };
     return { ...LATE_TIER };
   }
-  if (value <= INCENTIVE_FAST_DAYS) return { key: "otherFast", rate: INCENTIVE_RATES.otherFast };
-  if (value <= INCENTIVE_SLOW_DAYS) return { key: "otherSlow", rate: INCENTIVE_RATES.otherSlow };
+  if (value <= INCENTIVE_FAST_DAYS) return { key: "otherFast", rate: rates.otherFast };
+  if (value <= INCENTIVE_SLOW_DAYS) return { key: "otherSlow", rate: rates.otherSlow };
   return { ...LATE_TIER };
 }
 
@@ -299,6 +356,8 @@ export function buildInvoiceCategoryProfiles(transactions = []) {
  * Incentive is credited on the receipt date, never the invoice date. A receipt
  * cannot settle an invoice dated after the collection, so posting a later sale
  * cannot move an earlier month's incentive.
+ * Collection-speed days always use that invoice's last payment date across the
+ * full ledger (not each installment's own date, and not an average).
  * Incentive base is the net (ex-VAT) share of the VAT-inclusive cash collected.
  */
 export function buildCustomerIncentiveRows({
@@ -315,6 +374,7 @@ export function buildCustomerIncentiveRows({
   const { allocations } = matchPaymentsFifo(transactions, receipts, {
     receiptOnOrAfterInvoice: true,
   });
+  const lastPaymentDates = lastPaymentDateByInvoice(allocations);
 
   return (allocations || [])
     .filter((allocation) => {
@@ -325,14 +385,16 @@ export function buildCustomerIncentiveRows({
       return true;
     })
     .map((allocation) => {
-      const profile = profiles.get(invoiceKey(allocation.invoice_date, allocation.voucher_number));
+      const key = invoiceKey(allocation.invoice_date, allocation.voucher_number);
+      const profile = profiles.get(key);
       const collected = toNumber(allocation.amount);
       const totalIncl = toNumber(profile?.total_incl);
       const isCash = profile
         ? Boolean(profile.is_cash)
         : isCashSalesVoucher(allocation.voucher_number);
-      const days = Number(allocation.days);
-
+      const receiptDate = dateOnly(allocation.receipt_date);
+      const lastPaymentDate = lastPaymentDates.get(key) || receiptDate;
+      const days = incentiveDaysBetween(lastPaymentDate, allocation.invoice_date);
       const bases = { cash: 0, officeSupplies: 0, electronics: 0, other: 0 };
       if (totalIncl <= 0) {
         bases[isCash ? "cash" : "other"] = collected;
@@ -345,10 +407,10 @@ export function buildCustomerIncentiveRows({
       }
 
       const tiers = {
-        cash: collectionIncentiveTier(days, { cashDeal: true }),
-        officeSupplies: collectionIncentiveTier(days, { category: "officeSupplies" }),
-        electronics: collectionIncentiveTier(days, { category: "electronics" }),
-        other: collectionIncentiveTier(days, { category: "other" }),
+        cash: collectionIncentiveTier(days, { cashDeal: true, asOfDate: receiptDate }),
+        officeSupplies: collectionIncentiveTier(days, { category: "officeSupplies", asOfDate: receiptDate }),
+        electronics: collectionIncentiveTier(days, { category: "electronics", asOfDate: receiptDate }),
+        other: collectionIncentiveTier(days, { category: "other", asOfDate: receiptDate }),
       };
 
       const parts = ["cash", "officeSupplies", "electronics", "other"]
@@ -368,7 +430,8 @@ export function buildCustomerIncentiveRows({
           || normalizeReportSalesmanName(profile?.salesman_code),
         invoice_date: dateOnly(allocation.invoice_date),
         voucher_number: String(allocation.voucher_number || ""),
-        receipt_date: dateOnly(allocation.receipt_date),
+        receipt_date: receiptDate,
+        last_payment_date: lastPaymentDate,
         vch_no: String(allocation.vch_no || ""),
         days,
         is_cash: isCash,
@@ -666,7 +729,9 @@ export function buildSalesmanIncentiveReport({
     month: monthKey,
     monthStart: range.from,
     monthEnd: range.to,
-    rates: INCENTIVE_RATES,
+    // Header rates follow the selected month (Dec 2026+ uses the raised Other rates).
+    rates: resolveIncentiveRates(range.from),
+    rateCutover: INCENTIVE_OTHER_RATE_CUTOVER,
     tierKeys: INCENTIVE_TIER_KEYS,
     fastDays: INCENTIVE_FAST_DAYS,
     slowDays: INCENTIVE_SLOW_DAYS,

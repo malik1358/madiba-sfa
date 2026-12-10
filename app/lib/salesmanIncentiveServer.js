@@ -25,6 +25,7 @@ const SALES_SELECT = [
   "item_code",
   "item_name",
   "category",
+  "local_import",
   "quantity",
 ].join(",");
 

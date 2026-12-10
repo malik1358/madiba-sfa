@@ -45,13 +45,8 @@ test("classified items are never listed", () => {
   assert.equal(codes.includes("A000100"), false);
 });
 
-test("recipients default to Malik, Vinit, Jenil and Shreyans and honour overrides", () => {
-  assert.deepEqual(unclassifiedItemsEmailRecipients({}), [
-    "malik@pinasz.com",
-    "vinit.kulkarni@noorshukran.com",
-    "jenil.modi@noorshukran.com",
-    "shreyansh.sharma@noorshukran.com",
-  ]);
+test("recipients default to Malik only and honour overrides", () => {
+  assert.deepEqual(unclassifiedItemsEmailRecipients({}), ["malik@pinasz.com"]);
   assert.deepEqual(
     unclassifiedItemsEmailRecipients({ UNCLASSIFIED_ITEMS_EMAIL_TEST_TO: "ops@example.com" }),
     ["ops@example.com"],
@@ -83,12 +78,7 @@ test("daily cycle sends to both recipients when items exist", async () => {
   });
   assert.equal(result.sentCount, 1);
   assert.equal(result.items, 4);
-  assert.deepEqual(messages[0].to, [
-    "malik@pinasz.com",
-    "vinit.kulkarni@noorshukran.com",
-    "jenil.modi@noorshukran.com",
-    "shreyansh.sharma@noorshukran.com",
-  ]);
+  assert.deepEqual(messages[0].to, ["malik@pinasz.com"]);
   assert.equal(messages[0].cc, undefined);
 });
 

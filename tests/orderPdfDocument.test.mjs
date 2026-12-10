@@ -879,6 +879,39 @@ test("enrichOrderPdfLiveData replaces a pending queue id with the live order num
   }
 });
 
+test("enrichOrderPdfLiveData does not overwrite an allotted pending order number via latest=1", async () => {
+  const originalFetch = global.fetch;
+  let salesOrderFetched = false;
+  global.fetch = async (url) => {
+    const href = String(url);
+    if (href.includes("/api/sales-orders")) {
+      salesOrderFetched = true;
+      return {
+        ok: true,
+        json: async () => ({ success: true, found: true, orderId: 1431, orderNumber: "PA175" }),
+      };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+
+  try {
+    const { snapshot } = await enrichOrderPdfLiveData({
+      orderId: "pending:second-order-for-same-customer",
+      orderNumber: "PA176",
+      customerCode: "1652",
+      customerName: "Test Customer",
+      lines: [],
+      outstanding: { bucketLabels: [], customer: null, customerInvoices: [] },
+    }, { accessToken: "token", skipOutstanding: true, skipHistory: true, skipPricing: true, skipPendingTallyReceipts: true });
+
+    assert.equal(salesOrderFetched, false);
+    assert.equal(snapshot.orderNumber, "PA176");
+    assert.equal(snapshot.orderId, "pending:second-order-for-same-customer");
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test("resolveLiveOrderPdfSnapshot retries until the live order number is available", async () => {
   const originalFetch = global.fetch;
   let salesOrderCalls = 0;

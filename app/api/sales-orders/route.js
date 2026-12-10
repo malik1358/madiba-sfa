@@ -400,7 +400,14 @@ async function readReservedSalesmanOrderSequence(admin, prefix) {
       .eq("setting_key", key)
       .maybeSingle();
     if (error || !data) return 0;
-    const raw = data.setting_value;
+    let raw = data.setting_value;
+    if (typeof raw === "string") {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        // Plain numeric string fallback.
+      }
+    }
     const seq = Number(typeof raw === "object" && raw !== null ? raw.lastSequence : raw);
     return Number.isFinite(seq) && seq > 0 ? Math.floor(seq) : 0;
   } catch {
@@ -415,7 +422,7 @@ async function writeReservedSalesmanOrderSequence(admin, prefix, sequence) {
   try {
     await admin.from("system_settings").upsert({
       setting_key: key,
-      setting_value: { lastSequence: Math.floor(seq), updatedAt: new Date().toISOString() },
+      setting_value: JSON.stringify({ lastSequence: Math.floor(seq), updatedAt: new Date().toISOString() }),
     }, { onConflict: "setting_key" });
   } catch {
     // Best-effort reservation; client-side local/queue max also guards duplicates.

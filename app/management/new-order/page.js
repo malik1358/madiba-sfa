@@ -23,6 +23,7 @@ import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
 import { evaluateOrderSchemes, formatSchemeDetail, lookupSchemeApplication } from "../../lib/orderSchemes";
 import { normalizeCategoryName } from "../../lib/categoryIdentity.js";
 import { isBuildingMaterialItem, loadPricePayload, pickCatalogCategory } from "../../lib/pricePayload";
+import { isTemporarilyDisabledOrderItem } from "../../lib/temporarilyDisabledOrderItems";
 import {
   buildEffectivePriceList,
   formatDiscountDetail,
@@ -815,7 +816,7 @@ export default function NewOrderPage() {
     });
 
     return Array.from(itemMap.values())
-      .filter((item) => !isDoNotUseItem(item.item_name) && !isBuildingMaterialItem(item))
+      .filter((item) => !isDoNotUseItem(item.item_name) && !isBuildingMaterialItem(item) && !isTemporarilyDisabledOrderItem(item.item_code))
       .sort((a, b) => String(a.item_name || "").localeCompare(String(b.item_name || "")));
   }, [historyCategoryLookup, itemsMaster, priceSheetItems, priceList]);
 
@@ -894,13 +895,21 @@ export default function NewOrderPage() {
     () => catalogueMode ? mergedItemsMaster.filter((item) => isVisibleCatalogueItem(item, regionPriceList[item.item_code])) : mergedItemsMaster,
     [catalogueMode, mergedItemsMaster, regionPriceList],
   );
+  const suggestionTransactions = useMemo(
+    () => (transactions || []).filter((row) => !isTemporarilyDisabledOrderItem(row?.item_code)),
+    [transactions],
+  );
   const suggestionPeers = useMemo(
-    () => catalogueMode ? peerTransactions.filter((row) => isVisibleCatalogueItem({ item_code: row.item_code }, regionPriceList[normalizeCode(row.item_code)])) : peerTransactions,
+    () => (peerTransactions || []).filter((row) => {
+      if (isTemporarilyDisabledOrderItem(row?.item_code)) return false;
+      if (catalogueMode && !isVisibleCatalogueItem({ item_code: row.item_code }, regionPriceList[normalizeCode(row.item_code)])) return false;
+      return true;
+    }),
     [catalogueMode, peerTransactions, regionPriceList],
   );
   const quickOrderSuggestions = useQuickOrder({
     analytics: catalogueMode && historyCustomerCode !== selectedCustomerCode ? null : analytics,
-    transactions,
+    transactions: suggestionTransactions,
     peerTransactions: suggestionPeers,
     itemMaster: suggestionItems,
   });

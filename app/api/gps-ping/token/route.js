@@ -1,9 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 import { shouldRequireTransactionGps } from "../../../lib/moduleAccess.js";
 import {
+  CONTINUOUS_GPS_TOKEN_TTL_MS,
+  isContinuousGpsUser,
+} from "../../../lib/continuousGpsUsers.js";
+import {
   NATIVE_GPS_PING_INTERVAL_MS,
   signNativeGpsToken,
 } from "../../../lib/nativeGpsToken.js";
+import { getKsaDateString } from "../../../lib/workdayActivity.js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -61,7 +66,8 @@ export async function POST(request) {
       );
     }
 
-    if (!shouldRequireTransactionGps(normalizeRole(profile?.role))) {
+    const continuous = isContinuousGpsUser(user.id);
+    if (!continuous && !shouldRequireTransactionGps(normalizeRole(profile?.role))) {
       return Response.json({
         success: true,
         skipped: true,
@@ -70,10 +76,19 @@ export async function POST(request) {
     }
 
     const secret = process.env.NATIVE_GPS_TOKEN_SECRET || serviceKey;
-    const { token, expMs, ksaDate } = signNativeGpsToken({
-      userId: user.id,
-      secret,
-    });
+    const { token, expMs, ksaDate } = signNativeGpsToken(
+      continuous
+        ? {
+          userId: user.id,
+          ksaDate: getKsaDateString(),
+          expMs: Date.now() + CONTINUOUS_GPS_TOKEN_TTL_MS,
+          secret,
+        }
+        : {
+          userId: user.id,
+          secret,
+        },
+    );
 
     return Response.json({
       success: true,

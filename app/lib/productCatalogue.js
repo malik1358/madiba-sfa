@@ -2,6 +2,7 @@ import { buildModuleAccess, isManagementRole } from "./moduleAccess.js";
 import { rowsFromSheetMatrix } from "./stockTakeMasterImport.js";
 import { getPricedOrderLine, lookupDiscountRate, lookupValueDiscountSlabs } from "./regionalPricing.js";
 import { lookupSchemeApplication } from "./orderSchemes.js";
+import { isTemporarilyDisabledOrderItem } from "./temporarilyDisabledOrderItems.js";
 
 export const MAX_PRODUCT_PHOTO_BYTES = 3 * 1024 * 1024;
 
@@ -23,7 +24,8 @@ export function isCatalogueProductCode(value) {
   return /^(?:[A-Z]|LP)\d{4,8}(?:\/\d{1,4})?$/.test(normalizeCatalogueCode(value));
 }
 
-export function isVisibleCatalogueItem(item, price) {
+export function isVisibleCatalogueItem(item, price, referenceDate = new Date()) {
+  if (isTemporarilyDisabledOrderItem(item?.item_code, referenceDate)) return false;
   return isCatalogueProductCode(item?.item_code) && hasCataloguePrice(price);
 }
 

@@ -230,6 +230,12 @@ export default function CategoryGrowthFilters({
               selected={draftValue(draft, dimension.key)}
               onChange={(selected) => patchValues(dimension.key, selected)}
               allLabel={t("all")}
+              onSelectThrough={dimension.key === "day_of_month"
+                ? (option) => patchValues("day_of_month", dayOfMonthRangeThrough(Number(option)))
+                : null}
+              selectThroughLabel={dimension.key === "day_of_month"
+                ? (option) => (language === "ar" ? `حتى ${option}` : `Till ${option}`)
+                : null}
             />
           </label>
         ))}

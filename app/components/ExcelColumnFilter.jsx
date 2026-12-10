@@ -18,6 +18,8 @@ export default function ExcelColumnFilter({
   selected = [],
   onChange,
   allLabel = "All",
+  onSelectThrough = null,
+  selectThroughLabel = null,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -152,14 +154,38 @@ export default function ExcelColumnFilter({
           </label>
           <div className="moduleExcelColumnFilterList">
             {visible.map((option) => (
-              <label key={option} className="moduleExcelColumnFilterOption">
-                <input
-                  type="checkbox"
-                  checked={chosenKeys.has(String(option).toLowerCase())}
-                  onChange={() => onChange(toggleExcelFilterValue(selected, option))}
-                />
-                <span>{option}</span>
-              </label>
+              onSelectThrough ? (
+                <div key={option} className="moduleExcelColumnFilterOptionRow">
+                  <label className="moduleExcelColumnFilterOption">
+                    <input
+                      type="checkbox"
+                      checked={chosenKeys.has(String(option).toLowerCase())}
+                      onChange={() => onChange(toggleExcelFilterValue(selected, option))}
+                    />
+                    <span>{option}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="moduleExcelColumnFilterQuickAction"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onSelectThrough(option);
+                    }}
+                  >
+                    {selectThroughLabel ? selectThroughLabel(option) : `Till ${option}`}
+                  </button>
+                </div>
+              ) : (
+                <label key={option} className="moduleExcelColumnFilterOption">
+                  <input
+                    type="checkbox"
+                    checked={chosenKeys.has(String(option).toLowerCase())}
+                    onChange={() => onChange(toggleExcelFilterValue(selected, option))}
+                  />
+                  <span>{option}</span>
+                </label>
+              )
             ))}
             {visible.length === 0 ? (
               <div className="moduleExcelColumnFilterEmpty">No matches</div>

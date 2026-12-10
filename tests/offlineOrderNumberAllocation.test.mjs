@@ -76,3 +76,32 @@ test("useOrder cannot reuse a stale draft across customers", () => {
   assert.match(source, /cancelled = true/);
   assert.match(source, /draftContextRef\.current === requestContextKey/);
 });
+
+test("allocateLocalSalesOrderNumber does not duplicate a pending-sync server number", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ success: true, orderNumber: "SM74" }),
+  });
+  try {
+    const first = await allocateLocalSalesOrderNumber("SM", {
+      peerCodes: ["SM", "SA"],
+      accessToken: "test-token",
+    });
+    const second = await allocateLocalSalesOrderNumber("SM", {
+      peerCodes: ["SM", "SA"],
+      accessToken: "test-token",
+    });
+    assert.equal(first, "SM74");
+    assert.equal(second, "SM75");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("sales-orders API reserves allotted server order numbers in system_settings", () => {
+  const routeSource = fs.readFileSync(new URL("../app/api/sales-orders/route.js", import.meta.url), "utf8");
+  assert.match(routeSource, /salesman_order_seq:/);
+  assert.match(routeSource, /readReservedSalesmanOrderSequence/);
+  assert.match(routeSource, /writeReservedSalesmanOrderSequence/);
+});

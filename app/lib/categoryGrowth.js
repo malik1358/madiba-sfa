@@ -36,8 +36,20 @@ export const GROWTH_DIMENSIONS = [
   { key: "abc_class", label: { en: "ABC class", ar: "تصنيف ABC" } },
   { key: "year", label: { en: "Year", ar: "السنة" } },
   { key: "month", label: { en: "Month", ar: "الشهر" } },
+  { key: "day_of_month", label: { en: "Day of month", ar: "يوم الشهر" } },
   { key: "year_month", label: { en: "Year-month", ar: "سنة-شهر" } },
 ];
+
+export const DAY_OF_MONTH_OPTIONS = Array.from(
+  { length: 31 },
+  (_, index) => String(index + 1).padStart(2, "0"),
+);
+
+export function dayOfMonthRangeThrough(day) {
+  const maxDay = Number(day);
+  if (!Number.isInteger(maxDay) || maxDay < 1 || maxDay > 31) return [];
+  return DAY_OF_MONTH_OPTIONS.slice(0, maxDay);
+}
 
 export const GROWTH_DIMENSION_KEYS = GROWTH_DIMENSIONS.map((item) => item.key);
 
@@ -82,6 +94,8 @@ export function dimensionValue(row = {}, key) {
     case "month":
     case "year_month":
       return monthKeyFromDateKey(dateKey) || UNCLASSIFIED_CATEGORY;
+    case "day_of_month":
+      return dayOfMonthFromDateKey(dateKey) || UNCLASSIFIED_CATEGORY;
     default:
       return normalizeCategoryName(row[key]);
   }
@@ -160,6 +174,7 @@ function selectedValueSet(values, key) {
         : { salesman_name: value }).toLowerCase();
     }
     if (key === "item" || key === "item_code") return itemIdentityKey(value);
+    if (key === "day_of_month" && /^\d{1,2}$/.test(value)) return value.padStart(2, "0");
     return value.toLowerCase();
   }));
 }
@@ -227,6 +242,7 @@ export function addRowToGrowthCatalogs(catalogs, row) {
 export function finalizeGrowthCatalogs(catalogs = {}) {
   return Object.fromEntries(
     GROWTH_DIMENSION_KEYS.map((key) => {
+      if (key === "day_of_month") return [key, [...DAY_OF_MONTH_OPTIONS]];
       const values = [...(catalogs[key] || [])].filter(Boolean).sort((left, right) => left.localeCompare(right));
       return [key, values];
     }),
@@ -241,6 +257,10 @@ export function salesDateKey(value) {
 
 export function monthKeyFromDateKey(dateKey) {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey.slice(0, 7) : "";
+}
+
+export function dayOfMonthFromDateKey(dateKey) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey.slice(8, 10) : "";
 }
 
 export function previousMonthKey(monthKey) {

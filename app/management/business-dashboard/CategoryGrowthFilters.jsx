@@ -3,7 +3,9 @@
 import ExcelColumnFilter from "../../components/ExcelColumnFilter";
 import { selectedExcelFilterValues } from "../../lib/excelColumnFilter";
 import {
+  DAY_OF_MONTH_OPTIONS,
   GROWTH_DIMENSIONS,
+  dayOfMonthRangeThrough,
   emptyGrowthFilters,
   growthDimensionLabel,
   hasActiveGrowthFilters,
@@ -19,6 +21,9 @@ const TEXT = {
   groupBy: { en: "Group rows by", ar: "تجميع الصفوف حسب" },
   dateFrom: { en: "Date from", ar: "من تاريخ" },
   dateTo: { en: "Date to", ar: "إلى تاريخ" },
+  tillDayOfMonth: { en: "Till day of month", ar: "حتى يوم الشهر" },
+  customDays: { en: "Custom dates", ar: "أيام محددة" },
+  daysLabel: { en: "Days", ar: "الأيام" },
   amountMin: { en: "Amount min", ar: "الحد الأدنى للمبلغ" },
   amountMax: { en: "Amount max", ar: "الحد الأعلى للمبلغ" },
   quantityMin: { en: "Qty min", ar: "الحد الأدنى للكمية" },
@@ -41,6 +46,29 @@ const STATUS_OPTIONS = [
 
 function draftValue(draft, key) {
   return Array.isArray(draft?.values?.[key]) ? draft.values[key] : [];
+}
+
+function tillDaySelectValue(selectedDays = []) {
+  const normalized = [...new Set(
+    (selectedDays || [])
+      .map((item) => String(item ?? "").trim().padStart(2, "0"))
+      .filter((item) => DAY_OF_MONTH_OPTIONS.includes(item)),
+  )].sort();
+  if (normalized.length === 0) return "";
+  const isContiguousPrefix = normalized.every((day, index) => day === DAY_OF_MONTH_OPTIONS[index]);
+  return isContiguousPrefix ? String(normalized.length) : "custom";
+}
+
+function formatDayOfMonthSummary(selectedDays = []) {
+  const normalized = [...new Set(
+    (selectedDays || [])
+      .map((item) => String(item ?? "").trim().padStart(2, "0"))
+      .filter((item) => DAY_OF_MONTH_OPTIONS.includes(item)),
+  )].sort();
+  if (normalized.length === 0) return "";
+  const isContiguousPrefix = normalized.every((day, index) => day === DAY_OF_MONTH_OPTIONS[index]);
+  if (isContiguousPrefix) return `01–${normalized[normalized.length - 1]}`;
+  return normalized.join(", ");
 }
 
 export default function CategoryGrowthFilters({
@@ -124,6 +152,32 @@ export default function CategoryGrowthFilters({
           <input className="moduleInput" type="date" value={draft.dateTo || ""} onChange={(event) => patchDraft({ dateTo: event.target.value })} />
         </label>
         <label className="moduleField">
+          {t("tillDayOfMonth")}
+          <select
+            className="moduleInput"
+            value={tillDaySelectValue(draftValue(draft, "day_of_month"))}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (!value) {
+                patchValues("day_of_month", []);
+                return;
+              }
+              if (value === "custom") return;
+              patchValues("day_of_month", dayOfMonthRangeThrough(Number(value)));
+            }}
+          >
+            <option value="">{t("all")}</option>
+            {tillDaySelectValue(draftValue(draft, "day_of_month")) === "custom" ? (
+              <option value="custom">{t("customDays")}</option>
+            ) : null}
+            {DAY_OF_MONTH_OPTIONS.map((day, index) => (
+              <option key={day} value={String(index + 1)}>
+                {`01–${day}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="moduleField">
           {t("amountMin")}
           <input className="moduleInput" type="number" value={draft.amountMin || ""} onChange={(event) => patchDraft({ amountMin: event.target.value })} />
         </label>
@@ -170,7 +224,9 @@ export default function CategoryGrowthFilters({
             {growthDimensionLabel(dimension.key, language)}
             <ExcelColumnFilter
               label={growthDimensionLabel(dimension.key, language)}
-              options={catalogs[dimension.key] || []}
+              options={dimension.key === "day_of_month"
+                ? (catalogs.day_of_month?.length ? catalogs.day_of_month : DAY_OF_MONTH_OPTIONS)
+                : (catalogs[dimension.key] || [])}
               selected={draftValue(draft, dimension.key)}
               onChange={(selected) => patchValues(dimension.key, selected)}
               allLabel={t("all")}
@@ -193,6 +249,9 @@ export default function CategoryGrowthFilters({
           {t("active")}: {growthDimensionLabel(applied.groupBy, language)}
           {applied.dateFrom ? ` · ${applied.dateFrom}` : ""}
           {applied.dateTo ? ` → ${applied.dateTo}` : ""}
+          {formatDayOfMonthSummary(applied?.values?.day_of_month)
+            ? ` · ${t("daysLabel")} ${formatDayOfMonthSummary(applied.values.day_of_month)}`
+            : ""}
         </div>
       ) : null}
     </section>

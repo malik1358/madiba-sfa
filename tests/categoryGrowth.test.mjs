@@ -457,3 +457,27 @@ test("BI field filter ticks survive as plain growth filter values", async () => 
   const unticked = toggleExcelFilterValue(filters.values.salesman_name, "JUNAID");
   assert.deepEqual(selectedExcelFilterValues(unticked), []);
 });
+
+test("day_of_month filter compares till a particular date of each month", async () => {
+  const { dayOfMonthRangeThrough, finalizeGrowthCatalogs, createGrowthCatalogs } = await import("../app/lib/categoryGrowth.js");
+  const rows = [
+    { transaction_date: "2026-01-05", category: "Fridge", sales_amount: 100 },
+    { transaction_date: "2026-01-10", category: "Fridge", sales_amount: 50 },
+    { transaction_date: "2026-01-20", category: "Fridge", sales_amount: 999 },
+    { transaction_date: "2026-02-01", category: "Fridge", sales_amount: 80 },
+    { transaction_date: "2026-02-15", category: "Fridge", sales_amount: 500 },
+  ];
+  const acc = createCategoryGrowthAccumulator();
+  ingestCategoryGrowthRows(acc, rows, {
+    filters: { values: { day_of_month: dayOfMonthRangeThrough(10) } },
+  });
+  const report = buildCategoryGrowthReport(acc, { asOfDate: "2026-02-28" });
+  assert.equal(report.categories[0].monthValues["2026-01"], 150);
+  assert.equal(report.categories[0].monthValues["2026-02"], 80);
+  assert.equal(report.lifetimeTotal, 230);
+
+  const catalogs = finalizeGrowthCatalogs(createGrowthCatalogs());
+  assert.equal(catalogs.day_of_month.length, 31);
+  assert.equal(catalogs.day_of_month[0], "01");
+  assert.equal(catalogs.day_of_month[30], "31");
+});

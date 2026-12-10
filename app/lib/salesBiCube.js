@@ -262,7 +262,11 @@ export function monthAlignGrowthFilters(filters = {}) {
 export function cubeSupportsFilters(filters = {}) {
   const voucher = filters.values?.voucher_number || [];
   const reference = filters.values?.reference || [];
-  return voucher.length === 0 && reference.length === 0;
+  const dayOfMonth = filters.values?.day_of_month || [];
+  return voucher.length === 0
+    && reference.length === 0
+    && dayOfMonth.length === 0
+    && filters.groupBy !== "day_of_month";
 }
 
 export { CUBE_DIMENSION_FIELDS };

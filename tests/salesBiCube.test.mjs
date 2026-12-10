@@ -121,10 +121,12 @@ test("cube facts produce the same yearly totals as raw invoice lines", () => {
   assert.equal(cubeReport.categories[0].yearValues["2026"], 150);
 });
 
-test("voucher number and reference filters fall back to live sales", () => {
+test("voucher number, reference, and day_of_month filters fall back to live sales", () => {
   assert.equal(cubeSupportsFilters({ values: {} }), true);
   assert.equal(cubeSupportsFilters({ values: { voucher_number: ["INV-1"] } }), false);
   assert.equal(cubeSupportsFilters({ values: { reference: ["PO-9"] } }), false);
+  assert.equal(cubeSupportsFilters({ values: { day_of_month: ["01", "10"] } }), false);
+  assert.equal(cubeSupportsFilters({ groupBy: "day_of_month", values: {} }), false);
 });
 
 test("old prepared sales models are ignored so a rebuilt cube is used", () => {

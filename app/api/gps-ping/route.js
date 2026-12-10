@@ -1,5 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { buildGpsActivityNote, normalizeGpsCapturePlatform } from "../../lib/geo.js";
+import {
+  isContinuousGpsUser,
+  isWithinContinuousGpsWindow,
+} from "../../lib/continuousGpsUsers.js";
 import { shouldRequireTransactionGps } from "../../lib/moduleAccess.js";
 import {
   NATIVE_GPS_MIN_SPACING_MS,
@@ -141,17 +145,26 @@ export async function POST(request) {
     if (profile?.is_active === false) {
       return Response.json({ success: true, skipped: true, reason: "user_inactive" });
     }
-    if (!shouldRequireTransactionGps(normalizeRole(profile?.role))) {
+    const continuous = isContinuousGpsUser(user.id);
+    if (!continuous && !shouldRequireTransactionGps(normalizeRole(profile?.role))) {
       return Response.json({ success: true, skipped: true, reason: "role_exempt" });
     }
 
-    if (await hasEndedWorkday(admin, user.id)) {
-      return Response.json({ success: true, skipped: true, reason: "workday_ended" });
-    }
+    let workSession = null;
+    if (continuous) {
+      if (!isWithinContinuousGpsWindow()) {
+        return Response.json({ success: true, skipped: true, reason: "outside_continuous_gps_window" });
+      }
+      workSession = await loadActiveWorkSession(admin, user.id);
+    } else {
+      if (await hasEndedWorkday(admin, user.id)) {
+        return Response.json({ success: true, skipped: true, reason: "workday_ended" });
+      }
 
-    const workSession = await loadActiveWorkSession(admin, user.id);
-    if (!isWithinActiveWorkSession(workSession)) {
-      return Response.json({ success: true, skipped: true, reason: "outside_active_work_session" });
+      workSession = await loadActiveWorkSession(admin, user.id);
+      if (!isWithinActiveWorkSession(workSession)) {
+        return Response.json({ success: true, skipped: true, reason: "outside_active_work_session" });
+      }
     }
 
     const source = String(body?.source || "native_idle").trim() || "native_idle";

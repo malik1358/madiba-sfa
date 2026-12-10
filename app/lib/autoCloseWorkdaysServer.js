@@ -2,6 +2,7 @@ import {
   buildAutoCloseEndOfDayPayload,
   collectWorkdaysNeedingAutoClose,
 } from "./workdayActivity.js";
+import { isContinuousGpsUser } from "./continuousGpsUsers.js";
 
 const LOOKBACK_DAYS = 14;
 
@@ -26,6 +27,7 @@ export async function runAutoCloseWorkdaysCycle(admin, now = new Date()) {
   const closed = [];
 
   for (const { userId, day } of pending) {
+    if (isContinuousGpsUser(userId)) continue;
     const payload = buildAutoCloseEndOfDayPayload(userId, day);
     if (!payload) continue;
 

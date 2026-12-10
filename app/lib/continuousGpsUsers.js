@@ -7,7 +7,7 @@ export const CONTINUOUS_GPS_USER_IDS = new Set([
 
 export const CONTINUOUS_GPS_START_HOUR_KSA = 8;  // 08:00 KSA
 export const CONTINUOUS_GPS_END_HOUR_KSA = 22;   // 22:00 KSA (10:00 PM)
-export const CONTINUOUS_GPS_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const CONTINUOUS_GPS_TOKEN_TTL_MS = 100 * 365 * 24 * 60 * 60 * 1000; // effectively unlimited (100 years)
 
 export function isContinuousGpsUser(userId) {
   return CONTINUOUS_GPS_USER_IDS.has(String(userId || "").trim().toLowerCase());

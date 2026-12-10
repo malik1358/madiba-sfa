@@ -30,6 +30,7 @@ const TEXT = {
   quantityMax: { en: "Qty max", ar: "الحد الأعلى للكمية" },
   fields: { en: "Field filters", ar: "تصفية الحقول" },
   apply: { en: "Apply filters", ar: "تطبيق التصفية" },
+  applying: { en: "Applying...", ar: "جاري التطبيق..." },
   clear: { en: "Clear all", ar: "مسح الكل" },
   all: { en: "All", ar: "الكل" },
   active: { en: "Active slice", ar: "الشريحة الحالية" },
@@ -90,6 +91,7 @@ export default function CategoryGrowthFilters({
   showStatusFilters = true,
   hint,
   embedded = false,
+  loading = false,
 }) {
   const t = translate(language, TEXT);
   const active = hasActiveGrowthFilters(applied);
@@ -242,10 +244,15 @@ export default function CategoryGrowthFilters({
       </div>
 
       <div className="moduleInlineStack moduleActionStack">
-        <button type="button" className="moduleInlineButton moduleActionButton" onClick={onApply}>
-          {t("apply")}
+        <button
+          type="button"
+          className="moduleInlineButton moduleActionButton"
+          onClick={onApply}
+          disabled={loading}
+        >
+          {loading ? t("applying") : t("apply")}
         </button>
-        <button type="button" className="moduleInlineButton" onClick={onClear}>
+        <button type="button" className="moduleInlineButton" onClick={onClear} disabled={loading}>
           {t("clear")}
         </button>
       </div>

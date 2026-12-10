@@ -461,6 +461,7 @@ export default function CategoryGrowthReport({
   const filters = (
     <CategoryGrowthFilters
       language={language}
+      loading={loading}
       draft={draft}
       catalogs={catalogs}
       applied={applied}

@@ -614,10 +614,7 @@ export default function BusinessDashboardPage() {
         return;
       }
 
-      const keepVisible = (view === "category-growth" && growthReport)
-        || (view === "madiba" && growthReport)
-        || (view === "sales-mix" && salesMixReport);
-      if (!keepVisible) setGrowthLoading(true);
+      setGrowthLoading(true);
       setError("");
 
       try {
@@ -1224,6 +1221,7 @@ export default function BusinessDashboardPage() {
             <>
               <CategoryGrowthFilters
                 language={language}
+                loading={overviewLoading}
                 draft={overviewDraft}
                 catalogs={growthCatalogs}
                 applied={overviewApplied}

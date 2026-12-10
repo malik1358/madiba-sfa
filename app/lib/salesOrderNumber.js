@@ -86,13 +86,15 @@ export function formatOrderPdfOrderNumberLabel(source = {}) {
 
 export function salesOrderNumberNeedsLiveLookup(source = {}) {
   const id = source?.id ?? source?.orderId ?? "";
-  // Queued local rows always need a live server number when available.
-  if (isQueuedPendingOrderId(String(id))) return true;
-
   const stored = String(source?.order_number || source?.orderNumber || "").trim();
-  // Any non-placeholder stored value (including legacy numeric "503") is enough
-  // for PDF/WhatsApp. Bare id-equal repair is a separate Pending Orders action.
+  // Any non-placeholder stored value (including a client-allotted salesman
+  // series number on a queued pending order, or a legacy numeric "503") is
+  // already permanent. Never overwrite it with a customer "latest=1" lookup,
+  // which can grab an earlier order for the same customer (e.g. PA175 -> PA176).
   if (stored && !isPlaceholderSalesOrderNumber(stored)) return false;
+
+  // Queued local rows without an allotted order number still need a live lookup.
+  if (isQueuedPendingOrderId(String(id))) return true;
 
   return Boolean(String(id).trim());
 }

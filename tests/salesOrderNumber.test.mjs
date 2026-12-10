@@ -38,6 +38,7 @@ test("formatSalesOrderNumber does not treat pending queue ids as the live number
   assert.equal(formatSalesOrderNumber({ orderId: 325, orderNumber: "pending" }), "325");
   assert.equal(isPlaceholderSalesOrderNumber("pending:8981a846-ca3"), true);
   assert.equal(salesOrderNumberNeedsLiveLookup({ id: "pending:8981a846-ca3" }), true);
+  assert.equal(salesOrderNumberNeedsLiveLookup({ id: "pending:8981a846-ca3", orderNumber: "PA176" }), false);
   assert.equal(salesOrderNumberNeedsLiveLookup({ id: 296, order_number: "P01" }), false);
 });
 

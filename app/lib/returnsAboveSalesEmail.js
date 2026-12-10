@@ -7,6 +7,8 @@ export const DEFAULT_RETURNS_ABOVE_SALES_EMAIL_TO = [
   "vinit.kulkarni@noorshukran.com",
   "badrish.thapliyal@noorshukran.com",
   "malik@pinasz.com",
+  "shreyansh.sharma@noorshukran.com",
+  "jenil.modi@noorshukran.com",
 ];
 
 function escapeHtml(value) {

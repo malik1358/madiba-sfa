@@ -46,13 +46,15 @@ test("filterIgnoredMissing removes marked visits from open list", () => {
   assert.equal(open[0].id, "keep");
 });
 
-test("resolveReceiptsNotInTallyEmailRecipients defaults to Vinit Badrish Prem Malik", () => {
+test("resolveReceiptsNotInTallyEmailRecipients defaults to Vinit Badrish Prem Malik Shreyansh Jenil", () => {
   const recipients = resolveReceiptsNotInTallyEmailRecipients({});
   assert.deepEqual(recipients, [
     "vinit.kulkarni@noorshukran.com",
     "badrish.thapliyal@noorshukran.com",
     "prem.shah@noorshukran.com",
     "malik@pinasz.com",
+    "shreyansh.sharma@noorshukran.com",
+    "jenil.modi@noorshukran.com",
   ]);
 });
 

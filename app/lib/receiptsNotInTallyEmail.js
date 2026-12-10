@@ -7,6 +7,8 @@ export const DEFAULT_RECEIPTS_NOT_IN_TALLY_EMAIL_TO = [
   "badrish.thapliyal@noorshukran.com",
   "prem.shah@noorshukran.com",
   "malik@pinasz.com",
+  "shreyansh.sharma@noorshukran.com",
+  "jenil.modi@noorshukran.com",
 ];
 
 const DEFAULT_APP_ORIGIN = "https://madiba-sfa.vercel.app";

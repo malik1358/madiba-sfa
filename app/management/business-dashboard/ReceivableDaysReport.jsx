@@ -91,6 +91,7 @@ export default function ReceivableDaysReport({
   const filtersPanel = (
     <CategoryGrowthFilters
       language={language}
+      loading={loading}
       draft={draft}
       catalogs={catalogs}
       applied={applied}

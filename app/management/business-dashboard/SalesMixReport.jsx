@@ -329,6 +329,7 @@ export default function SalesMixReport({
   const filters = (
     <CategoryGrowthFilters
       language={language}
+      loading={loading}
       draft={draft}
       catalogs={catalogs}
       applied={applied}

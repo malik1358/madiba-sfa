@@ -8,12 +8,14 @@ import {
 } from "../app/lib/returnsAboveSalesEmail.js";
 import { resolveReturnsAboveSalesEmailSchedule } from "../app/lib/returnsAboveSalesEmailServer.js";
 
-test("returns above sales email goes to Vinit, Badrish, and Malik", () => {
+test("returns above sales email goes to Vinit, Badrish, Malik, Shreyansh, and Jenil", () => {
   assert.deepEqual(returnsAboveSalesEmailRecipients({}), DEFAULT_RETURNS_ABOVE_SALES_EMAIL_TO);
   assert.deepEqual(returnsAboveSalesEmailRecipients({}), [
     "vinit.kulkarni@noorshukran.com",
     "badrish.thapliyal@noorshukran.com",
     "malik@pinasz.com",
+    "shreyansh.sharma@noorshukran.com",
+    "jenil.modi@noorshukran.com",
   ]);
 });
 

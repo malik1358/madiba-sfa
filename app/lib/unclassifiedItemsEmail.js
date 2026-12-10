@@ -1,7 +1,12 @@
 import { UNCLASSIFIED_CATEGORY } from "./categoryIdentity.js";
 import { isLikelyEmail, parseEmailList } from "./mailer.js";
 
-export const DEFAULT_UNCLASSIFIED_ITEMS_EMAIL_TO = "malik@pinasz.com";
+export const DEFAULT_UNCLASSIFIED_ITEMS_EMAIL_TO = [
+  "malik@pinasz.com",
+  "vinit.kulkarni@noorshukran.com",
+  "jenil.modi@noorshukran.com",
+  "shreyansh.sharma@noorshukran.com",
+].join(",");
 export const UNCLASSIFIED_ITEMS_EMAIL_KEY_PREFIX = "unclassified_items_email:";
 
 function escapeHtml(value) {

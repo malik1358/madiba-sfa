@@ -16,6 +16,7 @@ const SEQ_CACHE_PREFIX = "salesOrderSeq:v2:";
 const PREFIX_CACHE_PREFIX = "salesOrderPrefix:v2:";
 const PEERS_CACHE_KEY = "salesOrderPeers:v1";
 const CACHE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+const memoryMaxSequenceByPrefix = new Map();
 
 function seqCacheKey(prefix) {
   const key = String(prefix || "").trim().toUpperCase();
@@ -65,11 +66,14 @@ async function writeStoredPrefix(salesmanCode, prefix) {
 }
 
 async function readLocalMaxSequence(prefix) {
-  const key = seqCacheKey(prefix);
+  const normalizedPrefix = String(prefix || "").trim().toUpperCase();
+  const key = seqCacheKey(normalizedPrefix);
   if (!key) return 0;
+  const memoryMax = memoryMaxSequenceByPrefix.get(normalizedPrefix) || 0;
   const entry = await readCacheEntry(key);
   const value = Number(entry?.value || 0);
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  const cachedMax = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  return Math.max(cachedMax, memoryMax);
 }
 
 export async function rememberSalesmanOrderSequence(salesmanCode, sequenceOrOrderNumber, {
@@ -91,6 +95,7 @@ export async function rememberSalesmanOrderSequence(salesmanCode, sequenceOrOrde
 
   const current = await readLocalMaxSequence(prefix);
   const nextMax = Math.max(current, Math.floor(sequence));
+  memoryMaxSequenceByPrefix.set(prefix, nextMax);
   await writeCacheEntry(seqCacheKey(prefix), nextMax, { ttlMs: CACHE_TTL_MS });
   return nextMax;
 }
@@ -146,6 +151,12 @@ export async function allocateLocalSalesOrderNumber(salesmanCode, {
     throw new Error("Salesman code is required to allot an order number offline.");
   }
 
+  const peers = await readSalesmanOrderPeers(peerCodes);
+  if (Array.isArray(peerCodes) && peerCodes.length > 0) {
+    void rememberSalesmanOrderPeers([...peers, ...peerCodes, salesmanCode]);
+  }
+
+  let serverParsed = null;
   if (accessToken && typeof fetch === "function") {
     try {
       const response = await fetch(
@@ -154,30 +165,28 @@ export async function allocateLocalSalesOrderNumber(salesmanCode, {
       );
       const payload = await response.json().catch(() => ({}));
       if (response.ok && payload.success && payload.orderNumber) {
-        await rememberSalesmanOrderSequence(salesmanCode, payload.orderNumber, { peerCodes });
-        return payload.orderNumber;
+        const parsed = parseSalesmanOrderNumber(payload.orderNumber);
+        if (parsed && isSalesmanOrderNumberForCode(parsed.orderNumber, salesmanCode)) {
+          serverParsed = parsed;
+        }
       }
     } catch {
       // Offline or unavailable server: continue with the device sequence.
     }
   }
 
-  const peers = await readSalesmanOrderPeers(peerCodes);
-  if (Array.isArray(peerCodes) && peerCodes.length > 0) {
-    void rememberSalesmanOrderPeers([...peers, ...peerCodes, salesmanCode]);
-  }
-
-  let prefix = await readStoredPrefix(salesmanCode);
+  let prefix = serverParsed?.prefix || await readStoredPrefix(salesmanCode);
   if (!prefix) {
     prefix = resolveSalesmanOrderPrefix(salesmanCode, peers.length ? peers : peerCodes);
-    await writeStoredPrefix(salesmanCode, prefix);
   }
+  await writeStoredPrefix(salesmanCode, prefix);
 
   const [localMax, queuedMax] = await Promise.all([
     readLocalMaxSequence(prefix),
     maxSequenceFromPendingQueue(salesmanCode, peers, prefix),
   ]);
-  const sequence = nextSalesmanOrderSequence(Math.max(localMax, queuedMax));
+  const localNext = nextSalesmanOrderSequence(Math.max(localMax, queuedMax));
+  const sequence = serverParsed ? Math.max(serverParsed.sequence, localNext) : localNext;
   const orderNumber = formatSalesmanOrderNumber(salesmanCode, sequence, { prefix });
   await rememberSalesmanOrderSequence(salesmanCode, orderNumber, { peerCodes: peers });
   return orderNumber;

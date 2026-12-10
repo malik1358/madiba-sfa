@@ -385,12 +385,54 @@ async function readMaxSalesmanOrderSequence(admin, salesmanCode, peerCodes = [])
   return max;
 }
 
+function orderSeqReservationKey(prefix) {
+  const key = String(prefix || "").trim().toUpperCase();
+  return key ? `salesman_order_seq:${key}` : "";
+}
+
+async function readReservedSalesmanOrderSequence(admin, prefix) {
+  const key = orderSeqReservationKey(prefix);
+  if (!key || !admin) return 0;
+  try {
+    const { data, error } = await admin
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", key)
+      .maybeSingle();
+    if (error || !data) return 0;
+    const raw = data.setting_value;
+    const seq = Number(typeof raw === "object" && raw !== null ? raw.lastSequence : raw);
+    return Number.isFinite(seq) && seq > 0 ? Math.floor(seq) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function writeReservedSalesmanOrderSequence(admin, prefix, sequence) {
+  const key = orderSeqReservationKey(prefix);
+  const seq = Number(sequence);
+  if (!key || !admin || !Number.isFinite(seq) || seq < 1) return;
+  try {
+    await admin.from("system_settings").upsert({
+      setting_key: key,
+      setting_value: { lastSequence: Math.floor(seq), updatedAt: new Date().toISOString() },
+    }, { onConflict: "setting_key" });
+  } catch {
+    // Best-effort reservation; client-side local/queue max also guards duplicates.
+  }
+}
+
 async function allocateServerSalesmanOrderNumber(admin, salesmanCode, peerCodes = []) {
   const peers = peerCodes.length ? peerCodes : await loadSalesmanPeerCodes(admin);
   const prefix = resolveSalesmanOrderPrefix(salesmanCode, peers);
   if (!prefix) return "";
-  const maxSeq = await readMaxSalesmanOrderSequence(admin, salesmanCode, peers);
-  return formatSalesmanOrderNumber(salesmanCode, nextSalesmanOrderSequence(maxSeq), {
+  const [dbMax, reservedMax] = await Promise.all([
+    readMaxSalesmanOrderSequence(admin, salesmanCode, peers),
+    readReservedSalesmanOrderSequence(admin, prefix),
+  ]);
+  const nextSeq = nextSalesmanOrderSequence(Math.max(dbMax, reservedMax));
+  await writeReservedSalesmanOrderSequence(admin, prefix, nextSeq);
+  return formatSalesmanOrderNumber(salesmanCode, nextSeq, {
     prefix,
     peerCodes: peers,
   });

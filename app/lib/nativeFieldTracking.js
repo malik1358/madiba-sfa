@@ -278,7 +278,7 @@ async function postGpsPing(accessToken, location) {
 
 async function ensureNativePermissions() {
   const { Geolocation } = await import("@capacitor/geolocation");
-  await Geolocation.requestPermissions();
+  await Geolocation.requestPermissions().catch(() => {});
 
   const { ForegroundService } = await import("@capawesome-team/capacitor-android-foreground-service");
   await ForegroundService.createNotificationChannel({
@@ -539,10 +539,10 @@ export async function startNativeFieldTracking(userId) {
   await stopNativeFieldTracking();
   activeUserId = userId;
 
-  await ensureNativePermissions();
   nativeGpsServiceActive = await startNativeAndroidGpsService(userId).catch(() => false);
+  await ensureNativePermissions().catch(() => {});
   if (!nativeGpsServiceActive) {
-    await startForegroundServiceNotification();
+    await startForegroundServiceNotification().catch(() => {});
   }
   await registerPushNotifications(userId);
   await installResumeListeners(userId);

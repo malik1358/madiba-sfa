@@ -1,14 +1,11 @@
 import { loadReceiptRowsByCustomer } from "./collectionAvgDays.js";
-import { customerAccountCodesMatch, resolveCustomerAccountCode, toNumber } from "./outstanding.js";
-import { salesBiCubeFacts } from "./salesBiCube.js";
-import { loadSalesBiCube } from "./salesBiCubeServer.js";
+import { customerAccountCodesMatch, resolveCustomerAccountCode } from "./outstanding.js";
 import {
   normalizeReportSalesmanCode,
   normalizeReportSalesmanName,
   reportSalesmanCodeAliases,
 } from "./salesmanReportIdentity.js";
 import {
-  buildMonthlyNetSalesBySalesman,
   buildSalesmanIncentiveReport,
   incentiveMonthRange,
   parseIncentiveMonth,
@@ -133,57 +130,14 @@ async function loadSalesRows(admin, { customerCodes = null } = {}) {
 }
 
 /**
- * Historical `salesman -> month -> net sales` from the BI cube, with the
- * selected report month refreshed from active_sales so it matches KPI actuals.
- */
-export async function loadMonthlyNetSalesBySalesman(admin, { month, salesmanCodes = [] } = {}) {
-  const byCode = new Map();
-  try {
-    const cube = await loadSalesBiCube(admin, { allowStale: true });
-    salesBiCubeFacts(cube).forEach((fact) => {
-      const code = normalizeReportSalesmanCode(fact?.salesman_code);
-      const month = String(fact?.month || "").slice(0, 7);
-      if (!code || !/^\d{4}-\d{2}$/.test(month)) return;
-      const byMonth = byCode.get(code) || new Map();
-      byMonth.set(month, toNumber(byMonth.get(month)) + toNumber(fact?.sales_amount));
-      byCode.set(code, byMonth);
-    });
-  } catch (error) {
-    console.error("Unable to load sales BI cube for incentive growth:", error);
-  }
-
-  if (!month) return byCode;
-
-  const monthKey = parseIncentiveMonth(month);
-  const range = incentiveMonthRange(monthKey);
-  const requested = [...new Set((salesmanCodes || [])
-    .map((code) => normalizeReportSalesmanCode(code))
-    .filter(Boolean))];
-  const rows = await pageThrough((selectOptions) => {
-    let query = admin.from("active_sales")
-      .select(SALES_SELECT, selectOptions)
-      .gte("transaction_date", range.from)
-      .lte("transaction_date", range.to);
-    if (requested.length) {
-      query = query.in("salesman_code", requested.flatMap(reportSalesmanCodeAliases));
-    }
-    return query;
-  });
-
-  const scopedCodes = new Set(requested);
-  byCode.forEach((byMonth, code) => {
-    if (!scopedCodes.size || scopedCodes.has(normalizeReportSalesmanCode(code))) {
-      byMonth.delete(monthKey);
-    }
-  });
-  buildMonthlyNetSalesBySalesman(rows, byCode);
-  return byCode;
-}
-
-/**
  * Build the salesman incentive report straight from Supabase.
  * Sales and receipts both load the full ledger from day 1, so a receipt in the
  * report month settles its real invoice no matter how old the bill is.
+ *
+ * Best-month history is derived from these same invoice rows (each row's own
+ * `salesman_code`), not from `sales_bi_cube_v1`. The BI cube re-stamps every
+ * past invoice with the customer master's current owner, so a reassigned
+ * customer's old sales were credited to the new owner as their "best month".
  */
 export async function buildSalesmanIncentiveReportFromDb(admin, {
   month,
@@ -196,10 +150,9 @@ export async function buildSalesmanIncentiveReportFromDb(admin, {
     ? await loadCustomerCodesForSalesmen(admin, requested)
     : null;
 
-  const [salesRows, receiptsByCustomer, monthlySalesBySalesman] = await Promise.all([
+  const [salesRows, receiptsByCustomer] = await Promise.all([
     loadSalesRows(admin, { customerCodes }),
     loadReceiptRowsByCustomer(admin),
-    loadMonthlyNetSalesBySalesman(admin, { month: monthKey, salesmanCodes: requested }),
   ]);
 
   const salesByCustomer = new Map();
@@ -225,7 +178,7 @@ export async function buildSalesmanIncentiveReportFromDb(admin, {
     month: monthKey,
     customers,
     salesmanCodes: requested.length ? requested : null,
-    monthlySalesBySalesman,
+    // No monthlySalesBySalesman: history comes from the invoice rows above.
   });
 
   const range = incentiveMonthRange(monthKey);

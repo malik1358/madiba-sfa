@@ -185,6 +185,8 @@ export default function MorningAttendanceGate({
   const batteryCheckRequired = shouldRequireGpsAccessGate(access.role);
   const locationCheckRequired = shouldRequireGpsAccessGate(access.role);
   const [checking, setChecking] = useState(requireMorningAttendance);
+  const nativeStartRequestedRef = useRef(false);
+  const mountedRef = useRef(true);
   const [accessLoadTimedOut, setAccessLoadTimedOut] = useState(false);
   const [ready, setReady] = useState(!requireMorningAttendance);
   const [attendanceComplete, setAttendanceComplete] = useState(!requireMorningAttendance);
@@ -983,19 +985,31 @@ export default function MorningAttendanceGate({
     };
   }, [ready, batteryReady, apkVersionReady, backgroundGpsEnabled, attendanceRequired, attendanceComplete, locationReady]);
 
+  // Send the native start event once per mount. Location/battery re-checks flip these flags on resume,
+  // so the loop must not be cancelled by dependency changes; it only stops on unmount.
   useEffect(() => {
-    if (!ready || !batteryReady || !apkVersionReady || !backgroundGpsEnabled || typeof window === "undefined") return undefined;
-    if (attendanceRequired && !attendanceComplete) return undefined;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
-    let cancelled = false;
+  useEffect(() => {
+    if (!ready || !batteryReady || !apkVersionReady || !backgroundGpsEnabled || typeof window === "undefined") return;
+    if (attendanceRequired && !attendanceComplete) return;
+    if (nativeStartRequestedRef.current) return;
+
     const supabase = getSupabaseClient();
-    if (!supabase) return undefined;
+    if (!supabase) return;
+    nativeStartRequestedRef.current = true;
 
     // Timeout-protected session lookup: a bare auth.getSession() can hang in the Android WebView and never send the start event.
     (async () => {
-      for (let attempt = 1; attempt <= 30 && !cancelled; attempt += 1) {
+      for (let attempt = 1; attempt <= 30; attempt += 1) {
+        if (!mountedRef.current) return;
+        setNativeGpsStatus(`checking login session (try ${attempt})`);
         const session = await resolveAuthSession(supabase, 8000).catch(() => null);
-        if (cancelled) return;
+        if (!mountedRef.current) return;
         const userId = session?.user?.id;
         if (userId) {
           setNativeGpsStatus(`start event sent (try ${attempt})`);
@@ -1007,11 +1021,8 @@ export default function MorningAttendanceGate({
         setNativeGpsStatus(`waiting for login session (try ${attempt})`);
         await new Promise((resolve) => setTimeout(resolve, 5000));
       }
+      nativeStartRequestedRef.current = false;
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [backgroundGpsEnabled, attendanceComplete, attendanceRequired, ready, batteryReady, apkVersionReady, locationReady]);
 
   const batteryGateReady = !batteryCheckRequired || batteryReady;

@@ -30,6 +30,22 @@ let nativeGpsServiceActive = false;
 
 export const NATIVE_WORKDAY_READY_EVENT = "madiba-workday-ready";
 export const NATIVE_WORKDAY_STOP_EVENT = "madiba-workday-stop";
+export const NATIVE_GPS_STATUS_EVENT = "madiba-native-gps-status";
+
+// On-screen breadcrumb for Android field phones: shows the last native GPS start step
+// (with a Riyadh timestamp) so a single screenshot reveals where startup stopped.
+function setNativeGpsStatus(text) {
+  if (typeof window === "undefined") return;
+  const stamp = new Date().toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Riyadh",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  window.dispatchEvent(new CustomEvent(NATIVE_GPS_STATUS_EVENT, {
+    detail: `${stamp} ${text}`,
+  }));
+}
 
 async function getNativeGpsTrackerPlugin() {
   try {
@@ -117,16 +133,28 @@ async function startNativeAndroidGpsService(userId) {
   if (!supabase) return false;
 
   const session = await resolveAuthSession(supabase, 8000);
-  if (!session?.access_token || session.user?.id !== userId) return false;
+  if (!session?.access_token) {
+    setNativeGpsStatus("no login session on phone");
+    return false;
+  }
+  if (session.user?.id !== userId) {
+    setNativeGpsStatus("session user mismatch");
+    return false;
+  }
 
   const plugin = await getNativeGpsTrackerPlugin();
   if (!plugin) {
+    setNativeGpsStatus("native plugin missing");
     await reportNativeGpsDiag(session.access_token, { step: "no_plugin" });
     return false;
   }
 
-  const tokenPayload = await fetchNativeGpsToken(session.access_token);
+  const tokenPayload = await fetchNativeGpsToken(session.access_token).catch((err) => {
+    setNativeGpsStatus(`token request failed: ${String(err?.message || err).slice(0, 80)}`);
+    return null;
+  });
   if (!tokenPayload?.token) {
+    setNativeGpsStatus("no GPS token from server");
     await reportNativeGpsDiag(session.access_token, { step: "no_token" });
     return false;
   }
@@ -141,12 +169,14 @@ async function startNativeAndroidGpsService(userId) {
     const status = typeof plugin.getStatus === "function"
       ? await plugin.getStatus().catch(() => null)
       : null;
+    setNativeGpsStatus("native GPS service running");
     await reportNativeGpsDiag(session.access_token, {
       step: "plugin_started",
       status,
     });
     return true;
   } catch (err) {
+    setNativeGpsStatus(`native start error: ${String(err?.message || err || "unknown").slice(0, 80)}`);
     await reportNativeGpsDiag(session.access_token, {
       step: "plugin_start_error",
       error: String(err?.message || err || "unknown"),
@@ -539,7 +569,11 @@ export async function startNativeFieldTracking(userId) {
   await stopNativeFieldTracking();
   activeUserId = userId;
 
-  nativeGpsServiceActive = await startNativeAndroidGpsService(userId).catch(() => false);
+  setNativeGpsStatus("starting native GPS");
+  nativeGpsServiceActive = await startNativeAndroidGpsService(userId).catch((err) => {
+    setNativeGpsStatus(`native start crashed: ${String(err?.message || err).slice(0, 80)}`);
+    return false;
+  });
   await ensureNativePermissions().catch(() => {});
   if (!nativeGpsServiceActive) {
     await startForegroundServiceNotification().catch(() => {});

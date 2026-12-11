@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { shouldEnableBackgroundGps, shouldRequireGpsAccessGate, shouldShowWorkdayInactivityDialog } from "../lib/moduleAccess";
 import { getSupabaseClient } from "../lib/supabase";
+import { resolveAuthSession } from "../lib/authSession";
 import { translate, useAppLanguage } from "../lib/appLanguage";
 import { autoCloseForgottenWorkdays, BACKGROUND_GPS_IDLE_MS, IDLE_GPS_ACTIVITY_ENTRY_TYPES, shouldCaptureIdleGpsPing } from "../lib/workdayActivity";
 import {
@@ -990,14 +991,23 @@ export default function MorningAttendanceGate({
     const supabase = getSupabaseClient();
     if (!supabase) return undefined;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (cancelled) return;
-      const userId = data?.session?.user?.id;
-      if (!userId) return;
-      window.dispatchEvent(new CustomEvent(NATIVE_WORKDAY_READY_EVENT, {
-        detail: { userId, trackingEnabled: true },
-      }));
-    }).catch(() => {});
+    // Timeout-protected session lookup: a bare auth.getSession() can hang in the Android WebView and never send the start event.
+    (async () => {
+      for (let attempt = 1; attempt <= 30 && !cancelled; attempt += 1) {
+        const session = await resolveAuthSession(supabase, 8000).catch(() => null);
+        if (cancelled) return;
+        const userId = session?.user?.id;
+        if (userId) {
+          setNativeGpsStatus(`start event sent (try ${attempt})`);
+          window.dispatchEvent(new CustomEvent(NATIVE_WORKDAY_READY_EVENT, {
+            detail: { userId, trackingEnabled: true },
+          }));
+          return;
+        }
+        setNativeGpsStatus(`waiting for login session (try ${attempt})`);
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+    })();
 
     return () => {
       cancelled = true;

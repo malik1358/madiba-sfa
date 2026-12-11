@@ -34,7 +34,7 @@ export const NATIVE_GPS_STATUS_EVENT = "madiba-native-gps-status";
 
 // On-screen breadcrumb for Android field phones: shows the last native GPS start step
 // (with a Riyadh timestamp) so a single screenshot reveals where startup stopped.
-function setNativeGpsStatus(text) {
+export function setNativeGpsStatus(text) {
   if (typeof window === "undefined") return;
   const stamp = new Date().toLocaleTimeString("en-GB", {
     timeZone: "Asia/Riyadh",

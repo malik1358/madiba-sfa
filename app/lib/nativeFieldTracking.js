@@ -564,7 +564,10 @@ async function installResumeListeners(userId) {
 
 export async function startNativeFieldTracking(userId) {
   if (!userId || !(await isNativeAndroidPlatform())) return;
-  if (activeUserId === userId && trackingTimer) return;
+  if (activeUserId === userId && trackingTimer) {
+    setNativeGpsStatus("native GPS already running this session");
+    return;
+  }
 
   await stopNativeFieldTracking();
   activeUserId = userId;

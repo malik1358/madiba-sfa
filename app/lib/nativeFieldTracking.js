@@ -13,7 +13,7 @@ import {
   isWithinActiveWorkSession,
 } from "./workdayActivity.js";
 import { getSupabaseClient } from "./supabase.js";
-import { fetchJsonWithTimeout, resolveAuthSession } from "./authSession.js";
+import { fetchJsonWithTimeout, resolveAuthSession, withTimeout } from "./authSession.js";
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const FOREGROUND_CHANNEL_ID = "madiba-field-tracking";
@@ -161,11 +161,11 @@ async function startNativeAndroidGpsService(userId) {
 
   const apiUrl = `${window.location.origin}/api/gps-ping`;
   try {
-    await plugin.start({
+    await withTimeout(plugin.start({
       token: tokenPayload.token,
       apiUrl,
       intervalMs: Number(tokenPayload.interval_ms) || 15 * 60 * 1000,
-    });
+    }), 15000, "PLUGIN_START_TIMEOUT");
     const status = typeof plugin.getStatus === "function"
       ? await plugin.getStatus().catch(() => null)
       : null;
@@ -569,10 +569,13 @@ export async function startNativeFieldTracking(userId) {
     return;
   }
 
-  await stopNativeFieldTracking();
+  setNativeGpsStatus("starting native GPS");
+  // Bounded: a native plugin call that never resolves must not block the native start below.
+  await withTimeout(stopNativeFieldTracking(), 8000, "STOP_TIMEOUT").catch(() => {
+    setNativeGpsStatus("stop step timed out, continuing");
+  });
   activeUserId = userId;
 
-  setNativeGpsStatus("starting native GPS");
   nativeGpsServiceActive = await startNativeAndroidGpsService(userId).catch((err) => {
     setNativeGpsStatus(`native start crashed: ${String(err?.message || err).slice(0, 80)}`);
     return false;
@@ -597,7 +600,7 @@ export async function stopNativeFieldTracking() {
   }
 
   if (appStateListener) {
-    await appStateListener.remove().catch(() => {});
+    await withTimeout(appStateListener.remove(), 3000, "APP_LISTENER_TIMEOUT").catch(() => {});
     appStateListener = null;
   }
 
@@ -614,7 +617,7 @@ export async function stopNativeFieldTracking() {
   try {
     const plugin = await getNativeGpsTrackerPlugin();
     if (plugin) {
-      await plugin.stop();
+      await withTimeout(plugin.stop(), 4000, "PLUGIN_STOP_TIMEOUT");
     }
   } catch {
     // Ignore native GPS tracker stop failures.
@@ -622,7 +625,7 @@ export async function stopNativeFieldTracking() {
 
   try {
     const { ForegroundService } = await import("@capawesome-team/capacitor-android-foreground-service");
-    await ForegroundService.stopForegroundService();
+    await withTimeout(ForegroundService.stopForegroundService(), 4000, "FGS_STOP_TIMEOUT");
   } catch {
     // Ignore stop failures.
   }

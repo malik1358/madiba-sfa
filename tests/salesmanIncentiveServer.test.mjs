@@ -102,7 +102,7 @@ test("incentive full-ledger load keeps every row when pages load in parallel", a
     const report = await buildSalesmanIncentiveReportFromDb(admin, { month: "2026-09" });
     assert.equal(report.totals.current_month_sales, 73500);
     assert.equal(report.customerCount, 40);
-    assert.ok(admin.stats.countQueries >= 2, "first page of each ledger load asks for the row count");
+    assert.ok(admin.stats.countQueries >= 1, "first page of the ledger load asks for the row count");
   } finally {
     clearSalesBiCubeMemory();
   }
@@ -113,6 +113,16 @@ test("incentive current-month sales refresh a stale cube from active sales", asy
   const salesRows = [
     {
       id: 1,
+      transaction_date: "2026-08-10",
+      customer_code: "C001",
+      salesman_code: "GEORGE",
+      salesman_name: "George",
+      voucher_number: "S/0",
+      voucher_type: "Sales",
+      sales_amount: 90000,
+    },
+    {
+      id: 2,
       transaction_date: "2026-09-10",
       customer_code: "C001",
       salesman_code: "GEORGE",
@@ -122,7 +132,7 @@ test("incentive current-month sales refresh a stale cube from active sales", asy
       sales_amount: 80000,
     },
     {
-      id: 2,
+      id: 3,
       transaction_date: "2026-09-11",
       customer_code: "C001",
       salesman_code: "GEORGE",
@@ -132,11 +142,12 @@ test("incentive current-month sales refresh a stale cube from active sales", asy
       sales_amount: 3860.14,
     },
   ];
+  // Stale cube with different history: must be ignored for the best-month benchmark.
   const staleCube = serializeSalesBiCube({
     batchId: "active-batch",
     builtAt: new Date().toISOString(),
     facts: [
-      { month: "2026-08", salesman_code: "GEORGE", sales_amount: 137519.3 },
+      { month: "2026-07", salesman_code: "GEORGE", sales_amount: 137519.3 },
       { month: "2026-09", salesman_code: "GEORGE", sales_amount: 72039.86 },
     ],
   });
@@ -153,10 +164,65 @@ test("incentive current-month sales refresh a stale cube from active sales", asy
     const george = report.salesmen.find((row) => row.salesman_code === "GEORGE");
 
     assert.equal(george.current_month_sales, 76139.86);
-    assert.equal(george.peak_month_sales, 137519.3);
+    assert.equal(george.peak_month_sales, 90000);
     assert.equal(george.peak_month, "2026-08");
-    assert.equal(george.current_month_sales, splitSalesActuals(salesRows).officeSupplies
-      + splitSalesActuals(salesRows).otherSales);
+    const septemberRows = salesRows.filter((row) => row.transaction_date.startsWith("2026-09"));
+    assert.equal(george.current_month_sales, splitSalesActuals(septemberRows).officeSupplies
+      + splitSalesActuals(septemberRows).otherSales);
+  } finally {
+    clearSalesBiCubeMemory();
+  }
+});
+
+test("incentive best month uses each invoice's own salesman, not the customer's new owner", async () => {
+  clearSalesBiCubeMemory();
+  const salesRows = [
+    {
+      id: 1,
+      transaction_date: "2026-03-11",
+      customer_code: "1732",
+      salesman_code: "AHMED HADIA",
+      salesman_name: "AHMED HADIA",
+      voucher_number: "S/3",
+      voucher_type: "Sales",
+      sales_amount: 46233,
+    },
+    {
+      id: 2,
+      transaction_date: "2026-09-22",
+      customer_code: "1732",
+      salesman_code: "BASHEER KARUVAL",
+      salesman_name: "BASHEER KARUVAL",
+      voucher_number: "S/9",
+      voucher_type: "Sales",
+      sales_amount: 1000,
+    },
+  ];
+  // The cube had re-stamped the March invoice onto Basheer (customer's new owner).
+  const cube = serializeSalesBiCube({
+    batchId: "active-batch",
+    builtAt: new Date().toISOString(),
+    facts: [
+      { month: "2026-03", salesman_code: "BASHEER KARUVAL", sales_amount: 46233 },
+      { month: "2026-09", salesman_code: "BASHEER KARUVAL", sales_amount: 1000 },
+    ],
+  });
+  const admin = mockAdmin(salesRows, [
+    { setting_key: "active_sales_batch_id", setting_value: "active-batch" },
+    { setting_key: "sales_bi_cube_v1", setting_value: JSON.stringify(cube) },
+  ]);
+
+  try {
+    const report = await buildSalesmanIncentiveReportFromDb(admin, {
+      month: "2026-09",
+      salesmanCodes: ["BASHEER KARUVAL"],
+    });
+    const basheer = report.salesmen.find((row) => row.salesman_code === "BASHEER KARUVAL");
+
+    assert.equal(basheer.current_month_sales, 1000);
+    assert.equal(basheer.has_sales_history, false);
+    assert.equal(basheer.peak_month_sales, 0);
+    assert.equal(basheer.growth_incentive, 0);
   } finally {
     clearSalesBiCubeMemory();
   }

@@ -8,6 +8,7 @@ import {
   isCollectionOnlyAccess,
   normalizeAccessRole,
 } from "./moduleAccess.js";
+import { isBuildingMaterialSale } from "./buildingMaterialCustomerFilter.js";
 import { isLocalItemSale, isOfficeSuppliesSale } from "./performanceKpis.js";
 import { ECOM_SALESMAN_TOKENS } from "./salesmanTeamMom.js";
 import { amountInclVatFromExcl, vatRateForProduct } from "./regionalPricing.js";
@@ -36,6 +37,7 @@ export const INCENTIVE_RATES = {
   officeSuppliesFast: 0.0025,
   electronicsFast: 0.004,
   electronicsSlow: 0.002,
+  buildingMaterial: 0,
   otherFast: 0.02,
   otherSlow: 0.01,
   salesGrowth: 0.005,
@@ -53,6 +55,7 @@ export const INCENTIVE_TIER_KEYS = [
   "officeSuppliesFast",
   "electronicsFast",
   "electronicsSlow",
+  "buildingMaterial",
   "otherFast",
   "otherSlow",
   "late",
@@ -63,6 +66,7 @@ export const INCENTIVE_TIER_LABELS = {
   officeSuppliesFast: { en: "Office ≤35d", ar: "قرطاسية ≤35 يوم" },
   electronicsFast: { en: "Electronics/Local ≤35d", ar: "إلكترونيات/محلي ≤35 يوم" },
   electronicsSlow: { en: "Electronics/Local 36-60d", ar: "إلكترونيات/محلي 36-60 يوم" },
+  buildingMaterial: { en: "Building material (0%)", ar: "مواد البناء (0%)" },
   otherFast: { en: "Other ≤35d", ar: "أخرى ≤35 يوم" },
   otherSlow: { en: "Other 36-60d", ar: "أخرى 36-60 يوم" },
   late: { en: "Late (no incentive)", ar: "متأخر (بدون حافز)" },
@@ -252,10 +256,12 @@ export function isElectronicsSale(row = {}) {
 
 /**
  * Incentive category class for one sales line.
- * Office supplies wins; Electronics and Local share one bucket; else Other.
+ * Office supplies wins; building material earns 0%; Electronics and Local share
+ * one bucket; else Other.
  */
 export function classifyIncentiveCategory(row = {}) {
   if (isOfficeSuppliesSale(row)) return "officeSupplies";
+  if (isBuildingMaterialSale(row)) return "buildingMaterial";
   if (isElectronicsSale(row) || isLocalItemSale(row)) return "electronics";
   return "other";
 }
@@ -265,6 +271,7 @@ export function classifyIncentiveCategory(row = {}) {
  * Cash deals (RC / DC / JC vouchers) only earn 0.20%, and only within 3 days.
  * No category rate applies to a cash deal.
  * Office supplies: 0.25% within 35 days.
+ * Building material: always 0%.
  * Electronics and Local together: 0.40% within 35 days, 0.20% within 60 days.
  * Other: 1% / 0.5% before 2026-12-01 receipts; 2% / 1% from that day.
  * `days` must already be measured to the invoice's last payment date.
@@ -280,6 +287,9 @@ export function collectionIncentiveTier(days, { category = "other", cashDeal = f
     return value <= INCENTIVE_CASH_DAYS
       ? { key: "cashFast", rate: rates.cashFast }
       : { ...LATE_TIER };
+  }
+  if (category === "buildingMaterial") {
+    return { key: "buildingMaterial", rate: rates.buildingMaterial };
   }
   if (category === "officeSupplies") {
     return value <= INCENTIVE_FAST_DAYS
@@ -320,6 +330,7 @@ export function buildInvoiceCategoryProfiles(transactions = []) {
       salesman_name: "",
       office_excl: 0,
       electronics_excl: 0,
+      building_excl: 0,
       other_excl: 0,
       total_excl: 0,
       total_incl: 0,
@@ -333,6 +344,7 @@ export function buildInvoiceCategoryProfiles(transactions = []) {
     const category = classifyIncentiveCategory(row);
     if (category === "officeSupplies") current.office_excl += amountExclVat;
     else if (category === "electronics") current.electronics_excl += amountExclVat;
+    else if (category === "buildingMaterial") current.building_excl += amountExclVat;
     else current.other_excl += amountExclVat;
     current.total_excl += amountExclVat;
     current.total_incl += amountInclVatFromExcl(amountExclVat, vatRate);
@@ -395,7 +407,7 @@ export function buildCustomerIncentiveRows({
       const receiptDate = dateOnly(allocation.receipt_date);
       const lastPaymentDate = lastPaymentDates.get(key) || receiptDate;
       const days = incentiveDaysBetween(lastPaymentDate, allocation.invoice_date);
-      const bases = { cash: 0, officeSupplies: 0, electronics: 0, other: 0 };
+      const bases = { cash: 0, officeSupplies: 0, electronics: 0, buildingMaterial: 0, other: 0 };
       if (totalIncl <= 0) {
         bases[isCash ? "cash" : "other"] = collected;
       } else if (isCash) {
@@ -403,6 +415,7 @@ export function buildCustomerIncentiveRows({
       } else {
         bases.officeSupplies = (collected * toNumber(profile.office_excl)) / totalIncl;
         bases.electronics = (collected * toNumber(profile.electronics_excl)) / totalIncl;
+        bases.buildingMaterial = (collected * toNumber(profile.building_excl)) / totalIncl;
         bases.other = (collected * toNumber(profile.other_excl)) / totalIncl;
       }
 
@@ -410,10 +423,11 @@ export function buildCustomerIncentiveRows({
         cash: collectionIncentiveTier(days, { cashDeal: true, asOfDate: receiptDate }),
         officeSupplies: collectionIncentiveTier(days, { category: "officeSupplies", asOfDate: receiptDate }),
         electronics: collectionIncentiveTier(days, { category: "electronics", asOfDate: receiptDate }),
+        buildingMaterial: collectionIncentiveTier(days, { category: "buildingMaterial", asOfDate: receiptDate }),
         other: collectionIncentiveTier(days, { category: "other", asOfDate: receiptDate }),
       };
 
-      const parts = ["cash", "officeSupplies", "electronics", "other"]
+      const parts = ["cash", "officeSupplies", "electronics", "buildingMaterial", "other"]
         .map((name) => ({
           base: bases[name],
           tier: tiers[name].key,
@@ -439,15 +453,24 @@ export function buildCustomerIncentiveRows({
         cash_base: round2(bases.cash),
         office_base: round2(bases.officeSupplies),
         electronics_base: round2(bases.electronics),
+        building_base: round2(bases.buildingMaterial),
         other_base: round2(bases.other),
-        base: round2(bases.cash + bases.officeSupplies + bases.electronics + bases.other),
+        base: round2(
+          bases.cash
+          + bases.officeSupplies
+          + bases.electronics
+          + bases.buildingMaterial
+          + bases.other,
+        ),
         cash_tier: tiers.cash.key,
         office_tier: tiers.officeSupplies.key,
         electronics_tier: tiers.electronics.key,
+        building_tier: tiers.buildingMaterial.key,
         other_tier: tiers.other.key,
         cash_incentive: round2(bases.cash * tiers.cash.rate),
         office_incentive: round2(bases.officeSupplies * tiers.officeSupplies.rate),
         electronics_incentive: round2(bases.electronics * tiers.electronics.rate),
+        building_incentive: round2(bases.buildingMaterial * tiers.buildingMaterial.rate),
         other_incentive: round2(bases.other * tiers.other.rate),
         incentive: round2(parts.reduce((total, part) => total + part.incentive, 0)),
         primary_tier: primary ? primary.tier : "late",
@@ -531,6 +554,7 @@ function emptySalesmanSummary(code = "", name = "") {
     cash_base: 0,
     office_base: 0,
     electronics_base: 0,
+    building_base: 0,
     other_base: 0,
     base: 0,
     tier_base: emptyTierBase(),
@@ -554,6 +578,7 @@ function addRowToSummary(summary, row) {
   summary.cash_base += row.cash_base;
   summary.office_base += row.office_base;
   summary.electronics_base += row.electronics_base;
+  summary.building_base += row.building_base;
   summary.other_base += row.other_base;
   summary.base += row.base;
   summary.collection_incentive += row.incentive;
@@ -561,10 +586,12 @@ function addRowToSummary(summary, row) {
   summary.tier_base[row.cash_tier] += row.cash_base;
   summary.tier_base[row.office_tier] += row.office_base;
   summary.tier_base[row.electronics_tier] += row.electronics_base;
+  summary.tier_base[row.building_tier] += row.building_base;
   summary.tier_base[row.other_tier] += row.other_base;
   summary.tier_incentive[row.cash_tier] += row.cash_incentive;
   summary.tier_incentive[row.office_tier] += row.office_incentive;
   summary.tier_incentive[row.electronics_tier] += row.electronics_incentive;
+  summary.tier_incentive[row.building_tier] += row.building_incentive;
   summary.tier_incentive[row.other_tier] += row.other_incentive;
 }
 
@@ -584,13 +611,14 @@ function roundSummary(summary) {
     cash_base: round2(summary.cash_base),
     office_base: round2(summary.office_base),
     electronics_base: round2(summary.electronics_base),
+    building_base: round2(summary.building_base),
     other_base: round2(summary.other_base),
     base: round2(summary.base),
     tier_base: tierBase,
     tier_incentive: tierIncentive,
     eligible_base: round2(
       INCENTIVE_TIER_KEYS
-        .filter((key) => key !== "late")
+        .filter((key) => key !== "late" && key !== "buildingMaterial")
         .reduce((total, key) => total + tierBase[key], 0),
     ),
     late_base: tierBase.late,
@@ -710,6 +738,7 @@ export function buildSalesmanIncentiveReport({
     carry.cash_base += summary.cash_base;
     carry.office_base += summary.office_base;
     carry.electronics_base += summary.electronics_base;
+    carry.building_base += summary.building_base;
     carry.other_base += summary.other_base;
     carry.base += summary.base;
     carry.collection_incentive += summary.collection_incentive;

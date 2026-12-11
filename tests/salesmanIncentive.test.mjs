@@ -54,8 +54,9 @@ const CASH_INVOICE = [
   salesLine({ voucher_number: "RC/12", item_code: "IT2", item_name: "Tissue Roll", category: "Tissue" }),
 ];
 
-test("classifyIncentiveCategory separates office supplies, electronics/local and other", () => {
+test("classifyIncentiveCategory separates office supplies, building material, electronics/local and other", () => {
   assert.equal(classifyIncentiveCategory({ category: "Office Supplies" }), "officeSupplies");
+  assert.equal(classifyIncentiveCategory({ category: "Building Material" }), "buildingMaterial");
   assert.equal(classifyIncentiveCategory({ category: "Electronics" }), "electronics");
   assert.equal(classifyIncentiveCategory({ category: "إلكترونيات" }), "electronics");
   assert.equal(classifyIncentiveCategory({ category: "Tissue", local_import: "Local" }), "electronics");
@@ -276,6 +277,30 @@ test("electronics pays 0.40% within 35 days and 0.20% within 60 days", () => {
   });
   assert.equal(late.incentive, 0);
   assert.equal(late.electronics_tier, "late");
+});
+
+test("building material collections earn zero incentive", () => {
+  const invoice = [
+    salesLine({
+      item_code: "BM1",
+      item_name: "Plywood sheet",
+      category: "Building Material",
+      sales_amount: 1000,
+    }),
+  ];
+  const [row] = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: invoice,
+    receipts: [{ receipt_date: "2026-04-01", amount: 1150, vch_no: "R/9" }],
+    fromDate: "2026-04-01",
+    toDate: "2026-04-30",
+  });
+  assert.equal(row.building_base, 1000);
+  assert.equal(row.other_base, 0);
+  assert.equal(row.building_incentive, 0);
+  assert.equal(row.incentive, 0);
+  assert.equal(row.building_tier, "buildingMaterial");
+  assert.equal(collectionIncentiveTier(10, { category: "buildingMaterial" }).rate, 0);
 });
 
 test("Local items share the electronics rates", () => {

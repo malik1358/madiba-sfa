@@ -52,6 +52,18 @@ export async function POST(request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
+    const body = await request.json().catch(() => ({}));
+    if (body?.diag && typeof body.diag === "object") {
+      await admin.from("system_settings").upsert({
+        setting_key: `native_gps_diag:${user.id}`,
+        setting_value: JSON.stringify({
+          ...body.diag,
+          recorded_at: new Date().toISOString(),
+        }),
+      }, { onConflict: "setting_key" });
+      return Response.json({ success: true, diag_saved: true });
+    }
+
     const { data: profile, error: profileError } = await admin
       .from("profiles")
       .select("role,is_active")
@@ -89,6 +101,17 @@ export async function POST(request) {
           secret,
         },
     );
+
+    await admin.from("system_settings").upsert({
+      setting_key: `native_gps_diag:${user.id}`,
+      setting_value: JSON.stringify({
+        step: "token_issued",
+        continuous,
+        ksa_date: ksaDate,
+        expires_at: new Date(expMs).toISOString(),
+        recorded_at: new Date().toISOString(),
+      }),
+    }, { onConflict: "setting_key" }).catch(() => {});
 
     return Response.json({
       success: true,

@@ -92,26 +92,67 @@ async function fetchNativeGpsToken(accessToken) {
   return payload;
 }
 
-async function startNativeAndroidGpsService(userId) {
-  const plugin = await getNativeGpsTrackerPlugin();
-  if (!plugin) return false;
+async function reportNativeGpsDiag(accessToken, diag) {
+  if (!accessToken) return;
+  try {
+    await fetchJsonWithTimeout(
+      "/api/gps-ping/token",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ diag }),
+      },
+      8000,
+    );
+  } catch {
+    // Ignore diagnostic failures.
+  }
+}
 
+async function startNativeAndroidGpsService(userId) {
   const supabase = getSupabaseClient();
   if (!supabase) return false;
 
   const session = await resolveAuthSession(supabase, 8000);
   if (!session?.access_token || session.user?.id !== userId) return false;
 
+  const plugin = await getNativeGpsTrackerPlugin();
+  if (!plugin) {
+    await reportNativeGpsDiag(session.access_token, { step: "no_plugin" });
+    return false;
+  }
+
   const tokenPayload = await fetchNativeGpsToken(session.access_token);
-  if (!tokenPayload?.token) return false;
+  if (!tokenPayload?.token) {
+    await reportNativeGpsDiag(session.access_token, { step: "no_token" });
+    return false;
+  }
 
   const apiUrl = `${window.location.origin}/api/gps-ping`;
-  await plugin.start({
-    token: tokenPayload.token,
-    apiUrl,
-    intervalMs: Number(tokenPayload.interval_ms) || 15 * 60 * 1000,
-  });
-  return true;
+  try {
+    await plugin.start({
+      token: tokenPayload.token,
+      apiUrl,
+      intervalMs: Number(tokenPayload.interval_ms) || 15 * 60 * 1000,
+    });
+    const status = typeof plugin.getStatus === "function"
+      ? await plugin.getStatus().catch(() => null)
+      : null;
+    await reportNativeGpsDiag(session.access_token, {
+      step: "plugin_started",
+      status,
+    });
+    return true;
+  } catch (err) {
+    await reportNativeGpsDiag(session.access_token, {
+      step: "plugin_start_error",
+      error: String(err?.message || err || "unknown"),
+    });
+    return false;
+  }
 }
 
 export async function isNativeAndroidPlatform() {

@@ -2741,7 +2741,13 @@ export function buildTallyVsComputedOutstanding(invoiceRows = [], {
   };
 
   const allRows = (Array.isArray(invoiceRows) ? invoiceRows : []).map((row) => {
-    const salesIncl = toNumber(row.gross_amount_incl_vat ?? row.amount_incl_vat);
+    // A Tally bill with no SFA sale behind it is a Tally-only line. Its amount_incl_vat is the
+    // Tally pending amount, so it must not count as SFA sales here: otherwise Machine Open equals
+    // Tally Open and the missing sale never shows as a customer difference.
+    const unbackedTallyBill = row.open_source === "outstanding";
+    const salesIncl = unbackedTallyBill
+      ? 0
+      : toNumber(row.gross_amount_incl_vat ?? row.amount_incl_vat);
     const cashSettled = toNumber(row.fifo_paid);
     const creditChunks = (Array.isArray(row.fifo_credit_notes)
       ? row.fifo_credit_notes
@@ -2752,9 +2758,11 @@ export function buildTallyVsComputedOutstanding(invoiceRows = [], {
     }));
     const creditNoteSettled = creditChunks.reduce((total, chunk) => total + toNumber(chunk.amount), 0);
     const computedSettled = cashSettled + creditNoteSettled;
-    const computedOpen = row.fifo_remaining == null
-      ? Math.max(0, salesIncl - computedSettled)
-      : Math.max(0, toNumber(row.fifo_remaining));
+    const computedOpen = unbackedTallyBill
+      ? 0
+      : row.fifo_remaining == null
+        ? Math.max(0, salesIncl - computedSettled)
+        : Math.max(0, toNumber(row.fifo_remaining));
     const tallyKnown = hasOutstandingRows && row.outstanding_pending != null;
     const tallyOpen = tallyKnown ? toNumber(row.outstanding_pending) : computedOpen;
     // "Sales vs bill" wording only when the open balance still tracks that bill.
@@ -2795,6 +2803,9 @@ export function buildTallyVsComputedOutstanding(invoiceRows = [], {
         : "Computed open is lower than Tally — extra cash/CN applied here, or Tally still shows pending";
     } else if (creditNoteSettled > 0.02 && Math.abs(toNumber(row.fifo_remaining ?? (salesIncl - cashSettled)) - tallyOpen) > 0.02) {
       note = "Cash FIFO alone would differ; credit notes close the gap to Tally";
+    }
+    if (unbackedTallyBill && openDelta < -OUTSTANDING_RECONCILE_TOLERANCE) {
+      note = "Tally shows this bill open but SFA has no matching sale";
     }
 
     return {

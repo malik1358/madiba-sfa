@@ -965,11 +965,14 @@ export default function MorningAttendanceGate({
     };
   }, [backgroundGpsEnabled, attendanceRequired, attendanceComplete, ready, batteryReady, apkVersionReady, locationReady]);
 
-  // Android-only breadcrumb: which readiness flag is holding back native GPS start.
+  // Android-only native GPS start: one sequential effect so breadcrumbs never overwrite each other.
+  // Location/battery re-checks flip readiness flags on resume, so this effect may re-run; the
+  // session loop is NOT cancelled by re-runs (only by unmount) and starts at most once per mount.
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     let cancelled = false;
-    isNativeAndroidPlatform().then((native) => {
+    (async () => {
+      const native = await isNativeAndroidPlatform();
       if (cancelled || !native) return;
       const blockers = [];
       if (!ready) blockers.push("gate not ready");
@@ -978,33 +981,20 @@ export default function MorningAttendanceGate({
       if (!backgroundGpsEnabled) blockers.push("GPS disabled for role");
       if (attendanceRequired && !attendanceComplete) blockers.push("attendance not done");
       if (!locationReady) blockers.push("location not ready");
-      setNativeGpsStatus(blockers.length ? `waiting: ${blockers.join(", ")}` : "gate ready, starting GPS");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, batteryReady, apkVersionReady, backgroundGpsEnabled, attendanceRequired, attendanceComplete, locationReady]);
+      if (blockers.length) {
+        setNativeGpsStatus(`waiting: ${blockers.join(", ")}`);
+        return;
+      }
+      if (nativeStartRequestedRef.current) return;
 
-  // Send the native start event once per mount. Location/battery re-checks flip these flags on resume,
-  // so the loop must not be cancelled by dependency changes; it only stops on unmount.
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        setNativeGpsStatus("no Supabase client on phone");
+        return;
+      }
+      nativeStartRequestedRef.current = true;
 
-  useEffect(() => {
-    if (!ready || !batteryReady || !apkVersionReady || !backgroundGpsEnabled || typeof window === "undefined") return;
-    if (attendanceRequired && !attendanceComplete) return;
-    if (nativeStartRequestedRef.current) return;
-
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
-    nativeStartRequestedRef.current = true;
-
-    // Timeout-protected session lookup: a bare auth.getSession() can hang in the Android WebView and never send the start event.
-    (async () => {
+      // Timeout-protected session lookup: a bare auth.getSession() can hang in the Android WebView.
       for (let attempt = 1; attempt <= 30; attempt += 1) {
         if (!mountedRef.current) return;
         setNativeGpsStatus(`checking login session (try ${attempt})`);
@@ -1023,7 +1013,19 @@ export default function MorningAttendanceGate({
       }
       nativeStartRequestedRef.current = false;
     })();
-  }, [backgroundGpsEnabled, attendanceComplete, attendanceRequired, ready, batteryReady, apkVersionReady, locationReady]);
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, batteryReady, apkVersionReady, backgroundGpsEnabled, attendanceRequired, attendanceComplete, locationReady]);
+
+  // Send the native start event once per mount. Location/battery re-checks flip these flags on resume,
+  // so the loop must not be cancelled by dependency changes; it only stops on unmount.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const batteryGateReady = !batteryCheckRequired || batteryReady;
   const locationGateReady = !locationCheckRequired || locationReady;

@@ -33,12 +33,13 @@ jobs:
 
           cursor=""
           start="true"
+          MAX_BATCHES=120
 
-          for batch in $(seq 1 40); do
+          for batch in $(seq 1 "$MAX_BATCHES"); do
             echo "Mobile snapshot batch ${batch}"
             export SNAP_CURSOR="$cursor"
             export SNAP_START="$start"
-            python3 -c 'import json,os; c=os.environ.get("SNAP_CURSOR") or ""; s=os.environ.get("SNAP_START")=="true"; payload={"limit":1,"start":bool(s and not c),"resume":not (s and not c)}; payload.update({"cursor":c} if c else {}); print(json.dumps(payload))' > payload.json
+            python3 -c 'import json,os; c=os.environ.get("SNAP_CURSOR") or ""; s=os.environ.get("SNAP_START")=="true"; payload={"limit":3,"start":bool(s and not c),"resume":not (s and not c)}; payload.update({"cursor":c} if c else {}); print(json.dumps(payload))' > payload.json
 
             set +e
             status_code="$(curl -sS -L --post301 --post302 --post303 --max-time 260 -o response.json -w "%{http_code}" -X POST "$MOBILE_SNAPSHOT_URL_EFFECTIVE" \
@@ -67,7 +68,7 @@ jobs:
             cursor="$(python3 -c 'import json; print(json.load(open("response.json")).get("nextCursor") or "")')"
 
             echo "Batch ${batch} succeeded with HTTP ${status_code}"
-            cat response.json
+            python3 -c 'import json; d=json.load(open("response.json")); print(json.dumps({k: d.get(k) for k in ("success", "complete", "processedCount", "remainingCount", "nextCursor", "snapshotCount", "lastRebuildAt")}))'
             start="false"
 
             if [[ "$complete" == "true" ]]; then
@@ -76,5 +77,5 @@ jobs:
             fi
           done
 
-          echo "Mobile snapshot rebuild did not finish after 40 batches."
+          echo "Mobile snapshot rebuild did not finish after ${MAX_BATCHES} batches."
           exit 1

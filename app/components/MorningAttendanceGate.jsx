@@ -11,6 +11,7 @@ import {
   isNativeAndroidPlatform,
   NATIVE_WORKDAY_READY_EVENT,
   openNativeAppSettings,
+  setNativeGpsStatus,
 } from "../lib/nativeFieldTracking";
 import {
   isAndroidBatteryRestricted,
@@ -960,6 +961,26 @@ export default function MorningAttendanceGate({
       }
     };
   }, [backgroundGpsEnabled, attendanceRequired, attendanceComplete, ready, batteryReady, apkVersionReady, locationReady]);
+
+  // Android-only breadcrumb: which readiness flag is holding back native GPS start.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    let cancelled = false;
+    isNativeAndroidPlatform().then((native) => {
+      if (cancelled || !native) return;
+      const blockers = [];
+      if (!ready) blockers.push("gate not ready");
+      if (!batteryReady) blockers.push("battery not unrestricted");
+      if (!apkVersionReady) blockers.push("APK version check");
+      if (!backgroundGpsEnabled) blockers.push("GPS disabled for role");
+      if (attendanceRequired && !attendanceComplete) blockers.push("attendance not done");
+      if (!locationReady) blockers.push("location not ready");
+      setNativeGpsStatus(blockers.length ? `waiting: ${blockers.join(", ")}` : "gate ready, starting GPS");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, batteryReady, apkVersionReady, backgroundGpsEnabled, attendanceRequired, attendanceComplete, locationReady]);
 
   useEffect(() => {
     if (!ready || !batteryReady || !apkVersionReady || !backgroundGpsEnabled || typeof window === "undefined") return undefined;

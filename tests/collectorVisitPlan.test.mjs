@@ -1,0 +1,169 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  applyCollectionToInvoices,
+  assignCollectorZones,
+  buildCollectorCycle,
+  buildCollectorVisitPlanEmail,
+  collectionAmountSince,
+  collectorPayChanceScore,
+  collectorVisitBranch,
+  compareCollectorStops,
+  invoiceOverdueDays,
+  isDueForCollectorVisit,
+  resolveCollectorNightRun,
+  splitCollectorDay,
+  summarizeCollectorInvoices,
+} from "../app/lib/collectorVisitPlan.js";
+
+test("riyadh branch keeps field salesmen and drops building material, Dammam, and Jeddah", () => {
+  assert.equal(collectorVisitBranch("ST107 MR BELAL", "Riyadh"), "riyadh");
+  assert.equal(collectorVisitBranch("JUNAID", "Riyadh"), "riyadh");
+  assert.equal(collectorVisitBranch("JUNAID", "Al Jubayl"), "dammam");
+  assert.equal(collectorVisitBranch("MOINUDDIN KHAJA", "Dammam"), "dammam");
+  assert.equal(collectorVisitBranch("BASHEER KARUVAL", "Jeddah"), "jeddah");
+  assert.equal(collectorVisitBranch("ZIA", "Riyadh"), "building-material");
+  assert.equal(collectorVisitBranch("AHMED HADIA", "Riyadh"), "building-material");
+});
+
+test("six zones stay near 20 customers and keep a cluster together", () => {
+  const customers = [];
+  const centers = [
+    [24.60, 46.70],
+    [24.80, 46.65],
+    [24.70, 46.90],
+    [24.55, 46.80],
+    [24.90, 46.80],
+    [24.65, 46.55],
+  ];
+  centers.forEach(([lat, lng], cluster) => {
+    for (let index = 0; index < 20; index += 1) {
+      customers.push({
+        code: `C${cluster}-${index}`,
+        lat: lat + (index % 5) * 0.004,
+        lng: lng + Math.floor(index / 5) * 0.004,
+        area: `Area ${cluster}`,
+      });
+    }
+  });
+  const zoned = assignCollectorZones(customers, 6);
+  const sizes = new Map();
+  const clusterZones = new Map();
+  zoned.forEach((customer) => {
+    sizes.set(customer.zone, (sizes.get(customer.zone) || 0) + 1);
+    const cluster = customer.code.split("-")[0];
+    if (!clusterZones.has(cluster)) clusterZones.set(cluster, new Set());
+    clusterZones.get(cluster).add(customer.zone);
+  });
+  assert.equal(zoned.length, 120);
+  sizes.forEach((size) => {
+    assert.ok(size >= 18 && size <= 22, `zone size ${size}`);
+  });
+  clusterZones.forEach((zones) => {
+    assert.equal(zones.size, 1);
+  });
+});
+
+test("a customer is due only when visit and collection are both more than 7 days before the visit date", () => {
+  assert.equal(isDueForCollectorVisit({ lastVisit: "2026-12-05", lastCollection: "2026-11-01" }, "2026-12-13"), true);
+  assert.equal(isDueForCollectorVisit({ lastVisit: "2026-12-06", lastCollection: "2026-11-01" }, "2026-12-13"), false);
+  assert.equal(isDueForCollectorVisit({ lastVisit: "2026-11-01", lastCollection: "2026-12-10" }, "2026-12-13"), false);
+  assert.equal(isDueForCollectorVisit({ lastVisit: "", lastCollection: "" }, "2026-12-13"), true);
+});
+
+test("collections since the outstanding file reduce the oldest invoices and can take a customer off the list", () => {
+  const amount = collectionAmountSince({
+    uploadDate: "2026-12-10",
+    receipts: [{ date: "2026-12-11", amount: 80, type: "Receipt" }],
+    visits: [
+      { date: "2026-12-11", amount: 80 },
+      { date: "2026-12-12", amount: 30 },
+    ],
+  });
+  assert.equal(amount, 110);
+  const open = applyCollectionToInvoices([
+    { ref_no: "OLD", invoice_date: "2026-08-01", due_date: "2026-09-01", pending_amount: 100 },
+    { ref_no: "NEW", invoice_date: "2026-11-20", due_date: "2026-12-20", pending_amount: 40 },
+  ], amount);
+  const summary = summarizeCollectorInvoices(open, "2026-12-13");
+  assert.deepEqual(summary.invoices.map((invoice) => invoice.refNo), ["NEW"]);
+  assert.equal(summary.over60, 0);
+  assert.equal(summary.total, 30);
+});
+
+test("one invoice above 60 days keeps every outstanding invoice on the customer", () => {
+  const summary = summarizeCollectorInvoices([
+    { ref_no: "OLD", invoice_date: "2026-08-01", due_date: "2026-09-01", pending_amount: 500 },
+    { ref_no: "NEW", invoice_date: "2026-12-01", due_date: "2026-12-31", pending_amount: 125 },
+  ], "2026-12-13");
+  assert.equal(summary.invoices.length, 2);
+  assert.ok(summary.over60 >= 500);
+  assert.equal(summary.total, 625);
+  assert.ok(summary.invoices[0].overdueDays > 60);
+  assert.ok(invoiceOverdueDays({ due_date: "2026-09-01" }, "2026-12-13") > 60);
+});
+
+test("the longest wait is visited first, then the higher pay chance", () => {
+  const visitDate = "2026-12-13";
+  const never = { code: "A", lastVisit: "", lastCollection: "", over60: 100, bucket6190: 0, bucket91120: 0 };
+  const waited = { code: "B", lastVisit: "2026-10-01", lastCollection: "2026-11-20", over60: 100, bucket6190: 100, bucket91120: 0, lastOutcome: "PROMISED" };
+  const recentScore = { code: "C", lastVisit: "2026-11-01", lastCollection: "2026-11-20", over60: 100, bucket6190: 100, bucket91120: 0, lastOutcome: "PROMISED" };
+  const lowScore = { code: "D", lastVisit: "2026-11-01", lastCollection: "2025-01-01", over60: 100, bucket6190: 0, bucket91120: 0 };
+  const ordered = [lowScore, recentScore, waited, never].sort(compareCollectorStops(visitDate));
+  assert.deepEqual(ordered.map((row) => row.code), ["A", "B", "C", "D"]);
+  assert.ok(collectorPayChanceScore(recentScore, visitDate) > collectorPayChanceScore(lowScore, visitDate));
+});
+
+test("thursday night does not send and friday night is saturday", () => {
+  const thursday = resolveCollectorNightRun(new Date("2026-12-17T19:00:00Z"));
+  const friday = resolveCollectorNightRun(new Date("2026-12-18T19:00:00Z"));
+  const saturday = resolveCollectorNightRun(new Date("2026-12-12T19:00:00Z"));
+  const afternoon = resolveCollectorNightRun(new Date("2026-12-12T12:00:00Z"));
+  assert.equal(thursday.send, false);
+  assert.equal(thursday.reason, "friday_off");
+  assert.equal(friday.visitDate, "2026-12-19");
+  assert.equal(saturday.visitDate, "2026-12-13");
+  assert.equal(afternoon.reason, "before_10pm");
+});
+
+test("the six-day cycle skips friday and the email shows young invoices too", () => {
+  const customers = Array.from({ length: 12 }, (_, index) => ({
+    code: `P${index}`,
+    lat: 24.6 + (index % 3) * 0.08,
+    lng: 46.6 + Math.floor(index / 3) * 0.08,
+    area: `Area ${index % 3}`,
+  }));
+  const cycle = buildCollectorCycle(customers, "2026-12-13", 6);
+  assert.equal(cycle.days.length, 6);
+  assert.equal(cycle.days.some((day) => day.date === "2026-12-18"), false);
+  assert.equal(cycle.days[5].date, "2026-12-19");
+  const byCode = new Map([["P0", {
+    code: "P0",
+    name: "Dar Rayhana",
+    area: "Al Jazah",
+    salesman: "Abdul Rehman",
+    over60: 500,
+    total: 625,
+    lastVisit: "2026-11-01",
+    lastCollection: "2026-11-01",
+    invoices: [
+      { refNo: "OLD", invoiceDate: "2026-08-01", overdueDays: 100, pending: 500 },
+      { refNo: "NEW", invoiceDate: "2026-12-01", overdueDays: 0, pending: 125 },
+    ],
+  }]]);
+  const split = splitCollectorDay(byCode, ["P0"], "2026-12-13");
+  const email = buildCollectorVisitPlanEmail({
+    visitDate: "2026-12-13",
+    area: "Al Jazah",
+    zone: 1,
+    stops: split.stops,
+    held: [],
+    week: cycle.days.map((day) => ({ ...day, assigned: day.customerCodes.length, due: 1 })),
+    outstandingAsOf: "2026-12-10",
+  });
+  assert.match(email.subject, /13 Dec 2026/);
+  assert.match(email.html, /OLD/);
+  assert.match(email.html, /NEW/);
+  assert.match(email.text, /Dar Rayhana/);
+});

@@ -239,6 +239,8 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `order_quantity_controls` | Per-customer quantity caps |
 | `role_module_access_v1` | Admin Role Access matrix JSON (`matrix` of role → moduleKey → boolean). No migration; uses existing `system_settings`. |
 | `salesman_visit_plan_snapshot_v1` | Saved visit plan |
+| `collector_visit_plan_cycle_v1` | Six-day Riyadh collector zones (date, area, customer codes). Rebuilt when the next visit date is not in the cycle |
+| `collector_visit_plan_email_last_sent_v1` | Last collector night-mail visit date and stop fingerprint, so the same list is not sent twice |
 | `salesman_visit_plan_rebuild_status_v1` | Plan rebuild status |
 | `android_apk_min_version_v1` | Minimum APK |
 | `mobile_field_snapshot_meta_v1` | Mobile snapshot metadata |

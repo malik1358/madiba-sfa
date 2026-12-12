@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   buildMasterUnitConvMap,
   buildOrderUnitOptions,
+  catalogueBaseUnitRate,
+  catalogueOrderUnitOptions,
   formatItemQtyMasterDisplay,
   formatMasterStockQty,
   itemQtyMasterNumber,
@@ -181,6 +183,17 @@ test("orderBaseUnitRate divides the carton rate by pieces per master", () => {
   assert.equal(orderBaseUnitRate(100, units, "MISSING"), null);
   assert.equal(orderBaseUnitRate(100, { A1: { masterUom: "Ctn", baseUom: "Pcs", conv: 1 } }, "A1"), null);
   assert.equal(orderBaseUnitRate(Number.NaN, units, "A1"), null);
+});
+
+test("catalogue piece rate and unit selector require packing text", () => {
+  const units = { A006296: { masterUom: "Ctn of 48 PACK", baseUom: "PC", conv: 1152 } };
+  assert.equal(catalogueBaseUnitRate(79, units, "A006296", ""), null);
+  assert.equal(catalogueBaseUnitRate(79, units, "A006296", "   "), null);
+  assert.deepEqual(catalogueOrderUnitOptions(units, "A006296", ""), []);
+  const withPacking = catalogueBaseUnitRate(79, units, "A006296", "CTN OF 48 PACK OF 24 PC");
+  assert.equal(withPacking.label, "PC");
+  assert.equal(Math.round(withPacking.rate * 100) / 100, 0.07);
+  assert.equal(catalogueOrderUnitOptions(units, "A006296", "CTN OF 48 PACK OF 24 PC").length, 2);
 });
 
 test("stepOrderQtyInUnit steps by one selected unit and floors at zero", () => {

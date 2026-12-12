@@ -64,13 +64,31 @@ export function readNativeGpsStatus() {
   }
 }
 
+let cachedNativeGpsPlugin = undefined;
+
 async function getNativeGpsTrackerPlugin() {
+  if (cachedNativeGpsPlugin !== undefined) return cachedNativeGpsPlugin;
   try {
-    const { Capacitor, registerPlugin } = await import("@capacitor/core");
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return null;
-    if (!Capacitor.isPluginAvailable("NativeGpsTracker")) return null;
-    return registerPlugin("NativeGpsTracker");
-  } catch {
+    setNativeGpsStatus("importing capacitor");
+    const { Capacitor, registerPlugin } = await withTimeout(
+      import("@capacitor/core"),
+      5000,
+      "CAPACITOR_IMPORT_TIMEOUT",
+    );
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+      cachedNativeGpsPlugin = null;
+      return null;
+    }
+    setNativeGpsStatus("checking NativeGpsTracker");
+    if (!Capacitor.isPluginAvailable("NativeGpsTracker")) {
+      cachedNativeGpsPlugin = null;
+      return null;
+    }
+    cachedNativeGpsPlugin = registerPlugin("NativeGpsTracker");
+    return cachedNativeGpsPlugin;
+  } catch (err) {
+    setNativeGpsStatus(`plugin load error: ${String(err?.message || err).slice(0, 80)}`);
+    cachedNativeGpsPlugin = null;
     return null;
   }
 }
@@ -160,14 +178,7 @@ async function startNativeAndroidGpsService(userId) {
     return false;
   }
 
-  setNativeGpsStatus("loading native plugin");
-  const plugin = await getNativeGpsTrackerPlugin();
-  if (!plugin) {
-    setNativeGpsStatus("native plugin missing");
-    await reportNativeGpsDiag(session.access_token, { step: "no_plugin" });
-    return false;
-  }
-
+  // Token first so a hung plugin load still leaves a server diag trail.
   setNativeGpsStatus("requesting GPS token");
   const tokenPayload = await fetchNativeGpsToken(session.access_token).catch((err) => {
     setNativeGpsStatus(`token request failed: ${String(err?.message || err).slice(0, 80)}`);
@@ -176,6 +187,17 @@ async function startNativeAndroidGpsService(userId) {
   if (!tokenPayload?.token) {
     setNativeGpsStatus("no GPS token from server");
     await reportNativeGpsDiag(session.access_token, { step: "no_token" });
+    return false;
+  }
+
+  setNativeGpsStatus("loading native plugin");
+  const plugin = await withTimeout(getNativeGpsTrackerPlugin(), 8000, "PLUGIN_LOAD_TIMEOUT").catch((err) => {
+    setNativeGpsStatus(`plugin load timeout: ${String(err?.message || err).slice(0, 80)}`);
+    return null;
+  });
+  if (!plugin) {
+    setNativeGpsStatus("native plugin missing");
+    await reportNativeGpsDiag(session.access_token, { step: "no_plugin" });
     return false;
   }
 

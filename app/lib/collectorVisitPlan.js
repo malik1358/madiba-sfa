@@ -10,6 +10,7 @@ import {
 
 export const COLLECTOR_VISIT_PLAN_CYCLE_KEY = "collector_visit_plan_cycle_v1";
 export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_email_last_sent_v1";
+export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90";
 export const COLLECTOR_VISIT_ZONE_COUNT = 6;
 export const COLLECTOR_VISIT_GAP_DAYS = 8;
 export const COLLECTOR_VISIT_FAR_ZONE_KM = 40;
@@ -117,6 +118,14 @@ export function over60FromBuckets(buckets) {
   return round2(
     (Number(buckets?.["61-90"]) || 0)
     + (Number(buckets?.["91-120"]) || 0)
+    + (Number(buckets?.[">120"]) || 0),
+  );
+}
+
+/** Collector book. 61–90 stays off the list; 91–120 and above 120 stay on it. */
+export function over90FromBuckets(buckets) {
+  return round2(
+    (Number(buckets?.["91-120"]) || 0)
     + (Number(buckets?.[">120"]) || 0),
   );
 }
@@ -497,12 +506,17 @@ export function cycleCoversDate(cycle, visitDate) {
   return (cycle?.days || []).some((day) => day.date === visitDate);
 }
 
+export function cycleNeedsRebuild(cycle, visitDate) {
+  if (cycle?.qualification !== COLLECTOR_VISIT_PLAN_QUALIFICATION) return true;
+  return !cycleCoversDate(cycle, visitDate);
+}
+
 export function splitCollectorDay(customersByCode, codes, visitDate) {
   const stops = [];
   const held = [];
   (codes || []).forEach((code) => {
     const customer = customersByCode.get(normalizeCode(code));
-    if (!customer || !(customer.over60 > 0)) return;
+    if (!customer || !(Number(customer.over90) > 0)) return;
     if (isDueForCollectorVisit(customer, visitDate)) stops.push(customer);
     else held.push(customer);
   });
@@ -575,8 +589,8 @@ export function buildCollectorVisitPlanEmail({
         Last visit: ${escapeHtml(waitLabel(stop.lastVisit, visitDate))}
         · Last collection: ${escapeHtml(waitLabel(stop.lastCollection, visitDate))}<br>
         Outstanding <strong>SAR ${money(stop.total)}</strong>,
-        of which above 60 days <strong>SAR ${money(stop.over60)}</strong>
-        (61–90 ${money(stop.bucket6190)}, 91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
+        of which above 90 days <strong>SAR ${money(stop.over90)}</strong>
+        (91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
       </p>
       <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
         <thead>
@@ -599,11 +613,11 @@ export function buildCollectorVisitPlanEmail({
       <ul>${heldLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`
     : "";
   const outside = Number(outsideCycle) > 0
-    ? `<p>${outsideCycle} other Riyadh customers above 60 days are not in this 6-day cycle. They join the next cycle.</p>`
+    ? `<p>${outsideCycle} other Riyadh customers above 90 days are not in this 6-day cycle. They join the next cycle.</p>`
     : "";
   const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
     <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
-    <p>A customer is on the list when any invoice is above 60 days. The table shows every invoice still outstanding. People seen or collected in the last 7 days wait. The longest wait is first.</p>
+    <p>A customer is on the list when the aging file still has a balance above 90 days. The table shows every invoice still outstanding. People seen or collected in the last 7 days wait. The longest wait is first.</p>
     <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
       <thead>
@@ -626,7 +640,7 @@ export function buildCollectorVisitPlanEmail({
       const invoices = (stop.invoices || []).map((invoice) => (
         `  ${invoice.refNo || "—"} ${invoice.invoiceDate || ""} ${invoice.overdueDays} days SAR ${money(invoice.pending)}`
       )).join("\n");
-      return `${index + 1}. ${stop.code} ${stop.name || ""} | SAR ${money(stop.total)} | above 60 SAR ${money(stop.over60)}\n${invoices}`;
+      return `${index + 1}. ${stop.code} ${stop.name || ""} | SAR ${money(stop.total)} | above 90 SAR ${money(stop.over90)}\n${invoices}`;
     }),
     heldLines.length ? `Not tomorrow:\n${heldLines.join("\n")}` : "",
   ].filter(Boolean).join("\n\n");

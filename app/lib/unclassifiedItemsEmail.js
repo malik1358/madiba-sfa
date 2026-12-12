@@ -7,6 +7,9 @@ export const DEFAULT_UNCLASSIFIED_ITEMS_EMAIL_TO = [
   "jenil.modi@noorshukran.com",
   "shreyansh.sharma@noorshukran.com",
 ].join(",");
+export const DEFAULT_UNCLASSIFIED_ITEMS_EMAIL_CC = [
+  "badrish.thapliyal@noorshukran.com",
+];
 export const UNCLASSIFIED_ITEMS_EMAIL_KEY_PREFIX = "unclassified_items_email:";
 
 function escapeHtml(value) {
@@ -20,6 +23,14 @@ export function unclassifiedItemsEmailRecipients(env = {}) {
   const testTo = String(env.UNCLASSIFIED_ITEMS_EMAIL_TEST_TO || "").trim();
   const base = testTo || override || DEFAULT_UNCLASSIFIED_ITEMS_EMAIL_TO;
   return [...new Set(parseEmailList(base).filter((email) => isLikelyEmail(email)))];
+}
+
+export function unclassifiedItemsEmailCc(env = {}, to = []) {
+  if (String(env.UNCLASSIFIED_ITEMS_EMAIL_TEST_TO || "").trim()) return [];
+  const recipients = new Set((to || []).map((email) => String(email || "").trim().toLowerCase()));
+  const list = [...DEFAULT_UNCLASSIFIED_ITEMS_EMAIL_CC, ...parseEmailList(env.UNCLASSIFIED_ITEMS_EMAIL_CC)]
+    .filter((email) => isLikelyEmail(email) && !recipients.has(email));
+  return [...new Set(list)];
 }
 
 /** Blank, null, or the literal "Unclassified" (any casing) counts as unclassified. */

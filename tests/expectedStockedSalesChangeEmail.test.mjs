@@ -7,9 +7,11 @@ import {
   expectedStockedSalesChangeEmailCc,
   expectedStockedSalesChangeEmailClaimKey,
   expectedStockedSalesChangeEmailRecipients,
+  expectedStockedChangeIdentityCodes,
   summarizeExpectedStockedChangeItems,
   summarizeExpectedStockedChangeSnapshot,
 } from "../app/lib/expectedStockedSalesChangeEmail.js";
+import { splitSalesRowsByImportedBefore } from "../app/lib/expectedStockedSalesServer.js";
 import {
   resolveExpectedStockedSalesChangeEmailSchedule,
   runExpectedStockedSalesChangeEmailCycle,
@@ -142,6 +144,89 @@ test("diff lists item movers with reasons for adds, removes, and month shifts", 
   const marker = diff.movers.find((row) => row.itemCode === "A003");
   assert.equal(marker.kind, "added");
   assert.match(marker.reason, /New item entered/i);
+});
+
+test("a replacement code flip is one item, not an add and a removal", () => {
+  const shared = {
+    itemName: "MADIBA VINYL GLOVES SIZE LARGE",
+    category: "Personal Care",
+    expectedProfit: 300,
+    expectedMonth: "2026-07",
+    gpPercent: 20,
+  };
+  const previous = summarizeExpectedStockedChangeSnapshot({
+    asOfDate: "2026-12-10",
+    report: makeReport({
+      sales: 1_500,
+      items: [{
+        ...shared,
+        itemCode: "A003948",
+        mergedFrom: "A006299",
+        expectedSales: 1_500,
+      }],
+    }),
+  });
+  const current = summarizeExpectedStockedChangeSnapshot({
+    asOfDate: "2026-12-12",
+    report: makeReport({
+      sales: 1_800,
+      items: [{
+        ...shared,
+        itemCode: "A006299",
+        mergedFrom: "A003948",
+        expectedSales: 1_800,
+      }],
+    }),
+  });
+  assert.deepEqual(
+    expectedStockedChangeIdentityCodes("A006299", current.items.A006299),
+    ["A003948", "A006299"],
+  );
+  const diff = diffExpectedStockedSalesChange({ current, previous });
+  assert.equal(diff.addedCount, 0);
+  assert.equal(diff.removedCount, 0);
+  assert.equal(diff.changedCount, 1);
+  assert.equal(diff.movers[0].itemCode, "A006299");
+  assert.match(diff.movers[0].reason, /Item code changed from A003948 to A006299/);
+  assert.equal(diff.movers[0].delta, 300);
+});
+
+test("same replacement with unchanged sales is not a mover", () => {
+  const item = {
+    itemName: "Tape",
+    category: "Stationery",
+    expectedSales: 1_000,
+    expectedProfit: 100,
+    expectedMonth: "2026-06",
+    codes: ["A001", "A009"],
+  };
+  const diff = diffExpectedStockedSalesChange({
+    current: {
+      asOfDate: "2026-12-12",
+      expectedSales: 1_000,
+      itemCount: 1,
+      items: { A009: item },
+    },
+    previous: {
+      asOfDate: "2026-12-10",
+      expectedSales: 1_000,
+      itemCount: 1,
+      items: { A001: item },
+    },
+  });
+  assert.equal(diff.movers.length, 0);
+  assert.equal(diff.totalChanged, false);
+});
+
+test("sales imported before the cutoff stay in the previous cohort", () => {
+  const rows = [
+    { id: 1, created_at: "2026-12-09T10:00:00.000Z", item_code: "A001" },
+    { id: 2, created_at: "2026-12-11T10:32:37.000Z", item_code: "A002" },
+    { id: 3, item_code: "A003" },
+  ];
+  const split = splitSalesRowsByImportedBefore(rows, "2026-12-10T05:39:10.320Z");
+  assert.deepEqual(split.previousRows.map((row) => row.id), [1, 3]);
+  assert.equal(split.currentRows.length, 3);
 });
 
 test("unchanged totals are not treated as a change", () => {

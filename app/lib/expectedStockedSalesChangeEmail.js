@@ -95,12 +95,39 @@ export function expectedStockedSalesChangeEmailClaimKey(dateInput = "") {
   return `${EXPECTED_STOCKED_SALES_CHANGE_EMAIL_KEY_PREFIX}${String(dateInput || "").trim()}`;
 }
 
+function normalizeChangeItemCode(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+/** Display code plus every merged source code, sorted. Same set = same product. */
+export function expectedStockedChangeIdentityCodes(itemCode, item = {}) {
+  const codes = new Set();
+  const add = (value) => {
+    String(value || "")
+      .split(",")
+      .map((part) => normalizeChangeItemCode(part))
+      .filter(Boolean)
+      .forEach((code) => codes.add(code));
+  };
+  add(itemCode);
+  if (Array.isArray(item?.codes)) item.codes.forEach(add);
+  else add(item?.mergedFrom);
+  return [...codes].sort((a, b) => a.localeCompare(b));
+}
+
+function identityCodesOverlap(left = [], right = []) {
+  if (!left.length || !right.length) return false;
+  const rightSet = new Set(right);
+  return left.some((code) => rightSet.has(code));
+}
+
 /** Compact GP>0% item map for daily change comparison. */
 export function summarizeExpectedStockedChangeItems(rows = []) {
   const items = {};
   (rows || []).forEach((row) => {
-    const itemCode = String(row?.itemCode || "").trim().toUpperCase();
+    const itemCode = normalizeChangeItemCode(row?.itemCode);
     if (!itemCode) return;
+    const codes = expectedStockedChangeIdentityCodes(itemCode, row);
     items[itemCode] = {
       itemName: String(row.itemName || itemCode).trim() || itemCode,
       category: String(row.category || "").trim() || "-",
@@ -110,6 +137,7 @@ export function summarizeExpectedStockedChangeItems(rows = []) {
       expectedMonth: String(row.expectedMonth || "").trim() || null,
       peakMonth: String(row.peakMonth || "").trim() || null,
       gpPercent: row.gpPercent == null ? null : Number(row.gpPercent),
+      codes,
     };
   });
   return items;
@@ -135,11 +163,16 @@ export function summarizeExpectedStockedChangeSnapshot({
   };
 }
 
-function buildItemReason(current, previous) {
+function buildItemReason(current, previous, { previousCode = "", currentCode = "" } = {}) {
   if (!previous) return "New item entered the GP > 0% cohort.";
   if (!current) return "Item left the GP > 0% cohort.";
 
   const parts = [];
+  const fromCode = normalizeChangeItemCode(previousCode);
+  const toCode = normalizeChangeItemCode(currentCode);
+  if (fromCode && toCode && fromCode !== toCode) {
+    parts.push(`Item code changed from ${fromCode} to ${toCode}.`);
+  }
   const prevMonth = String(previous.expectedMonth || "").trim();
   const curMonth = String(current.expectedMonth || "").trim();
   if (prevMonth && curMonth && prevMonth !== curMonth) {
@@ -189,15 +222,36 @@ export function diffExpectedStockedSalesChange({
 
   const currentItems = cur.items || {};
   const previousItems = prev?.items || {};
-  const codes = new Set([
-    ...Object.keys(currentItems),
-    ...Object.keys(previousItems),
-  ]);
+  const currentEntries = Object.entries(currentItems).map(([itemCode, item]) => ({
+    itemCode,
+    item,
+    codes: expectedStockedChangeIdentityCodes(itemCode, item),
+  }));
+  const previousEntries = Object.entries(previousItems).map(([itemCode, item]) => ({
+    itemCode,
+    item,
+    codes: expectedStockedChangeIdentityCodes(itemCode, item),
+  }));
+
+  const pairedCurrent = new Set();
+  const pairs = [];
+  previousEntries.forEach((before, beforeIndex) => {
+    const currentHits = currentEntries
+      .map((after, afterIndex) => ({ after, afterIndex }))
+      .filter(({ after }) => identityCodesOverlap(before.codes, after.codes));
+    if (currentHits.length !== 1) return;
+    const { after, afterIndex } = currentHits[0];
+    const previousHits = previousEntries.filter((other) => identityCodesOverlap(other.codes, after.codes));
+    if (previousHits.length !== 1) return;
+    pairedCurrent.add(afterIndex);
+    pairs.push({ before, after, beforeIndex });
+  });
+  const pairedPrevious = new Set(pairs.map((pair) => pair.beforeIndex));
 
   const movers = [];
-  codes.forEach((itemCode) => {
-    const now = currentItems[itemCode] || null;
-    const before = previousItems[itemCode] || null;
+  function pushMover(beforeEntry, afterEntry) {
+    const now = afterEntry?.item || null;
+    const before = beforeEntry?.item || null;
     const afterSales = Number(now?.expectedSales || 0);
     const beforeSales = Number(before?.expectedSales || 0);
     const delta = afterSales - beforeSales;
@@ -206,6 +260,7 @@ export function diffExpectedStockedSalesChange({
     let kind = "changed";
     if (!before && now) kind = "added";
     if (before && !now) kind = "removed";
+    const itemCode = afterEntry?.itemCode || beforeEntry?.itemCode;
 
     movers.push({
       itemCode,
@@ -217,8 +272,21 @@ export function diffExpectedStockedSalesChange({
       delta,
       previousMonth: before?.expectedMonth || null,
       currentMonth: now?.expectedMonth || null,
-      reason: buildItemReason(now, before),
+      reason: buildItemReason(now, before, {
+        previousCode: beforeEntry?.itemCode,
+        currentCode: afterEntry?.itemCode,
+      }),
     });
+  }
+
+  pairs.forEach((pair) => pushMover(pair.before, pair.after));
+  previousEntries.forEach((before, index) => {
+    if (pairedPrevious.has(index)) return;
+    pushMover(before, null);
+  });
+  currentEntries.forEach((after, index) => {
+    if (pairedCurrent.has(index)) return;
+    pushMover(null, after);
   });
 
   movers.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)
@@ -300,6 +368,7 @@ export function buildExpectedStockedSalesChangeEmail({
   diff = null,
   env = {},
   sample = false,
+  corrected = false,
   itemLimit = EXPECTED_STOCKED_SALES_CHANGE_ITEM_LIMIT,
 } = {}) {
   const asOf = String(date || snapshot?.asOfDate || "").trim();
@@ -314,9 +383,13 @@ export function buildExpectedStockedSalesChangeEmail({
 
   const subjectPrefix = sample ? "[SAMPLE] " : "";
   const subject = `${subjectPrefix}Expected Stocked Sales GP>0% daily change (${formatDate(asOf)}): ${directionWord(change.direction)}`;
+  const correctedNote = corrected
+    ? "Corrected resend. This replaces the earlier mail for the same day."
+    : "";
 
   const html = `<div style="font-family:Segoe UI,Arial,sans-serif;color:#102a43;line-height:1.45;max-width:900px;">
   <h2 style="margin:0 0 8px;color:${HEADER_BG};">Expected Stocked Sales — GP &gt; 0% daily change${sample ? " (sample)" : ""}</h2>
+  ${correctedNote ? `<p style="margin:0 0 12px;"><strong>${escapeHtml(correctedNote)}</strong></p>` : ""}
   <p style="margin:0 0 12px;">As of <strong>${escapeHtml(formatDate(asOf))}</strong> (KSA). Compared with last snapshot (${escapeHtml(prevDate)}).</p>
   <p style="margin:0 0 12px;">Expected total sales: <strong style="color:${color};">${escapeHtml(totalLine)}</strong>.
   Items ${escapeHtml(String(change.previousItemCount == null ? "—" : change.previousItemCount))} → ${escapeHtml(String(change.currentItemCount))}
@@ -324,11 +397,12 @@ export function buildExpectedStockedSalesChangeEmail({
   <p style="margin:0 0 16px;"><a href="${escapeHtml(reportUrl)}">Open Expected Stocked Sales report</a></p>
   ${moverTable("Items that increased expected sales", change.increases, itemLimit)}
   ${moverTable("Items that decreased expected sales", change.decreases, itemLimit)}
-  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items (codes not starting with A0) excluded. Sent only when the GP &gt; 0% expected sales total changes.</p>
+  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items (codes not starting with A0) excluded. Scent, gram/ml size, and catalogue-code variants stay separate. A replacement that only changes item code is not listed as both added and removed. Sent only when the GP &gt; 0% expected sales total changes.</p>
 </div>`;
 
   const textLines = [
     `Expected Stocked Sales GP>0% daily change — ${formatDate(asOf)} (KSA)${sample ? " [SAMPLE]" : ""}`,
+    ...(correctedNote ? [correctedNote] : []),
     `Compared with last snapshot: ${prevDate}`,
     `Expected total sales: ${totalLine}`,
     `Items: ${change.previousItemCount == null ? "—" : change.previousItemCount} → ${change.currentItemCount} (${change.addedCount} added, ${change.removedCount} removed, ${change.changedCount} changed)`,

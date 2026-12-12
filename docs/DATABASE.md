@@ -40,7 +40,7 @@ Helper functions in the baseline migration:
 | `import_batches` | One upload. Status `UPLOADING`, `VALIDATING`, `PROCESSING`, `ACTIVE`, `FAILED`, `ARCHIVED`. |
 | `sales_raw` | Every imported line, keyed by `import_batch_id`. |
 | `system_settings.active_sales_batch_id` | Which batch is live. |
-| `active_sales` | View: `sales_raw` for the live batch. `import_batch_id` equals `active_sales_batch_id` only when that setting is all digits. A blank or non-numeric setting returns no rows. |
+| `active_sales` | View: `sales_raw` for the live batch. `import_batch_id` equals `active_sales_batch_id` only when that setting is all digits. A blank or non-numeric setting returns no rows. Sales Raw (`/management/sales-raw`) reads this view, not archived batches. |
 | `active_sales_history_page(after_customer, after_date, after_id, page_limit)` | Keyset page of `active_sales` for Outstanding Compare rebuild. `20261023120000_active_sales_batch_bigint_join.sql` created it; `20261028120000_active_sales_history_page_import_batch_id.sql` adds `import_batch_id` to the return set. `service_role` only. |
 
 Production note (2026-12-08): customer `1009` (ABRAJ AL RISALA INTERNATIONAL TRADING Co.) credit note `883` (2026-12-05, Ref `RNFD/237`, five lines, −1,124.00 excl VAT, `sales_raw` ids 596332–596336) is already on active batch 10. Ahmedabad reported it “not fetched” because same-day `customer_history_cache:1009%` / browser `history:v16` could still hold the pre-upload ledger. Cleared `customer_history_cache:1009%`; sales import now clears all `customer_history_cache:%` after merge; browser history cache bumped to `history:v17`.

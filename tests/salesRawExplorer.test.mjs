@@ -1,0 +1,178 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  buildSalesRawExplorer,
+  normalizeSalesRawQuery,
+  salesRawAvgRate,
+  salesRawMonth,
+} from "../app/lib/salesRawExplorer.js";
+
+const ROWS = [
+  {
+    id: 1,
+    transaction_date: "2026-01-15",
+    voucher_type: "Sales",
+    voucher_number: "NFD/1",
+    reference: "",
+    customer_code: "1001",
+    customer_name: "Skyfront Trading",
+    salesman_code: "SM001",
+    salesman_name: "Thamer",
+    item_code: "A001",
+    item_name: "Paper",
+    category: "Office",
+    local_import: "Import",
+    abc_class: "A",
+    quantity: 2,
+    rate: 10,
+    sales_amount: 20,
+    profit_amount: 4,
+    first_purchase_date: "2025-06-01",
+    source_row_number: 8,
+    import_batch_id: 10,
+    created_at: "2026-02-01T08:00:00Z",
+  },
+  {
+    id: 2,
+    transaction_date: "2026-03-02",
+    voucher_type: "Credit Note",
+    voucher_number: "44",
+    reference: "NFD/1",
+    customer_code: "1001",
+    customer_name: "skyfront trading",
+    salesman_code: "SM001",
+    salesman_name: "Thamer",
+    item_code: "A001",
+    item_name: "Paper",
+    category: "Office",
+    local_import: "Import",
+    abc_class: "A",
+    quantity: -1,
+    rate: 10,
+    sales_amount: -10,
+    profit_amount: -2,
+    first_purchase_date: "2025-06-01",
+    source_row_number: 9,
+    import_batch_id: 10,
+    created_at: "2026-03-03T08:00:00Z",
+  },
+  {
+    id: 3,
+    transaction_date: "2026-03-20",
+    voucher_type: "Sales",
+    voucher_number: "NFD/9",
+    reference: "",
+    customer_code: "2002",
+    customer_name: "Jeddah Store",
+    salesman_code: "SM002",
+    salesman_name: "Basheer",
+    item_code: "B010",
+    item_name: "Timber",
+    category: "Building",
+    local_import: "Local",
+    abc_class: "",
+    quantity: 5,
+    rate: 12.5,
+    sales_amount: 62.5,
+    profit_amount: 0,
+    first_purchase_date: "",
+    source_row_number: "",
+    import_batch_id: 10,
+    created_at: "2026-03-21T08:00:00Z",
+  },
+];
+
+test("sales raw month and average rate", () => {
+  assert.equal(salesRawMonth("2026-03-20"), "2026-03");
+  assert.equal(salesRawMonth(""), "");
+  assert.equal(salesRawAvgRate(20, 2), 10);
+  assert.equal(salesRawAvgRate(20, 0), null);
+});
+
+test("sales raw query keeps known columns and swaps a reversed date range", () => {
+  const query = normalizeSalesRawQuery({
+    from: "2026-12-01",
+    to: "2026-01-01",
+    groupBy: ["category", "nope", "category"],
+    contains: { customer_name: "  sky  ", secret: "drop", sales_amount: "20" },
+  });
+  assert.equal(query.from, "2026-01-01");
+  assert.equal(query.to, "2026-12-01");
+  assert.deepEqual(query.groupBy, ["category"]);
+  assert.deepEqual(query.contains, { customer_name: "sky", sales_amount: "20" });
+});
+
+test("empty group-by is one company total; a missing group-by uses the default", () => {
+  assert.deepEqual(normalizeSalesRawQuery({ groupBy: [] }).groupBy, []);
+  assert.deepEqual(normalizeSalesRawQuery({}).groupBy, ["transaction_month", "category", "salesman_name"]);
+  const report = buildSalesRawExplorer(ROWS, { groupBy: [] }, { hasProfit: true, batchId: "10" });
+  assert.equal(report.groups.length, 1);
+  assert.equal(report.groups[0].line_count, 3);
+  assert.equal(report.groups[0].sales_amount, 72.5);
+  assert.equal(report.batchId, "10");
+});
+
+test("slice filters are case-insensitive and totals follow the match", () => {
+  const report = buildSalesRawExplorer(ROWS, {
+    from: "2026-03-01",
+    to: "2026-03-31",
+    contains: { customer_name: "SKY" },
+    groupBy: ["category", "salesman_name"],
+  }, { hasProfit: true });
+  assert.equal(report.matchedLines, 1);
+  assert.equal(report.totals.sales_amount, -10);
+  assert.equal(report.totals.quantity, -1);
+  assert.equal(report.totals.profit_amount, -2);
+  assert.equal(report.groups.length, 1);
+  assert.equal(report.groups[0].category, "Office");
+  assert.equal(report.groups[0].salesman_name, "Thamer");
+  assert.equal(report.lines[0].transaction_month, "2026-03");
+  assert.equal(report.lines[0].voucher_number, "44");
+});
+
+test("amount text matches the rounded rate and sales figures", () => {
+  const report = buildSalesRawExplorer(ROWS, {
+    contains: { rate: "12.50" },
+    groupBy: ["item_code"],
+  }, { hasProfit: true });
+  assert.equal(report.matchedLines, 1);
+  assert.equal(report.groups[0].item_code, "B010");
+  assert.equal(report.groups[0].sales_amount, 62.5);
+});
+
+test("blank dimensions stay blank and profit is omitted when the column is absent", () => {
+  const report = buildSalesRawExplorer(ROWS, {
+    contains: { item_code: "B010" },
+    groupBy: ["abc_class", "first_purchase_date"],
+  }, { hasProfit: false });
+  assert.equal(report.hasProfit, false);
+  assert.equal(report.groups[0].abc_class, "");
+  assert.equal(report.groups[0].first_purchase_date, "");
+  assert.equal(Object.hasOwn(report.totals, "profit_amount"), false);
+  assert.equal(Object.hasOwn(report.lines[0], "profit_amount"), false);
+  assert.equal(report.matchedLines, 1);
+});
+
+test("a profit filter is ignored when profit is not on the batch", () => {
+  const report = buildSalesRawExplorer(ROWS, {
+    contains: { profit_amount: "999" },
+    groupBy: ["category"],
+  }, { hasProfit: false });
+  assert.equal(report.matchedLines, 3);
+});
+
+test("line and group caps keep the newest lines and the largest amounts", () => {
+  const report = buildSalesRawExplorer(ROWS, { groupBy: ["voucher_number"] }, {
+    hasProfit: true,
+    lineLimit: 2,
+    groupLimit: 1,
+  });
+  assert.equal(report.linesTruncated, true);
+  assert.equal(report.lines.length, 2);
+  assert.deepEqual(report.lines.map((line) => line.id), ["3", "2"]);
+  assert.equal(report.groupsTruncated, true);
+  assert.equal(report.groupCount, 3);
+  assert.equal(report.groups[0].voucher_number, "NFD/9");
+  assert.equal(report.totals.line_count, 3);
+});

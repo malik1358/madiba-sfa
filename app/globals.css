@@ -8085,6 +8085,10 @@ button.moduleBiDashKpi:focus-visible {
   min-width: 980px;
 }
 
+.moduleSalesRawTable {
+  min-width: 2400px;
+}
+
 .moduleBiNameLink {
   color: #0e7490;
   font-weight: 800;

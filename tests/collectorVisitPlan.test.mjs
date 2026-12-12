@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  applyCollectionToBuckets,
   applyCollectionToInvoices,
   assignCollectorZones,
   buildCollectorCycle,
@@ -16,6 +17,38 @@ import {
   splitCollectorDay,
   summarizeCollectorInvoices,
 } from "../app/lib/collectorVisitPlan.js";
+
+test("a pin far outside Riyadh does not become its own zone", () => {
+  const customers = [];
+  for (let index = 0; index < 30; index += 1) {
+    customers.push({
+      code: `R${index}`,
+      lat: 24.6 + (index % 5) * 0.01,
+      lng: 46.7 + Math.floor(index / 5) * 0.01,
+      area: "Al Jazah",
+    });
+  }
+  customers.push({ code: "FAR", lat: 26.44, lng: 50.07, area: "Dammam" });
+  const zoned = assignCollectorZones(customers, 3);
+  const far = zoned.find((customer) => customer.code === "FAR");
+  const zones = new Set(zoned.map((customer) => customer.zone));
+  assert.equal(far.far, true);
+  assert.equal(zones.size, 3);
+  assert.ok(zoned.filter((customer) => customer.zone === far.zone).length > 1);
+});
+
+test("collections come off the oldest aging bucket first", () => {
+  const buckets = applyCollectionToBuckets({
+    ">120": 100,
+    "91-120": 40,
+    "61-90": 20,
+    "31-60": 10,
+    "0-30": 5,
+  }, 120);
+  assert.equal(buckets[">120"], 0);
+  assert.equal(buckets["91-120"], 20);
+  assert.equal(buckets["61-90"], 20);
+});
 
 test("riyadh branch keeps field salesmen and drops building material, Dammam, and Jeddah", () => {
   assert.equal(collectorVisitBranch("ST107 MR BELAL", "Riyadh"), "riyadh");

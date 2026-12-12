@@ -4,6 +4,7 @@ import {
   buildUnclassifiedItemRows,
   buildUnclassifiedItemsEmail,
   isUnclassifiedSalesCategory,
+  unclassifiedItemsEmailCc,
   unclassifiedItemsEmailRecipients,
 } from "../app/lib/unclassifiedItemsEmail.js";
 import { runUnclassifiedItemsEmailCycle } from "../app/lib/unclassifiedItemsEmailServer.js";
@@ -58,6 +59,27 @@ test("recipients default to Malik, Vinit, Jenil and Shreyans and honour override
   );
 });
 
+test("cc defaults to Badrish, skips on a test send, and drops addresses already on To", () => {
+  assert.deepEqual(unclassifiedItemsEmailCc({}, [
+    "malik@pinasz.com",
+    "vinit.kulkarni@noorshukran.com",
+    "jenil.modi@noorshukran.com",
+    "shreyansh.sharma@noorshukran.com",
+  ]), ["badrish.thapliyal@noorshukran.com"]);
+  assert.deepEqual(
+    unclassifiedItemsEmailCc({ UNCLASSIFIED_ITEMS_EMAIL_CC: "ops@example.com" }, ["malik@pinasz.com"]),
+    ["badrish.thapliyal@noorshukran.com", "ops@example.com"],
+  );
+  assert.deepEqual(
+    unclassifiedItemsEmailCc({}, ["badrish.thapliyal@noorshukran.com"]),
+    [],
+  );
+  assert.deepEqual(
+    unclassifiedItemsEmailCc({ UNCLASSIFIED_ITEMS_EMAIL_TEST_TO: "ops@example.com" }, ["ops@example.com"]),
+    [],
+  );
+});
+
 test("email lists raw names, escapes HTML, and shows the total footer", () => {
   const rows = buildUnclassifiedItemRows(sourceRows);
   const email = buildUnclassifiedItemsEmail({ date: "2026-12-10", rows });
@@ -89,7 +111,8 @@ test("daily cycle sends to both recipients when items exist", async () => {
     "jenil.modi@noorshukran.com",
     "shreyansh.sharma@noorshukran.com",
   ]);
-  assert.equal(messages[0].cc, undefined);
+  assert.deepEqual(messages[0].cc, ["badrish.thapliyal@noorshukran.com"]);
+  assert.equal(messages[0].subject, "Unclassified items - 2026-12-10 (4)");
 });
 
 test("daily cycle sends nothing and claims nothing when the list is empty", async () => {

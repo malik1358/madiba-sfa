@@ -3,6 +3,7 @@ import {
   UNCLASSIFIED_ITEMS_EMAIL_KEY_PREFIX,
   buildUnclassifiedItemRows,
   buildUnclassifiedItemsEmail,
+  unclassifiedItemsEmailCc,
   unclassifiedItemsEmailRecipients,
 } from "./unclassifiedItemsEmail.js";
 import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
@@ -81,6 +82,7 @@ export async function runUnclassifiedItemsEmailCycle(admin, {
   const forceSend = truthyFlag(force) || truthyFlag(env.UNCLASSIFIED_ITEMS_EMAIL_FORCE);
   const isTestSend = Boolean(String(env.UNCLASSIFIED_ITEMS_EMAIL_TEST_TO || "").trim());
   const to = unclassifiedItemsEmailRecipients(env);
+  const cc = unclassifiedItemsEmailCc(env, to);
   if (!to.length) throw new Error("No unclassified items recipients configured.");
   if (!isEmailConfigured(getMailerConfig(env))) throw new Error("Email is not configured on the server.");
 
@@ -99,10 +101,10 @@ export async function runUnclassifiedItemsEmailCycle(admin, {
   try {
     const message = buildUnclassifiedItemsEmail({ date: reportDate, rows });
     if (forceSend || isTestSend) message.subject = `[TEST] ${message.subject}`;
-    await send({ ...message, to }, env);
+    await send({ ...message, to, cc }, env);
     delivered = true;
     if (claim) await finishSend(admin, claim, rows.length);
-    return { date: reportDate, sentCount: 1, items: rows.length, forced: forceSend || isTestSend, to };
+    return { date: reportDate, sentCount: 1, items: rows.length, forced: forceSend || isTestSend, to, cc };
   } catch (error) {
     if (claim && !delivered) await releaseSend(admin, claim);
     throw error;

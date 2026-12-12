@@ -135,12 +135,25 @@ async function fetchNativeGpsToken(accessToken) {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
+      body: "{}",
     },
     15000,
   );
-  if (!response.ok || !payload?.success) return null;
-  if (payload.skipped || !payload.token) return null;
-  return payload;
+  if (!response.ok || !payload?.success) {
+    return {
+      ok: false,
+      status: response.status,
+      error: String(payload?.error || `http_${response.status}`),
+    };
+  }
+  if (payload.skipped || !payload.token) {
+    return {
+      ok: false,
+      status: response.status,
+      error: payload.skipped ? `skipped:${payload.reason || "role_exempt"}` : "missing_token",
+    };
+  }
+  return { ok: true, ...payload };
 }
 
 async function reportNativeGpsDiag(accessToken, diag) {
@@ -180,13 +193,18 @@ async function startNativeAndroidGpsService(userId) {
 
   // Token first so a hung plugin load still leaves a server diag trail.
   setNativeGpsStatus("requesting GPS token");
-  const tokenPayload = await fetchNativeGpsToken(session.access_token).catch((err) => {
-    setNativeGpsStatus(`token request failed: ${String(err?.message || err).slice(0, 80)}`);
-    return null;
-  });
-  if (!tokenPayload?.token) {
-    setNativeGpsStatus("no GPS token from server");
-    await reportNativeGpsDiag(session.access_token, { step: "no_token" });
+  const tokenPayload = await fetchNativeGpsToken(session.access_token).catch((err) => ({
+    ok: false,
+    error: String(err?.message || err),
+  }));
+  if (!tokenPayload?.ok || !tokenPayload?.token) {
+    const reason = String(tokenPayload?.error || "no_token").slice(0, 120);
+    setNativeGpsStatus(`no GPS token: ${reason}`);
+    await reportNativeGpsDiag(session.access_token, {
+      step: "no_token",
+      reason,
+      status: tokenPayload?.status || null,
+    });
     return false;
   }
 
@@ -650,7 +668,16 @@ function stopNativePluginsBestEffort() {
 export async function startNativeFieldTracking(userId) {
   if (!userId || !(await isNativeAndroidPlatform())) return;
   if (activeUserId === userId && trackingTimer) {
-    setNativeGpsStatus("native GPS already running this session");
+    // JS fallback may be running while native never got a token — retry native only.
+    if (nativeGpsServiceActive) {
+      setNativeGpsStatus("native GPS already running this session");
+      return;
+    }
+    setNativeGpsStatus("JS tracking running, retrying native service");
+    nativeGpsServiceActive = await startNativeAndroidGpsService(userId).catch((err) => {
+      setNativeGpsStatus(`native retry crashed: ${String(err?.message || err).slice(0, 80)}`);
+      return false;
+    });
     return;
   }
 

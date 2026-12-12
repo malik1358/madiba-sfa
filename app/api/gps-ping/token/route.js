@@ -79,7 +79,17 @@ export async function POST(request) {
     }
 
     const continuous = isContinuousGpsUser(user.id);
-    if (!continuous && !shouldRequireTransactionGps(normalizeRole(profile?.role))) {
+    const role = normalizeRole(profile?.role);
+    if (!continuous && !shouldRequireTransactionGps(role)) {
+      await admin.from("system_settings").upsert({
+        setting_key: `native_gps_diag:${user.id}`,
+        setting_value: JSON.stringify({
+          step: "token_skipped",
+          reason: "role_exempt",
+          role,
+          recorded_at: new Date().toISOString(),
+        }),
+      }, { onConflict: "setting_key" }).catch(() => {});
       return Response.json({
         success: true,
         skipped: true,
@@ -88,25 +98,43 @@ export async function POST(request) {
     }
 
     const secret = process.env.NATIVE_GPS_TOKEN_SECRET || serviceKey;
-    const { token, expMs, ksaDate } = signNativeGpsToken(
-      continuous
-        ? {
-          userId: user.id,
-          ksaDate: getKsaDateString(),
-          expMs: Date.now() + CONTINUOUS_GPS_TOKEN_TTL_MS,
-          secret,
-        }
-        : {
-          userId: user.id,
-          secret,
-        },
-    );
+    let signed;
+    try {
+      signed = signNativeGpsToken(
+        continuous
+          ? {
+            userId: user.id,
+            ksaDate: getKsaDateString(),
+            expMs: Date.now() + CONTINUOUS_GPS_TOKEN_TTL_MS,
+            secret,
+          }
+          : {
+            userId: user.id,
+            secret,
+          },
+      );
+    } catch (signError) {
+      await admin.from("system_settings").upsert({
+        setting_key: `native_gps_diag:${user.id}`,
+        setting_value: JSON.stringify({
+          step: "token_sign_error",
+          continuous,
+          role,
+          error: String(signError?.message || signError),
+          recorded_at: new Date().toISOString(),
+        }),
+      }, { onConflict: "setting_key" }).catch(() => {});
+      throw signError;
+    }
+
+    const { token, expMs, ksaDate } = signed;
 
     await admin.from("system_settings").upsert({
       setting_key: `native_gps_diag:${user.id}`,
       setting_value: JSON.stringify({
         step: "token_issued",
         continuous,
+        role,
         ksa_date: ksaDate,
         expires_at: new Date(expMs).toISOString(),
         recorded_at: new Date().toISOString(),

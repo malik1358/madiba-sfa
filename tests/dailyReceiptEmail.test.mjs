@@ -111,3 +111,73 @@ test("daily receipt cycle skips sent dates and defaults to the previous KSA day"
   assert.equal(result.reason, "already_sent");
   assert.equal(loaded, false);
 });
+
+test("daily receipt cycle reports missing addresses and retries only unsent salesmen", async () => {
+  let marker = {};
+  const sent = [];
+  const groups = new Map([
+    ["S01", { salesman: { email: "one@example.com" }, receipts: [] }],
+    ["S02", { salesman: { email: "missing@localhost" }, receipts: [] }],
+  ]);
+  const options = {
+    date: "2026-10-06",
+    env: { SMTP_HOST: "smtp.example.com", SMTP_FROM: "noreply@example.com" },
+    loadMarker: async () => marker,
+    loadData: async () => ({ receiptsBySalesman: groups }),
+    saveMarker: async (_admin, value) => { marker = { ...value, date: value.reportDate }; },
+    send: async (message) => { sent.push(message.to); },
+  };
+
+  const first = await runDailyReceiptEmailCycle({}, options);
+  assert.equal(first.sentCount, 1);
+  assert.equal(first.failedCount, 0);
+  assert.deepEqual(first.missingRecipients, [{ salesmanCode: "S02", reason: "No deliverable salesman email." }]);
+  assert.equal(marker.completed, false);
+  assert.deepEqual(marker.sentSalesmanCodes, ["S01"]);
+
+  groups.get("S02").salesman.report_email = "two@example.com";
+  const second = await runDailyReceiptEmailCycle({}, options);
+  assert.equal(second.sentCount, 1);
+  assert.deepEqual(second.missingRecipients, []);
+  assert.deepEqual(sent, [["one@example.com"], ["two@example.com"]]);
+  assert.deepEqual(marker.sentSalesmanCodes, ["S01", "S02"]);
+  assert.equal(marker.completed, true);
+  assert.equal((await runDailyReceiptEmailCycle({}, options)).reason, "already_sent");
+});
+
+test("daily receipt cycle preserves partial progress on delivery failure and test sends bypass it", async () => {
+  let marker = {};
+  const sent = [];
+  let fail = true;
+  const options = {
+    date: "2026-10-06",
+    env: { SMTP_HOST: "smtp.example.com", SMTP_FROM: "noreply@example.com" },
+    loadMarker: async () => marker,
+    loadData: async () => ({ receiptsBySalesman: new Map([
+      ["S01", { salesman: { email: "one@example.com" }, receipts: [] }],
+      ["S02", { salesman: { email: "two@example.com" }, receipts: [] }],
+    ]) }),
+    saveMarker: async (_admin, value) => { marker = { ...value, date: value.reportDate }; },
+    send: async (message) => {
+      if (fail && message.to[0] === "two@example.com") throw new Error("SMTP failure");
+      sent.push(message.to);
+    },
+  };
+
+  const first = await runDailyReceiptEmailCycle({}, options);
+  assert.equal(first.failedCount, 1);
+  assert.equal(first.failures[0].error, "SMTP failure");
+  assert.equal(marker.completed, false);
+  fail = false;
+  const preview = await runDailyReceiptEmailCycle({}, {
+    ...options,
+    env: { ...options.env, DAILY_RECEIPT_EMAIL_TEST_TO: "test@example.com" },
+  });
+  assert.equal(preview.sentCount, 2);
+  assert.equal(marker.completed, false);
+  const retry = await runDailyReceiptEmailCycle({}, options);
+  assert.equal(retry.sentCount, 1);
+  assert.equal(retry.failedCount, 0);
+  assert.equal(marker.completed, true);
+  assert.deepEqual(sent, [["one@example.com"], ["test@example.com"], ["test@example.com"], ["two@example.com"]]);
+});

@@ -255,7 +255,7 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `missing_invoice_email_last_sent_at` | Email dedupe JSON: `lastSentAt`, `lastMidnightKsaDate`, `lastDailySummaryIndiaDate` (India calendar date for Soyeb/Fazlur end-of-day summary) |
 | `daily_supplier_order_email_last_sent` | Email dedupe |
 | `outstanding_no_gps_email_last_sent` | Email dedupe |
-| `daily_receipt_email_last_sent:<YYYY-MM-DD>` | Daily app-entered receipt email dedupe, one marker per Riyadh report date |
+| `daily_receipt_email_last_sent:<YYYY-MM-DD>` | Daily app-entered receipt email dedupe, one marker per Riyadh report date. `sentSalesmanCodes` records partial progress; `completed: false` leaves the date retryable, while legacy markers without `completed` remain complete. |
 | `matched_receipt_email_claim:<collection_visit_id>:<audience>` | Insert-only one-time claim per matched app receipt and recipient audience (`salesman:<profile_id>` or `boss:<profile_id>`); value transitions from `sending` to `sent` |
 | `deferred_team_emails_v1` | Queue of team and team-leader emails held until 08:30–22:00 KSA, Saturday–Thursday. JSON `{ items: [...] }` for invoice upload, KPI target changes, supplier-order uploads, matched-receipt uploads, and visit-plan email. No migration. The inactivity cron flushes it. |
 | `kpi_upload_summary_email_pending_v1` | Debounced KPI Targets footer summary after sales/receipt uploads. JSON `{ pending, lastUploadAt, sendAfter, triggers }`. Each upload resets `sendAfter` (+18 minutes). The inactivity cron sends when due. No migration. |

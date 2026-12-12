@@ -6,9 +6,16 @@ import {
   buildSalesmanIncentiveEmailSection,
   formatIncentiveMonthLabel,
 } from "../app/lib/salesmanIncentiveEmail.js";
-import { INCENTIVE_RATES, INCENTIVE_TIER_KEYS } from "../app/lib/salesmanIncentive.js";
+import {
+  INCENTIVE_RATES_BEFORE_OTHER_CUTOVER,
+  INCENTIVE_TIER_KEYS,
+} from "../app/lib/salesmanIncentive.js";
 
-const OPTIONS = { month: "2026-09", rates: INCENTIVE_RATES, tierKeys: INCENTIVE_TIER_KEYS };
+const OPTIONS = {
+  month: "2026-09",
+  rates: INCENTIVE_RATES_BEFORE_OTHER_CUTOVER,
+  tierKeys: INCENTIVE_TIER_KEYS,
+};
 
 function summary(overrides = {}) {
   return {

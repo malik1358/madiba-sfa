@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   INCENTIVE_RATES,
+  INCENTIVE_RATES_BEFORE_OTHER_CUTOVER,
   buildCustomerIncentiveRows,
   buildInvoiceCategoryProfiles,
   buildSalesmanIncentiveReport,
@@ -14,6 +15,7 @@ import {
   incentiveMonthRange,
   isExcludedIncentiveSalesman,
   parseIncentiveMonth,
+  resolveIncentiveRates,
   resolveIncentiveViewerScope,
   resolvePeakMonthlySales,
   shiftIncentiveMonth,
@@ -52,10 +54,13 @@ const CASH_INVOICE = [
   salesLine({ voucher_number: "RC/12", item_code: "IT2", item_name: "Tissue Roll", category: "Tissue" }),
 ];
 
-test("classifyIncentiveCategory separates office supplies, electronics and other", () => {
+test("classifyIncentiveCategory separates office supplies, building material, electronics/local and other", () => {
   assert.equal(classifyIncentiveCategory({ category: "Office Supplies" }), "officeSupplies");
+  assert.equal(classifyIncentiveCategory({ category: "Building Material" }), "buildingMaterial");
   assert.equal(classifyIncentiveCategory({ category: "Electronics" }), "electronics");
   assert.equal(classifyIncentiveCategory({ category: "إلكترونيات" }), "electronics");
+  assert.equal(classifyIncentiveCategory({ category: "Tissue", local_import: "Local" }), "electronics");
+  assert.equal(classifyIncentiveCategory({ category: "Tissue", local_import: "Import" }), "other");
   assert.equal(classifyIncentiveCategory({ category: "Tissue" }), "other");
   assert.equal(classifyIncentiveCategory({}), "other");
 });
@@ -72,12 +77,16 @@ test("collectionIncentiveTier follows the scheme day buckets", () => {
   assert.equal(collectionIncentiveTier(60, { category: "electronics" }).rate, INCENTIVE_RATES.electronicsSlow);
   assert.equal(collectionIncentiveTier(61, { category: "electronics" }).rate, 0);
 
-  assert.equal(collectionIncentiveTier(0).rate, INCENTIVE_RATES.otherFast);
-  assert.equal(collectionIncentiveTier(35).rate, INCENTIVE_RATES.otherFast);
-  assert.equal(collectionIncentiveTier(36).rate, INCENTIVE_RATES.otherSlow);
-  assert.equal(collectionIncentiveTier(60).rate, INCENTIVE_RATES.otherSlow);
+  assert.equal(collectionIncentiveTier(0, { asOfDate: "2026-12-01" }).rate, INCENTIVE_RATES.otherFast);
+  assert.equal(collectionIncentiveTier(35, { asOfDate: "2026-12-01" }).rate, INCENTIVE_RATES.otherFast);
+  assert.equal(collectionIncentiveTier(36, { asOfDate: "2026-12-01" }).rate, INCENTIVE_RATES.otherSlow);
+  assert.equal(collectionIncentiveTier(60, { asOfDate: "2026-12-01" }).rate, INCENTIVE_RATES.otherSlow);
+  assert.equal(collectionIncentiveTier(35, { asOfDate: "2026-11-30" }).rate, INCENTIVE_RATES_BEFORE_OTHER_CUTOVER.otherFast);
+  assert.equal(collectionIncentiveTier(50, { asOfDate: "2026-11-30" }).rate, INCENTIVE_RATES_BEFORE_OTHER_CUTOVER.otherSlow);
   assert.equal(collectionIncentiveTier(61).rate, 0);
   assert.equal(collectionIncentiveTier(null).rate, 0);
+  assert.equal(resolveIncentiveRates("2026-11-30").otherFast, 0.01);
+  assert.equal(resolveIncentiveRates("2026-12-01").otherFast, 0.02);
 });
 
 test("cash deals ignore category rates and expire after 3 days", () => {
@@ -268,6 +277,110 @@ test("electronics pays 0.40% within 35 days and 0.20% within 60 days", () => {
   });
   assert.equal(late.incentive, 0);
   assert.equal(late.electronics_tier, "late");
+});
+
+test("building material collections earn zero incentive", () => {
+  const invoice = [
+    salesLine({
+      item_code: "BM1",
+      item_name: "Plywood sheet",
+      category: "Building Material",
+      sales_amount: 1000,
+    }),
+  ];
+  const [row] = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: invoice,
+    receipts: [{ receipt_date: "2026-04-01", amount: 1150, vch_no: "R/9" }],
+    fromDate: "2026-04-01",
+    toDate: "2026-04-30",
+  });
+  assert.equal(row.building_base, 1000);
+  assert.equal(row.other_base, 0);
+  assert.equal(row.building_incentive, 0);
+  assert.equal(row.incentive, 0);
+  assert.equal(row.building_tier, "buildingMaterial");
+  assert.equal(collectionIncentiveTier(10, { category: "buildingMaterial" }).rate, 0);
+});
+
+test("Local items share the electronics rates", () => {
+  const localInvoice = [
+    salesLine({
+      item_code: "LP1",
+      item_name: "Local Tissue",
+      category: "Tissue",
+      local_import: "Local",
+      sales_amount: 100,
+    }),
+  ];
+  const [row] = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: localInvoice,
+    receipts: [{ receipt_date: "2026-04-01", amount: 115, vch_no: "R/9" }],
+    fromDate: "2026-04-01",
+    toDate: "2026-04-30",
+  });
+  assert.equal(row.electronics_base, 100);
+  assert.equal(row.other_base, 0);
+  assert.equal(row.electronics_incentive, 0.4);
+  assert.equal(row.electronics_tier, "electronicsFast");
+});
+
+test("partial payments use the invoice last payment date for days, not each installment", () => {
+  const invoice = [
+    salesLine({ category: "Tissue", sales_amount: 1000 }),
+  ];
+  const receipts = [
+    { receipt_date: "2026-04-01", amount: 575, vch_no: "R/1" },
+    { receipt_date: "2026-04-21", amount: 575, vch_no: "R/2" },
+  ];
+  const rows = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: invoice,
+    receipts,
+    fromDate: "2026-04-01",
+    toDate: "2026-04-30",
+  });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].days, 50);
+  assert.equal(rows[1].days, 50);
+  assert.equal(rows[0].last_payment_date, "2026-04-21");
+  assert.equal(rows[1].last_payment_date, "2026-04-21");
+  assert.equal(rows[0].other_tier, "otherSlow");
+  assert.equal(rows[1].other_tier, "otherSlow");
+  assert.equal(rows[0].other_incentive, 2.5);
+  assert.equal(rows[1].other_incentive, 2.5);
+});
+
+test("Other rates rise to 2% / 1% for receipts on or after 1 Dec 2026", () => {
+  const invoice = [
+    salesLine({
+      transaction_date: "2026-11-01",
+      category: "Tissue",
+      sales_amount: 1000,
+    }),
+  ];
+  const [decFast] = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: invoice,
+    receipts: [{ receipt_date: "2026-12-05", amount: 1150, vch_no: "R/12" }],
+    fromDate: "2026-12-01",
+    toDate: "2026-12-31",
+  });
+  assert.equal(decFast.days, 34);
+  assert.equal(decFast.other_incentive, 20);
+  assert.equal(decFast.other_tier, "otherFast");
+
+  const [decSlow] = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: invoice,
+    receipts: [{ receipt_date: "2026-12-20", amount: 1150, vch_no: "R/20" }],
+    fromDate: "2026-12-01",
+    toDate: "2026-12-31",
+  });
+  assert.equal(decSlow.days, 49);
+  assert.equal(decSlow.other_incentive, 10);
+  assert.equal(decSlow.other_tier, "otherSlow");
 });
 
 test("cash deals pay 0.20% on the whole invoice within 3 days and nothing after", () => {

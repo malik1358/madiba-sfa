@@ -44,8 +44,8 @@ const TEXT = {
   },
   allTeam: { en: "All team", ar: "كل الفريق" },
   rules: {
-    en: "Scheme: office supplies 0.25% when the invoice is collected within 35 days. Electronics 0.40% within 35 days and 0.20% within 60 days. Other categories 1% within 35 days and 0.5% within 60 days. Nothing after 60 days. Cash deals (RC / DC / JC invoice numbers) are excluded from the category rates and earn only 0.20%, and only when the cash is received within 3 days. Plus 0.5% on the amount this month's net sales exceed the salesman's best month ever. Incentive follows the collection date: every receipt dated in the selected month counts, no matter how old the invoice, but a receipt never settles an invoice dated after that collection. Collections are matched to invoices by cash FIFO per customer over the full ledger, then split by category using the invoice's own item mix. The incentive base is the net (ex-VAT) value collected. TRENDYOL and NOON are ecom channels and are not shown.",
-    ar: "النظام: القرطاسية 0.25% عند التحصيل خلال 35 يوماً. الإلكترونيات 0.40% خلال 35 يوماً و0.20% خلال 60 يوماً. الفئات الأخرى 1% خلال 35 يوماً و0.5% خلال 60 يوماً. لا يوجد حافز بعد 60 يوماً. الصفقات النقدية (RC / DC / JC) تستحق 0.20% فقط وإذا تم استلام النقد خلال 3 أيام. بالإضافة إلى 0.5% على ما تتجاوزه مبيعات هذا الشهر عن أفضل شهر للمندوب على الإطلاق. يُحتسب الحافز بتاريخ التحصيل: كل الإيصالات المؤرخة في الشهر المحدد مهما كان تاريخ الفاتورة، ولا يُسوّى إيصال على فاتورة تاريخها بعد التحصيل. أساس الحافز هو الصافي بدون ضريبة. TRENDYOL وNOON قنوات إلكترونية ولا تُعرض.",
+    en: "Scheme: office supplies 0.25% when the invoice is collected within 35 days. Building material always earns 0%. Electronics and Local together keep 0.40% within 35 days and 0.20% within 60 days. Other categories: 2% within 35 days and 1% within 60 days for receipts dated on/after 1 Dec 2026 (earlier receipts keep 1% / 0.5%). Nothing after 60 days. Cash deals (RC / DC / JC invoice numbers) earn only 0.20% when cash is received within 3 days. Plus 0.5% on the amount this month's net sales exceed the salesman's best month ever. Collection-speed days always use the invoice's last payment date (not each installment and not an average). Incentive is still credited in each receipt's month. Collections are matched by cash FIFO per customer over the full ledger, then split by category (office supplies, building material, electronics/local, then other). The incentive base is net (ex-VAT). TRENDYOL and NOON are ecom channels and are not shown.",
+    ar: "النظام: القرطاسية 0.25% خلال 35 يوماً. مواد البناء بدون حافز (0%). الإلكترونيات والمحلي معاً 0.40% خلال 35 يوماً و0.20% خلال 60 يوماً. الفئات الأخرى: 2% خلال 35 يوماً و1% خلال 60 يوماً لإيصالات من 1 ديسمبر 2026 (الأقدم تبقى 1% / 0.5%). أيام سرعة التحصيل تُحسب دائماً من آخر دفعة على الفاتورة. يُحتسب الحافز بتاريخ كل إيصال. أساس الحافز صافٍ بدون ضريبة.",
   },
   totalIncentive: { en: "Total incentive", ar: "إجمالي الحوافز" },
   collectionIncentive: { en: "Collection incentive", ar: "حافز التحصيل" },
@@ -72,8 +72,10 @@ const TEXT = {
   days: { en: "Days", ar: "الأيام" },
   cashBase: { en: "Cash base", ar: "أساس النقدي" },
   officeBase: { en: "Office base", ar: "أساس القرطاسية" },
-  electronicsBase: { en: "Electronics base", ar: "أساس الإلكترونيات" },
+  electronicsBase: { en: "Electronics/Local base", ar: "أساس الإلكترونيات/المحلي" },
+  buildingBase: { en: "Building material base", ar: "أساس مواد البناء" },
   otherBase: { en: "Other base", ar: "أساس الأخرى" },
+  lastPaymentDate: { en: "Last payment", ar: "آخر دفعة" },
   incentive: { en: "Incentive", ar: "الحافز" },
   total: { en: "Total", ar: "الإجمالي" },
   noRows: {
@@ -98,8 +100,9 @@ const ALL_SALESMEN = "__all__";
 const TIER_LABELS = {
   cashFast: { en: "Cash ≤3d", ar: "نقدي ≤3 أيام" },
   officeSuppliesFast: { en: "Office ≤35d", ar: "قرطاسية ≤35 يوم" },
-  electronicsFast: { en: "Electronics ≤35d", ar: "إلكترونيات ≤35 يوم" },
-  electronicsSlow: { en: "Electronics 36-60d", ar: "إلكترونيات 36-60 يوم" },
+  electronicsFast: { en: "Electronics/Local ≤35d", ar: "إلكترونيات/محلي ≤35 يوم" },
+  electronicsSlow: { en: "Electronics/Local 36-60d", ar: "إلكترونيات/محلي 36-60 يوم" },
+  buildingMaterial: { en: "Building material (0%)", ar: "مواد البناء (0%)" },
   otherFast: { en: "Other ≤35d", ar: "أخرى ≤35 يوم" },
   otherSlow: { en: "Other 36-60d", ar: "أخرى 36-60 يوم" },
   late: { en: "Late (no incentive)", ar: "متأخر (بدون حافز)" },
@@ -142,6 +145,7 @@ function rowMatchesTier(row, tierKey) {
   return (row.cash_tier === tierKey && row.cash_base > 0)
     || (row.office_tier === tierKey && row.office_base > 0)
     || (row.electronics_tier === tierKey && row.electronics_base > 0)
+    || (row.building_tier === tierKey && row.building_base > 0)
     || (row.other_tier === tierKey && row.other_base > 0);
 }
 
@@ -681,12 +685,14 @@ export default function SalesmanIncentivePage() {
                         <th>{t("cashDeal")}</th>
                         <th>{t("invoiceDate")}</th>
                         <th>{t("receiptDate")}</th>
+                        <th>{t("lastPaymentDate")}</th>
                         <th>{t("receiptNo")}</th>
                         <th>{t("days")}</th>
                         <th>{t("collected")}</th>
                         <th>{t("cashBase")}</th>
                         <th>{t("officeBase")}</th>
                         <th>{t("electronicsBase")}</th>
+                        <th>{t("buildingBase")}</th>
                         <th>{t("otherBase")}</th>
                         <th>{t("tier")}</th>
                         <th className="moduleBiTotalCol">{t("incentive")}</th>
@@ -704,6 +710,7 @@ export default function SalesmanIncentivePage() {
                           <td>{row.is_cash ? t("yes") : "-"}</td>
                           <td>{formatDateDisplay(row.invoice_date)}</td>
                           <td>{formatDateDisplay(row.receipt_date)}</td>
+                          <td>{formatDateDisplay(row.last_payment_date || row.receipt_date)}</td>
                           <td>{row.vch_no || "-"}</td>
                           <td className={row.incentive > 0 ? "moduleBiMonthCell--up" : "moduleBiMonthCell--down"}>
                             {row.days}
@@ -712,6 +719,7 @@ export default function SalesmanIncentivePage() {
                           <td>{formatAmount(row.cash_base)}</td>
                           <td>{formatAmount(row.office_base)}</td>
                           <td>{formatAmount(row.electronics_base)}</td>
+                          <td>{formatAmount(row.building_base)}</td>
                           <td>{formatAmount(row.other_base)}</td>
                           <td>{tierLabel(row.primary_tier)}</td>
                           <td className="moduleBiTotalCol">{formatAmount(row.incentive)}</td>
@@ -719,7 +727,7 @@ export default function SalesmanIncentivePage() {
                       ))}
                       {detailRows.length === 0 && (
                         <tr>
-                          <td colSpan={15}>{t("noRows")}</td>
+                          <td colSpan={17}>{t("noRows")}</td>
                         </tr>
                       )}
                     </tbody>

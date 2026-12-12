@@ -1,55 +1,17 @@
-const CACHE_NAME = "madiba-sfa-shell-v2";
-const PRECACHE_URLS = [
-  "/manifest.webmanifest",
-  "/icons/icon.svg",
-  "/icons/icon-maskable.svg",
-];
-
+// Older copies of this file intercepted navigations and answered a failed
+// fetch with a network-error response. Android Chrome and the app WebView
+// show that as "Web page not available / net::ERR_FAILED", including on
+// Payment Collections while the network was up. This script only removes
+// that worker.
+// Offline visits stay in IndexedDB, not in the Cache API.
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).catch(() => undefined),
-  );
-  self.skipWaiting();
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(
-      keys
-        .filter((key) => key !== CACHE_NAME)
-        .map((key) => caches.delete(key)),
-    )).then(() => self.clients.claim()),
-  );
-});
-
-function shouldUseNetworkOnly(url) {
-  return url.pathname.startsWith("/api/")
-    || url.pathname.startsWith("/_next/")
-    || url.pathname.endsWith(".js")
-    || url.pathname.endsWith(".css")
-    || url.pathname.endsWith(".json");
-}
-
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (shouldUseNetworkOnly(url)) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
-
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => response)
-      .catch(async () => {
-        if (event.request.mode === "navigate") {
-          const cached = await caches.match("/");
-          if (cached) return cached;
-        }
-        return Response.error();
-      }),
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((key) => caches.delete(key)));
+    await self.registration.unregister();
+  })());
 });

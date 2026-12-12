@@ -10,9 +10,9 @@ import { autoCloseForgottenWorkdays, BACKGROUND_GPS_IDLE_MS, IDLE_GPS_ACTIVITY_E
 import {
   checkNativeBackgroundLocationStatus,
   isNativeAndroidPlatform,
-  NATIVE_WORKDAY_READY_EVENT,
   openNativeAppSettings,
   setNativeGpsStatus,
+  startNativeFieldTracking,
 } from "../lib/nativeFieldTracking";
 import {
   isAndroidBatteryRestricted,
@@ -965,15 +965,18 @@ export default function MorningAttendanceGate({
     };
   }, [backgroundGpsEnabled, attendanceRequired, attendanceComplete, ready, batteryReady, apkVersionReady, locationReady]);
 
-  // Android-only native GPS start: one sequential effect so breadcrumbs never overwrite each other.
-  // Location/battery re-checks flip readiness flags on resume, so this effect may re-run; the
-  // session loop is NOT cancelled by re-runs (only by unmount) and starts at most once per mount.
+  // Android-only native GPS start: call startNativeFieldTracking directly (no CustomEvent hop).
+  // Status is sticky via sessionStorage so a missed event still shows on the next paint.
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     let cancelled = false;
     (async () => {
       const native = await isNativeAndroidPlatform();
-      if (cancelled || !native) return;
+      if (!mountedRef.current || cancelled) return;
+      if (!native) {
+        setNativeGpsStatus("not Android APK (web/browser)");
+        return;
+      }
       const blockers = [];
       if (!ready) blockers.push("gate not ready");
       if (!batteryReady) blockers.push("battery not unrestricted");
@@ -985,7 +988,10 @@ export default function MorningAttendanceGate({
         setNativeGpsStatus(`waiting: ${blockers.join(", ")}`);
         return;
       }
-      if (nativeStartRequestedRef.current) return;
+      if (nativeStartRequestedRef.current) {
+        setNativeGpsStatus("start already requested this mount");
+        return;
+      }
 
       const supabase = getSupabaseClient();
       if (!supabase) {
@@ -994,7 +1000,6 @@ export default function MorningAttendanceGate({
       }
       nativeStartRequestedRef.current = true;
 
-      // Timeout-protected session lookup: a bare auth.getSession() can hang in the Android WebView.
       for (let attempt = 1; attempt <= 30; attempt += 1) {
         if (!mountedRef.current) return;
         setNativeGpsStatus(`checking login session (try ${attempt})`);
@@ -1002,10 +1007,10 @@ export default function MorningAttendanceGate({
         if (!mountedRef.current) return;
         const userId = session?.user?.id;
         if (userId) {
-          setNativeGpsStatus(`start event sent (try ${attempt})`);
-          window.dispatchEvent(new CustomEvent(NATIVE_WORKDAY_READY_EVENT, {
-            detail: { userId, trackingEnabled: true },
-          }));
+          setNativeGpsStatus(`calling native start (try ${attempt})`);
+          await startNativeFieldTracking(userId).catch((err) => {
+            setNativeGpsStatus(`native start failed: ${String(err?.message || err).slice(0, 80)}`);
+          });
           return;
         }
         setNativeGpsStatus(`waiting for login session (try ${attempt})`);

@@ -22,6 +22,8 @@ async function readParams(request) {
   const queryTo = url.searchParams.get("to");
   const queryDate = url.searchParams.get("date");
   const queryTrigger = url.searchParams.get("trigger");
+  const queryReplayBefore = url.searchParams.get("replayBefore");
+  const queryPreviousDate = url.searchParams.get("previousDate");
   if (String(request.method || "").toUpperCase() === "GET") {
     return {
       force: queryForce,
@@ -29,6 +31,8 @@ async function readParams(request) {
       to: queryTo || "",
       date: queryDate || "",
       trigger: queryTrigger || "",
+      replayBefore: queryReplayBefore || "",
+      previousDate: queryPreviousDate || "",
     };
   }
   try {
@@ -39,6 +43,8 @@ async function readParams(request) {
       to: body?.to || queryTo || "",
       date: body?.date || queryDate || "",
       trigger: body?.trigger || queryTrigger || "",
+      replayBefore: body?.replayBefore || queryReplayBefore || "",
+      previousDate: body?.previousDate || queryPreviousDate || "",
     };
   } catch {
     return {
@@ -47,6 +53,8 @@ async function readParams(request) {
       to: queryTo || "",
       date: queryDate || "",
       trigger: queryTrigger || "",
+      replayBefore: queryReplayBefore || "",
+      previousDate: queryPreviousDate || "",
     };
   }
 }
@@ -62,11 +70,12 @@ async function handleRequest(request) {
     const admin = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { force, sample, to, date, trigger } = await readParams(request);
+    const { force, sample, to, date, trigger, replayBefore, previousDate } = await readParams(request);
     const forced = truthyFlag(force);
     const sampleSend = truthyFlag(sample);
+    const replay = String(replayBefore || "").trim();
     const bypass = Boolean(
-      String(to || "").trim() || forced || sampleSend || String(date || "").trim(),
+      String(to || "").trim() || forced || sampleSend || String(date || "").trim() || replay,
     );
     const held = teamEmailWindowSkip(new Date(), { bypass });
     if (held) return NextResponse.json(held);
@@ -74,6 +83,8 @@ async function handleRequest(request) {
       force: forced,
       sample: sampleSend,
       date,
+      importedBefore: replay,
+      previousAsOf: String(previousDate || "").trim(),
       env: {
         ...process.env,
         ...(forced ? { EXPECTED_STOCKED_SALES_CHANGE_EMAIL_FORCE: "true" } : {}),

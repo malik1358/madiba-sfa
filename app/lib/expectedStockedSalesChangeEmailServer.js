@@ -10,7 +10,10 @@ import {
   expectedStockedSalesChangeEmailRecipients,
   summarizeExpectedStockedChangeSnapshot,
 } from "./expectedStockedSalesChangeEmail.js";
-import { loadExpectedStockedSalesReport } from "./expectedStockedSalesServer.js";
+import {
+  loadExpectedStockedSalesReport,
+  loadExpectedStockedSalesReportComparison,
+} from "./expectedStockedSalesServer.js";
 import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
 import { getKsaDateString, getKsaWeekdayIndex } from "./workdayActivity.js";
 
@@ -150,16 +153,23 @@ export async function runExpectedStockedSalesChangeEmailCycle(admin, {
   env = process.env,
   force = false,
   sample = false,
+  importedBefore = "",
+  previousAsOf = "",
   send = sendEmail,
   loadReport = loadExpectedStockedSalesReport,
+  loadComparison = loadExpectedStockedSalesReportComparison,
   readSnapshot = readExpectedStockedSalesChangeSnapshot,
   saveSnapshot = saveExpectedStockedSalesChangeSnapshot,
   claimSend = claimExpectedStockedSalesChangeEmail,
   finishSend = finishExpectedStockedSalesChangeEmail,
   releaseSend = releaseExpectedStockedSalesChangeEmail,
 } = {}) {
+  const replayBefore = String(importedBefore || env.EXPECTED_STOCKED_SALES_CHANGE_REPLAY_BEFORE || "").trim();
+  const replayAsOf = String(previousAsOf || env.EXPECTED_STOCKED_SALES_CHANGE_REPLAY_AS_OF || "").trim();
+  const isReplay = Boolean(replayBefore);
   const forceSend = truthyFlag(force)
     || truthyFlag(sample)
+    || isReplay
     || truthyFlag(env.EXPECTED_STOCKED_SALES_CHANGE_EMAIL_FORCE);
   const isSample = truthyFlag(sample)
     || truthyFlag(env.EXPECTED_STOCKED_SALES_CHANGE_EMAIL_SAMPLE);
@@ -201,10 +211,25 @@ export async function runExpectedStockedSalesChangeEmailCycle(admin, {
   }
 
   try {
-    const [report, previous] = await Promise.all([
-      loadReport(admin, { now: now instanceof Date ? now : new Date(now) }),
-      readSnapshot(admin),
-    ]);
+    const reportNow = now instanceof Date ? now : new Date(now);
+    let report;
+    let previous;
+    if (isReplay) {
+      const pair = await loadComparison(admin, {
+        now: reportNow,
+        importedBefore: replayBefore,
+      });
+      report = pair?.current;
+      previous = summarizeExpectedStockedChangeSnapshot({
+        asOfDate: replayAsOf,
+        report: pair?.previous || {},
+      });
+    } else {
+      [report, previous] = await Promise.all([
+        loadReport(admin, { now: reportNow }),
+        readSnapshot(admin),
+      ]);
+    }
     const snapshot = summarizeExpectedStockedChangeSnapshot({
       asOfDate: reportDate,
       report,
@@ -268,8 +293,9 @@ export async function runExpectedStockedSalesChangeEmailCycle(admin, {
       diff,
       env,
       sample: isSample,
+      corrected: isReplay,
     });
-    if ((forceSend || isTestSend) && !isSample
+    if ((forceSend || isTestSend) && !isReplay && !isSample
       && !String(message.subject || "").startsWith("[TEST]")
       && !String(message.subject || "").startsWith("[SAMPLE]")) {
       message.subject = `[TEST] ${message.subject}`;

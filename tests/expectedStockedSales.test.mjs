@@ -40,16 +40,67 @@ test("detects seasonal calendar months from company peaks above median", () => {
   assert.deepEqual(season.peakYearMonths, ["2026-09", "2026-10", "2026-08"]);
 });
 
-test("glove pack changes share one family key and canonical code", () => {
+test("glove replacements merge through the alias list when the new catalogue code stays in the name", () => {
   assert.equal(
     expectedStockedFamilyKeysMatch(
       expectedStockedItemFamilyKey("A003948_Gloves, clear vinyl, L 100 pcs/box, 10 boxes /carton -"),
       expectedStockedItemFamilyKey("MADIBA VINYL GLOVES SIZE LARGE TRANSPARENT CLEAR (VG-L-70-MDB)"),
     ),
-    true,
+    false,
   );
   assert.equal(resolveCanonicalItemCode("A003948"), "A006299");
   assert.equal(resolveCanonicalItemCode("A006299"), "A006299");
+});
+
+test("scent, size, and catalogue-code variants stay separate", () => {
+  const cocoa = expectedStockedItemFamilyKey("Madiba Beauty Lotion 400ml x 30 (Cocoa Butter)");
+  const rose = expectedStockedItemFamilyKey("Madiba Beauty Lotion 400ml x 30 (Rose)");
+  const age = expectedStockedItemFamilyKey("Madiba Beauty Lotion 400ml x 30 (Age Defying)");
+  const aloe = expectedStockedItemFamilyKey("Madiba Beauty Lotion 400ml x 30 (Aloevera)");
+  assert.equal(expectedStockedFamilyKeysMatch(cocoa, rose), false);
+  assert.equal(expectedStockedFamilyKeysMatch(cocoa, age), false);
+  assert.equal(expectedStockedFamilyKeysMatch(rose, aloe), false);
+
+  const wipes60 = expectedStockedItemFamilyKey(
+    "WET BABY WIPES FRAGRANCED 60 PIECES / PACKET X 24 PACKET / WHITE CARTON (BW-60-MD)",
+  );
+  const wipes120 = expectedStockedItemFamilyKey(
+    "WET BABY WIPES FRAGRANCED 120 PIECES / PACKET X 24 PACKET / WHITE CARTON (BW-120-MD)",
+  );
+  assert.equal(expectedStockedFamilyKeysMatch(wipes60, wipes120), false);
+
+  const scrub250 = expectedStockedItemFamilyKey("MADIBA SCRUB ALOE CUCUMBER - 250 GM - 6PCS X 8PACK");
+  const scrub500 = expectedStockedItemFamilyKey("MADIBA SCRUB ALOE CUCUMBER - 500 GM - 6PCS X 4PACK");
+  assert.equal(expectedStockedFamilyKeysMatch(scrub250, scrub500), false);
+});
+
+test("beauty lotion scents are not collapsed into one expected-sales row", () => {
+  const now = new Date("2026-12-12T08:00:00+03:00");
+  const scents = [
+    ["A003457", "Madiba Beauty Lotion 400ml x 30 (Cocoa Butter)"],
+    ["A003458", "Madiba Beauty Lotion 400ml x 30 (Aloevera)"],
+    ["A003459", "Madiba Beauty Lotion 400ml x 30 (Rose)"],
+    ["A003460", "Madiba Beauty Lotion 400ml x 30 (Age Defying)"],
+  ];
+  const rows = [
+    { transaction_date: "2026-05-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 100, profit_amount: 20 },
+    { transaction_date: "2026-06-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 110, profit_amount: 22 },
+    { transaction_date: "2026-07-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 120, profit_amount: 24 },
+    { transaction_date: "2026-08-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5000, profit_amount: 1000 },
+    { transaction_date: "2026-09-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 6000, profit_amount: 1200 },
+    { transaction_date: "2026-10-01", item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: 5500, profit_amount: 1100 },
+  ];
+  scents.forEach(([code, name], index) => {
+    rows.push(
+      { transaction_date: "2026-05-10", item_code: code, item_name: name, category: "Personal Care", quantity: 10, sales_amount: 1000 + index, profit_amount: 200 },
+      { transaction_date: "2026-06-10", item_code: code, item_name: name, category: "Personal Care", quantity: 8, sales_amount: 800 + index, profit_amount: 160 },
+    );
+  });
+  const report = buildExpectedStockedSalesReport(rows, { now });
+  const lotions = report.profitableRows.filter((row) => row.itemCode.startsWith("A00345") || row.itemCode === "A003460");
+  assert.deepEqual(lotions.map((row) => row.itemCode).sort(), ["A003457", "A003458", "A003459", "A003460"]);
+  assert.equal(lotions.filter((row) => row.itemName.includes("Cocoa Butter")).length, 1);
+  assert.equal(lotions.find((row) => row.itemCode === "A003460").itemName.includes("Age Defying"), true);
 });
 
 test("second highest month is used when at least two eligible months exist", () => {

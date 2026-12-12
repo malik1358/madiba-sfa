@@ -18,6 +18,14 @@ on:
         description: "Mark subject/body as SAMPLE (also forces send)"
         required: false
         default: "false"
+      replayBefore:
+        description: "ISO timestamp. Rebuild the previous cohort from sales imported before this time."
+        required: false
+        default: ""
+      previousDate:
+        description: "As-of date for the rebuilt previous cohort (YYYY-MM-DD)."
+        required: false
+        default: ""
 
 permissions: {}
 
@@ -33,6 +41,8 @@ jobs:
           INPUT_TO: ${{ github.event.inputs.to }}
           INPUT_FORCE: ${{ github.event.inputs.force }}
           INPUT_SAMPLE: ${{ github.event.inputs.sample }}
+          INPUT_REPLAY_BEFORE: ${{ github.event.inputs.replayBefore }}
+          INPUT_PREVIOUS_DATE: ${{ github.event.inputs.previousDate }}
         run: |
           DEFAULT_EXPECTED_STOCKED_SALES_CHANGE_EMAIL_URL='https://madiba-sfa.vercel.app/api/cron/expected-stocked-sales-change-email'
           EXPECTED_STOCKED_SALES_CHANGE_EMAIL_URL_TRIMMED="$(printf '%s' "$EXPECTED_STOCKED_SALES_CHANGE_EMAIL_URL" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -57,6 +67,8 @@ jobs:
           export FORCE_VALUE="${INPUT_FORCE:-}"
           export SAMPLE_VALUE="${INPUT_SAMPLE:-}"
           export TO_VALUE="$(printf '%s' "$INPUT_TO" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export REPLAY_BEFORE_VALUE="$(printf '%s' "$INPUT_REPLAY_BEFORE" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export PREVIOUS_DATE_VALUE="$(printf '%s' "$INPUT_PREVIOUS_DATE" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 
           python3 - <<'PY' > payload.json
           import json, os
@@ -77,6 +89,12 @@ jobs:
           to = os.environ.get("TO_VALUE", "").strip()
           if to:
             payload["to"] = to
+          replay_before = os.environ.get("REPLAY_BEFORE_VALUE", "").strip()
+          previous_date = os.environ.get("PREVIOUS_DATE_VALUE", "").strip()
+          if replay_before:
+            payload["replayBefore"] = replay_before
+          if previous_date:
+            payload["previousDate"] = previous_date
           print(json.dumps(payload))
           PY
 

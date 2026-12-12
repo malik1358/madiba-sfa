@@ -88,13 +88,15 @@ export function isLocalProductItemCode(value) {
 /**
  * Pack-count-insensitive product key so old 100pcs gloves match new 70pcs gloves.
  * Explicit PRICE_CODE_ALIASES still win; this catches unnamed successors.
+ * Parenthetical variant text stays (Cocoa Butter vs Rose, BW-60-MD vs BW-120-MD).
+ * Gram / ml / kg / litre sizes stay. Carton and piece-count packs are stripped.
  */
 export function expectedStockedItemFamilyKey(name = "") {
   let text = String(name || "").toUpperCase();
   if (!text) return "";
   text = text.replace(/^[A-Z]\d+(?:\/\d+)?_/, "");
   text = text.replace(/DO\s*NOT\s*USE+/g, " ");
-  text = text.replace(/\([^)]*\)/g, " ");
+  text = text.replace(/[()]/g, " ");
 
   text = text.replace(
     /\bGLOVES?,?\s*CLEAR\s*VINYL,?\s*(XL|S|M|L)\b/g,
@@ -108,7 +110,7 @@ export function expectedStockedItemFamilyKey(name = "") {
   text = text.replace(/\bSIZE\s+L\b/g, "SIZE LARGE");
 
   text = text.replace(
-    /\b\d+\s*(?:PCS?|PIECES?|PC|SHEETS?|SHEE|RM|ROLLS?|BOXES?|BAGS?|PACKETS?|PACKS?|CTN|CARTONS?|TRAYS?|SHR(?:INK)?|MTRS?|GM|KG|LTR|ML)\b/g,
+    /\b\d+\s*(?:PCS?|PIECES?|PC|SHEETS?|SHEE|RM|ROLLS?|BOXES?|BAGS?|PACKETS?|PACKS?|CTN|CARTONS?|TRAYS?|SHR(?:INK)?|MTRS?)\b/g,
     " ",
   );
   text = text.replace(/\b\d+\s*[X×]\s*\d+(?:\s*[X×]\s*\d+)*\b/g, " ");

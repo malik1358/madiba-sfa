@@ -96,6 +96,31 @@ export function invoiceOverdueDays(invoice, asOfDate) {
   return Number(invoice?.overdue_days) || 0;
 }
 
+const AGING_BUCKET_KEYS = [">120", "91-120", "61-90", "31-60", "0-30"];
+
+export function applyCollectionToBuckets(buckets, amount) {
+  const next = {};
+  AGING_BUCKET_KEYS.forEach((key) => {
+    next[key] = Math.max(0, Number(buckets?.[key]) || 0);
+  });
+  let remaining = Math.max(0, Number(amount) || 0);
+  AGING_BUCKET_KEYS.forEach((key) => {
+    if (remaining <= 0) return;
+    const used = Math.min(next[key], remaining);
+    next[key] = round2(next[key] - used);
+    remaining = round2(remaining - used);
+  });
+  return next;
+}
+
+export function over60FromBuckets(buckets) {
+  return round2(
+    (Number(buckets?.["61-90"]) || 0)
+    + (Number(buckets?.["91-120"]) || 0)
+    + (Number(buckets?.[">120"]) || 0),
+  );
+}
+
 export function applyCollectionToInvoices(invoices, amount) {
   const sorted = [...(invoices || [])].sort((left, right) => (
     String(left?.invoice_date || "").localeCompare(String(right?.invoice_date || ""))
@@ -325,10 +350,21 @@ export function assignCollectorZones(customers, zoneCount = COLLECTOR_VISIT_ZONE
     return unpinned.map((customer) => ({ ...customer, zone: 1, far: false, areaLabel: label }));
   }
 
-  const count = Math.min(zoneCount, located.length);
-  const seeds = farthestSeeds(located, count);
+  const latitudes = located.map((point) => point.lat).sort((left, right) => left - right);
+  const longitudes = located.map((point) => point.lng).sort((left, right) => left - right);
+  const middle = {
+    lat: latitudes[Math.floor(latitudes.length / 2)],
+    lng: longitudes[Math.floor(longitudes.length / 2)],
+  };
+  const core = located.filter((point) => distanceKm(point, middle) <= COLLECTOR_VISIT_FAR_ZONE_KM);
+  const outliers = core.length
+    ? located.filter((point) => distanceKm(point, middle) > COLLECTOR_VISIT_FAR_ZONE_KM)
+    : [];
+  const seeding = core.length ? core : located;
+  const count = Math.min(zoneCount, seeding.length);
+  const seeds = farthestSeeds(seeding, count);
   const assignment = new Map();
-  located.forEach((point) => {
+  seeding.forEach((point) => {
     let best = 0;
     let bestDistance = Number.POSITIVE_INFINITY;
     seeds.forEach((seed, index) => {
@@ -340,19 +376,33 @@ export function assignCollectorZones(customers, zoneCount = COLLECTOR_VISIT_ZONE
     });
     assignment.set(point.code, best);
   });
-  balanceZones(located, assignment, count);
-  const centroids = Array.from({ length: count }, (_, zone) => centroidOf(located, assignment, zone));
+  balanceZones(seeding, assignment, count);
+  const centroids = Array.from({ length: count }, (_, zone) => centroidOf(seeding, assignment, zone));
+  outliers.forEach((point) => {
+    let best = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    centroids.forEach((center, index) => {
+      if (!center) return;
+      const dist = distanceKm(point, center);
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        best = index;
+      }
+    });
+    assignment.set(point.code, best);
+  });
   const order = centroids
     .map((center, zone) => ({ zone, lat: center?.lat ?? 0, lng: center?.lng ?? 0 }))
     .sort((left, right) => right.lat - left.lat || left.lng - right.lng);
   const renumber = new Map(order.map((entry, index) => [entry.zone, index + 1]));
+  const outlierCodes = new Set(outliers.map((point) => point.code));
   const placed = located.map((point) => {
     const rawZone = assignment.get(point.code);
     const center = centroids[rawZone];
     return {
       ...point,
       zone: renumber.get(rawZone),
-      far: center ? distanceKm(point, center) > COLLECTOR_VISIT_FAR_ZONE_KM : false,
+      far: outlierCodes.has(point.code) || (center ? distanceKm(point, center) > COLLECTOR_VISIT_FAR_ZONE_KM : false),
     };
   });
   const sizes = new Map();
@@ -512,7 +562,7 @@ export function buildCollectorVisitPlanEmail({
         <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;">${escapeHtml(invoice.invoiceDate || "—")}</td>
         <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;text-align:right;">${invoice.overdueDays}</td>
         <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;text-align:right;">${money(invoice.pending)}</td>
-      </tr>`).join("");
+      </tr>`).join("") || `<tr><td colspan="4" style="padding:4px 8px;">Aging file only — invoice lines were not in the upload.</td></tr>`;
     const map = Number.isFinite(Number(stop.lat)) && Number.isFinite(Number(stop.lng))
       ? ` · <a href="https://maps.google.com/?q=${stop.lat},${stop.lng}">Map</a>`
       : "";
@@ -525,7 +575,8 @@ export function buildCollectorVisitPlanEmail({
         Last visit: ${escapeHtml(waitLabel(stop.lastVisit, visitDate))}
         · Last collection: ${escapeHtml(waitLabel(stop.lastCollection, visitDate))}<br>
         Outstanding <strong>SAR ${money(stop.total)}</strong>,
-        of which above 60 days <strong>SAR ${money(stop.over60)}</strong>${far}
+        of which above 60 days <strong>SAR ${money(stop.over60)}</strong>
+        (61–90 ${money(stop.bucket6190)}, 91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
       </p>
       <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
         <thead>

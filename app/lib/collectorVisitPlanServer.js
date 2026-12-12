@@ -6,6 +6,7 @@ import {
   COLLECTOR_VISIT_PLAN_CYCLE_KEY,
   COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY,
   COLLECTOR_VISIT_ZONE_COUNT,
+  applyCollectionToBuckets,
   applyCollectionToInvoices,
   buildCollectorCycle,
   buildCollectorVisitPlanEmail,
@@ -14,6 +15,7 @@ import {
   collectorVisitBranch,
   cycleCoversDate,
   nextCollectorVisitDate,
+  over60FromBuckets,
   resolveCollectorNightRun,
   resolveCollectorVisitPlanRecipients,
   splitCollectorDay,
@@ -174,6 +176,16 @@ function laterDate(left, right) {
   return left >= right ? left : right;
 }
 
+function bucketTotal(buckets) {
+  return Math.round((
+    Number(buckets?.["0-30"] || 0)
+    + Number(buckets?.["31-60"] || 0)
+    + Number(buckets?.["61-90"] || 0)
+    + Number(buckets?.["91-120"] || 0)
+    + Number(buckets?.[">120"] || 0)
+  ) * 100) / 100;
+}
+
 export async function loadCollectorCustomers(admin, asOfDate) {
   const [outstanding, receiptDataset, masters, legal, activity] = await Promise.all([
     readSetting(admin, OUTSTANDING_DATASET_KEY),
@@ -201,7 +213,11 @@ export async function loadCollectorCustomers(admin, asOfDate) {
   });
   const receipts = receiptActivity(receiptDataset);
   const customers = [];
-  invoicesByCode.forEach((customerInvoices, code) => {
+  const seen = new Set();
+  (Array.isArray(outstanding?.rows) ? outstanding.rows : []).forEach((row) => {
+    const code = normalizeCode(row?.customer_code);
+    if (!code || seen.has(code)) return;
+    seen.add(code);
     const master = masters.get(code) || {};
     const visit = activity.get(code) || {};
     const receipt = receipts.get(code) || {};
@@ -210,12 +226,14 @@ export async function loadCollectorCustomers(admin, asOfDate) {
       visits: visit.amounts || [],
       uploadDate,
     });
-    const open = applyCollectionToInvoices(customerInvoices, collected);
+    const buckets = applyCollectionToBuckets(row?.buckets, collected);
+    const over60 = over60FromBuckets(buckets);
+    const open = applyCollectionToInvoices(invoicesByCode.get(code) || [], collected);
     const summary = summarizeCollectorInvoices(open, asOfDate);
     const salesman = salesmanByCode.get(code) || "";
     customers.push({
       code,
-      name: master.customer_name || customerInvoices[0]?.customer_name || code,
+      name: master.customer_name || row?.customer_name || code,
       salesman,
       city: master.city || "",
       area: master.area || "",
@@ -226,7 +244,12 @@ export async function loadCollectorCustomers(admin, asOfDate) {
       lastVisit: visit.lastVisit || "",
       lastCollection: laterDate(visit.lastCollection, receipt.lastCollection),
       lastOutcome: visit.lastOutcome || "",
-      ...summary,
+      invoices: summary.invoices,
+      total: bucketTotal(buckets) || summary.total,
+      over60,
+      bucket6190: buckets["61-90"] || 0,
+      bucket91120: buckets["91-120"] || 0,
+      bucket120: buckets[">120"] || 0,
     });
   });
   return {

@@ -2,8 +2,11 @@ import {
   ACTIVE_CUSTOMERS_SELECT,
   buildActiveCustomersReport,
 } from "./activeCustomers.js";
+import { isMissingSchemaColumn } from "./performanceKpis.js";
 import { loadSalesmanTeamMembers } from "./salesmanTeamMomServer.js";
 import { getKsaDateString } from "./workdayActivity.js";
+
+const KPI_SUMMARY_ACTIVE_CUSTOMERS_SELECT = `${ACTIVE_CUSTOMERS_SELECT},category,item_code,item_name`;
 
 const PAGE_SIZE = 1000;
 
@@ -12,13 +15,13 @@ function isMissingRelation(error) {
   return error?.code === "42P01" || message.includes("does not exist");
 }
 
-async function fetchActiveSalesPages(admin) {
+async function fetchActiveSalesPages(admin, select = ACTIVE_CUSTOMERS_SELECT) {
   const rows = [];
   let from = 0;
   while (true) {
     const { data, error } = await admin
       .from("active_sales")
-      .select(ACTIVE_CUSTOMERS_SELECT)
+      .select(select)
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw error;
@@ -51,12 +54,25 @@ export async function loadActiveCustomersReport(admin, { asOfDate = "" } = {}) {
  * Company-only active-customer series for the KPI upload summary email.
  * Skips salesman/team rollups so the scan stays lighter than the full report.
  */
-export async function loadActiveCustomersCompanyReport(admin, { asOfDate = "" } = {}) {
+export async function loadActiveCustomersCompanyReport(admin, {
+  asOfDate = "",
+  salesmanCodes = null,
+} = {}) {
   try {
-    const sourceRows = await fetchActiveSalesPages(admin);
+    let sourceRows;
+    let includeDimensions = true;
+    try {
+      sourceRows = await fetchActiveSalesPages(admin, KPI_SUMMARY_ACTIVE_CUSTOMERS_SELECT);
+    } catch (error) {
+      if (!isMissingSchemaColumn(error)) throw error;
+      includeDimensions = false;
+      sourceRows = await fetchActiveSalesPages(admin);
+    }
     return buildActiveCustomersReport(sourceRows, {
       teamMembers: [],
       companyOnly: true,
+      includeDimensions,
+      salesmanCodes,
       asOfDate: asOfDate || getKsaDateString(),
     });
   } catch (error) {

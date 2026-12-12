@@ -108,6 +108,20 @@ test("ordered not in sales is open to management report roles and listed in ware
   assert.equal(warehouse.items.some((item) => item.moduleKey === "orderedNotInSales"), true);
 });
 
+test("sales raw explorer is a management report in Sales Reports", () => {
+  assert.equal(buildModuleAccess({ role: "admin" }).canAccess("salesRaw"), true);
+  assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("salesRaw"), true);
+  assert.equal(buildModuleAccess({ role: "manager" }).canAccess("salesRaw"), true);
+  assert.equal(buildModuleAccess({ role: "invoice-maker" }).canAccess("salesRaw"), true);
+  assert.equal(buildModuleAccess({ role: "salesman", salesmanCode: "SM001" }).canAccess("salesRaw"), false);
+  assert.equal(buildModuleAccess({ role: "collector", salesmanCode: "CL01" }).canAccess("salesRaw"), false);
+  assert.equal(moduleLabelForPath("/management/sales-raw", "en"), "Sales Raw");
+  assert.equal(localizedModuleLabel("salesRaw", "ar"), "بيانات المبيعات الخام");
+  const reports = listAccessibleNavGroups(buildModuleAccess({ role: "admin" }))
+    .find((group) => group.key === "salesReports");
+  assert.equal(reports.items.some((item) => item.moduleKey === "salesRaw"), true);
+});
+
 test("invoice upload timing is open to management report roles and listed in warehouse", () => {
   assert.equal(buildModuleAccess({ role: "admin" }).canAccess("invoiceUploadTiming"), true);
   assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("invoiceUploadTiming"), true);
@@ -414,6 +428,7 @@ test("invoice makers can view every management report without setup access", () 
     const access = buildModuleAccess({ role });
     for (const moduleKey of [
       "businessDashboard",
+      "salesRaw",
       "returnsAboveSales",
       "expectedCollection",
       "ledgerInvoices",
@@ -524,6 +539,7 @@ test("reports nav group is subdivided into themed report groups", () => {
   assert.equal(groupModules.reports, undefined);
   assert.deepEqual(groupModules.salesReports, [
     "businessDashboard",
+    "salesRaw",
     "mis",
     "myPerformance",
     "salesmanIncentive",

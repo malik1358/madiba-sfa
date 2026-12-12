@@ -5,6 +5,7 @@ import { isEmailConfigured, sendEmail } from "./mailer.js";
 import {
   COLLECTOR_VISIT_PLAN_CYCLE_KEY,
   COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY,
+  COLLECTOR_VISIT_PLAN_QUALIFICATION,
   COLLECTOR_VISIT_ZONE_COUNT,
   applyCollectionToBuckets,
   applyCollectionToInvoices,
@@ -13,9 +14,10 @@ import {
   collectionAmountSince,
   collectorDayFingerprint,
   collectorVisitBranch,
-  cycleCoversDate,
+  cycleNeedsRebuild,
   nextCollectorVisitDate,
   over60FromBuckets,
+  over90FromBuckets,
   resolveCollectorNightRun,
   resolveCollectorVisitPlanRecipients,
   splitCollectorDay,
@@ -228,6 +230,7 @@ export async function loadCollectorCustomers(admin, asOfDate) {
     });
     const buckets = applyCollectionToBuckets(row?.buckets, collected);
     const over60 = over60FromBuckets(buckets);
+    const over90 = over90FromBuckets(buckets);
     const open = applyCollectionToInvoices(invoicesByCode.get(code) || [], collected);
     const summary = summarizeCollectorInvoices(open, asOfDate);
     const salesman = salesmanByCode.get(code) || "";
@@ -247,6 +250,7 @@ export async function loadCollectorCustomers(admin, asOfDate) {
       invoices: summary.invoices,
       total: bucketTotal(buckets) || summary.total,
       over60,
+      over90,
       bucket6190: buckets["61-90"] || 0,
       bucket91120: buckets["91-120"] || 0,
       bucket120: buckets[">120"] || 0,
@@ -262,7 +266,7 @@ export async function loadCollectorCustomers(admin, asOfDate) {
 export function riyadhCollectorPool(customers) {
   return (customers || []).filter((customer) => (
     customer.branch === "riyadh"
-    && customer.over60 > 0
+    && customer.over90 > 0
     && !customer.legal
   ));
 }
@@ -303,9 +307,10 @@ export async function runCollectorVisitPlanEmail(admin, {
   const byCode = new Map(pool.map((customer) => [customer.code, customer]));
   let cycle = await readSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY);
   let rebuilt = false;
-  if (!cycleCoversDate(cycle, date)) {
+  if (cycleNeedsRebuild(cycle, date)) {
     cycle = {
       ...buildCollectorCycle(pool, date, COLLECTOR_VISIT_ZONE_COUNT),
+      qualification: COLLECTOR_VISIT_PLAN_QUALIFICATION,
       builtAt: now.toISOString(),
       outstandingAsOf: loaded.uploadDate,
     };
@@ -365,6 +370,7 @@ export async function runCollectorVisitPlanEmail(admin, {
       name: stop.name,
       total: stop.total,
       over60: stop.over60,
+      over90: stop.over90,
       invoices: (stop.invoices || []).length,
       lastVisit: stop.lastVisit || "",
     })),

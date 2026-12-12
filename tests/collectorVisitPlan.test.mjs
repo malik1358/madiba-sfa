@@ -11,8 +11,10 @@ import {
   collectorPayChanceScore,
   collectorVisitBranch,
   compareCollectorStops,
+  cycleNeedsRebuild,
   invoiceOverdueDays,
   isDueForCollectorVisit,
+  over90FromBuckets,
   resolveCollectorNightRun,
   splitCollectorDay,
   summarizeCollectorInvoices,
@@ -48,6 +50,10 @@ test("collections come off the oldest aging bucket first", () => {
   assert.equal(buckets[">120"], 0);
   assert.equal(buckets["91-120"], 20);
   assert.equal(buckets["61-90"], 20);
+  assert.equal(over90FromBuckets(buckets), 20);
+  const cleared = applyCollectionToBuckets(buckets, 20);
+  assert.equal(over90FromBuckets(cleared), 0);
+  assert.equal(cleared["61-90"], 20);
 });
 
 test("riyadh branch keeps field salesmen and drops building material, Dammam, and Jeddah", () => {
@@ -137,6 +143,24 @@ test("one invoice above 60 days keeps every outstanding invoice on the customer"
   assert.ok(invoiceOverdueDays({ due_date: "2026-09-01" }, "2026-12-13") > 60);
 });
 
+test("61-90 alone is off the collector list and an old over-60 cycle is rebuilt", () => {
+  const byCode = new Map([
+    ["OLD", { code: "OLD", over90: 400, lastVisit: "2026-11-01", lastCollection: "2026-11-01" }],
+    ["MID", { code: "MID", over90: 0, over60: 300, bucket6190: 300, lastVisit: "2026-10-01", lastCollection: "" }],
+  ]);
+  const split = splitCollectorDay(byCode, ["OLD", "MID"], "2026-12-13");
+  assert.deepEqual(split.stops.map((row) => row.code), ["OLD"]);
+  const oldCycle = {
+    qualification: "over60",
+    days: [{ date: "2026-12-13", customerCodes: ["MID"] }],
+  };
+  assert.equal(cycleNeedsRebuild(oldCycle, "2026-12-13"), true);
+  assert.equal(cycleNeedsRebuild({
+    qualification: "over90",
+    days: [{ date: "2026-12-13", customerCodes: ["OLD"] }],
+  }, "2026-12-13"), false);
+});
+
 test("the longest wait is visited first, then the higher pay chance", () => {
   const visitDate = "2026-12-13";
   const never = { code: "A", lastVisit: "", lastCollection: "", over60: 100, bucket6190: 0, bucket91120: 0 };
@@ -177,6 +201,8 @@ test("the six-day cycle skips friday and the email shows young invoices too", ()
     area: "Al Jazah",
     salesman: "Abdul Rehman",
     over60: 500,
+    over90: 500,
+    bucket120: 500,
     total: 625,
     lastVisit: "2026-11-01",
     lastCollection: "2026-11-01",
@@ -196,6 +222,7 @@ test("the six-day cycle skips friday and the email shows young invoices too", ()
     outstandingAsOf: "2026-12-10",
   });
   assert.match(email.subject, /13 Dec 2026/);
+  assert.match(email.html, /above 90 days/);
   assert.match(email.html, /OLD/);
   assert.match(email.html, /NEW/);
   assert.match(email.text, /Dar Rayhana/);

@@ -109,10 +109,10 @@ export async function loadDailyReceiptEmailMarker(admin, reportDate) {
   }
 }
 
-export async function saveDailyReceiptEmailMarker(admin, { reportDate, sentAt, sentSalesmanCodes = [] } = {}) {
+export async function saveDailyReceiptEmailMarker(admin, { reportDate, sentAt, sentSalesmanCodes = [], completed = true } = {}) {
   const { error } = await admin.from("system_settings").upsert({
     setting_key: `${DAILY_RECEIPT_EMAIL_LAST_SENT_KEY_PREFIX}${reportDate}`,
-    setting_value: JSON.stringify({ date: reportDate, sentAt, sentSalesmanCodes, savedAt: new Date().toISOString() }),
+    setting_value: JSON.stringify({ date: reportDate, sentAt, sentSalesmanCodes, completed, savedAt: new Date().toISOString() }),
   }, { onConflict: "setting_key" });
   if (error) throw error;
 }
@@ -134,42 +134,52 @@ export async function runDailyReceiptEmailCycle(admin, {
   }
 
   const marker = await loadMarker(admin, reportDate);
-  if (!testSend && marker.date === reportDate) {
+  if (!testSend && marker.date === reportDate && marker.completed !== false) {
     return { date: reportDate, skipped: true, reason: "already_sent", sentCount: 0, receiptCount: 0 };
   }
 
   const { receiptsBySalesman } = await loadData(admin, reportDate);
-  const sentSalesmanCodes = [];
+  const sentSalesmanCodes = new Set(!testSend && marker.date === reportDate && Array.isArray(marker.sentSalesmanCodes)
+    ? marker.sentSalesmanCodes : []);
   const failures = [];
+  const missingRecipients = [];
+  let sentCount = 0;
   let receiptCount = 0;
   for (const [salesmanCode, group] of receiptsBySalesman) {
+    if (!testSend && sentSalesmanCodes.has(salesmanCode)) continue;
     const { salesman, receipts } = group;
     const message = buildDailyReceiptEmail({ date: reportDate, salesman, receipts });
     const recipient = testSend
       ? testRecipients
       : [normalizeDeliverableEmail(salesman.report_email) || normalizeDeliverableEmail(salesman.email)].filter(Boolean);
     if (!recipient.length) {
-      failures.push({ salesmanCode, error: "No deliverable salesman email." });
+      missingRecipients.push({ salesmanCode, reason: "No deliverable salesman email." });
       continue;
     }
     try {
       await send({ ...message, to: recipient }, env);
-      sentSalesmanCodes.push(salesmanCode);
-      receiptCount += message.receiptCount;
     } catch (error) {
       failures.push({ salesmanCode, error: String(error?.message || error) });
+      continue;
+    }
+    sentSalesmanCodes.add(salesmanCode);
+    sentCount += 1;
+    receiptCount += message.receiptCount;
+    if (!testSend) {
+      await saveMarker(admin, { reportDate, sentAt: now.toISOString(), sentSalesmanCodes: [...sentSalesmanCodes], completed: false });
     }
   }
 
-  if (!testSend && !failures.length) {
-    await saveMarker(admin, { reportDate, sentAt: now.toISOString(), sentSalesmanCodes });
+  if (!testSend && !failures.length && !missingRecipients.length) {
+    await saveMarker(admin, { reportDate, sentAt: now.toISOString(), sentSalesmanCodes: [...sentSalesmanCodes], completed: true });
   }
   return {
     date: reportDate,
     skipped: false,
-    sentCount: sentSalesmanCodes.length,
+    sentCount,
     receiptCount,
     failedCount: failures.length,
     failures,
+    missingRecipients,
   };
 }

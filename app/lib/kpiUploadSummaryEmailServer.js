@@ -48,6 +48,10 @@ import {
   normalizeCode,
 } from "./outstanding.js";
 import { enrichCollectionRecordsWithAvgDays } from "./collectionAvgDays.js";
+import {
+  buildKpiUploadSummaryBranchBreakdown,
+  buildKpiUploadSummarySalesmanBreakdown,
+} from "./kpiUploadSummaryDimensions.js";
 import { currentMonthDateRange } from "./salesInvoices.js";
 import { getKsaDateString } from "./workdayActivity.js";
 import { lastDayOfMonth } from "./biReportPeriod.js";
@@ -312,6 +316,19 @@ export async function loadKpiUploadSummaryCategoryBreakdown(admin, {
       outstandingBuckets: sumOutstandingCategoryBuckets(outstandingInvoices, outstandingMix),
       cubeFacts: facts,
       salesmanCodes: [...codeSet],
+      branchSource: {
+        facts,
+        month: monthKey,
+        priorMonth: priorKey,
+        salesmanCodes: codeSet,
+        currentReceipts,
+        priorReceipts,
+        outstandingInvoices,
+        avgDaysByCustomer,
+        categoryMix: outstandingMix,
+        monthEnd,
+        excludedCustomerCodes: excludedLegalCustomers,
+      },
     };
   } catch (error) {
     console.error("KPI upload summary: category breakdown unavailable:", error);
@@ -350,7 +367,10 @@ export async function loadKpiUploadSummaryPayload(admin, {
       ? loadStoredKpiActualsByCode(admin, priorReportDate)
       : Promise.resolve({}),
     loadReceivableDaysReportForKpiSummary(admin, { asOfDate: todayIso }),
-    loadActiveCustomersCompanyReport(admin, { asOfDate: todayIso }),
+    loadActiveCustomersCompanyReport(admin, {
+      asOfDate: todayIso,
+      salesmanCodes: salesmanPayload.map((row) => row.salesmanCode),
+    }),
     loadKpiUploadSummaryCategoryBreakdown(admin, {
       month: monthKey,
       priorMonth,
@@ -358,6 +378,18 @@ export async function loadKpiUploadSummaryPayload(admin, {
       todayIso,
     }),
   ]);
+
+  const branchSource = categoryBreakdown?.branchSource || null;
+  if (categoryBreakdown && branchSource) {
+    categoryBreakdown.branchBreakdown = buildKpiUploadSummaryBranchBreakdown({
+      ...branchSource,
+      customerBranchMix: activeCustomersReport?.customerBranchMix || null,
+      customerBranchMixByMonth: activeCustomersReport?.customerBranchMixByMonth || null,
+      salesByMonth: activeCustomersReport?.branchSalesByMonth || null,
+    });
+    categoryBreakdown.salesmanBreakdown = buildKpiUploadSummarySalesmanBreakdown(branchSource);
+    delete categoryBreakdown.branchSource;
+  }
 
   const salesAsOfDate = String(
     snapshots.find((row) => /^\d{4}-\d{2}-\d{2}$/.test(String(row?.salesAsOfDate || "").slice(0, 10)))?.salesAsOfDate || "",

@@ -24,9 +24,16 @@ import {
 } from "./kpiUploadSummaryCategories.js";
 import { achievementPercent } from "./performanceKpis.js";
 import {
+  receivableDays,
   receivableDaysChangeTone,
   receivableTrailingDays,
 } from "./receivableDays.js";
+import {
+  KPI_UPLOAD_SUMMARY_BRANCH_LABELS,
+  reconstructPriorOutstandingBranchBuckets,
+  scaleBranchBuckets,
+  visibleBranchKeys,
+} from "./kpiUploadSummaryDimensions.js";
 import { previousMonthKey } from "./categoryGrowth.js";
 import { isLikelyEmail, parseEmailList } from "./mailer.js";
 import { resolveAppOrigin } from "./inactivityEmail.js";
@@ -440,11 +447,321 @@ export function buildActiveCustomersSummaryRows(report = null) {
   ].filter(Boolean);
 }
 
+function dimensionSlug(value) {
+  const slug = String(value || "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return slug || "unknown";
+}
+
+function insertAfterModuleFamily(rows, parentKey, children) {
+  if (!Array.isArray(children) || !children.length) return rows;
+  const index = (rows || []).findIndex((row) => row.key === parentKey);
+  if (index < 0) return rows;
+  let end = index;
+  while (end + 1 < rows.length && !isKpiUploadSummaryModuleParentRow(rows[end + 1])) end += 1;
+  const next = rows.slice();
+  next.splice(end + 1, 0, ...children);
+  return next;
+}
+
+function shareOfParentEstimate(actual, parentActual, parentEstimate) {
+  if (parentEstimate == null || parentEstimate === "") return null;
+  const estimate = Number(parentEstimate);
+  if (!Number.isFinite(estimate)) return null;
+  const parent = Number(parentActual || 0);
+  if (!(Math.abs(parent) > 0)) return Math.round(estimate * 100) / 100;
+  return Math.round(estimate * (Number(actual || 0) / parent) * 100) / 100;
+}
+
+function branchKeysForDisplay(...bucketLists) {
+  const keys = ["riyadh", "dammam", "jeddah"];
+  const showOther = bucketLists.some((buckets) => Math.abs(Number(buckets?.other || 0)) > 0.5);
+  if (showOther) keys.push("other");
+  return keys;
+}
+
+function buildBranchMoneyRows({
+  parentKey,
+  labelPrefix,
+  formatKey,
+  buckets,
+  priorBuckets,
+  parentActual,
+  priorActual,
+  parentEstimate,
+  parentTarget,
+  expectedBuckets = null,
+  expectedTotal = null,
+  statusLabel,
+}) {
+  const scaled = scaleBranchBuckets(buckets, parentActual);
+  const priorScaled = priorActual == null || priorActual === ""
+    ? null
+    : scaleBranchBuckets(priorBuckets, priorActual);
+  const useExpected = expectedBuckets && expectedTotal != null;
+  const expectedScaled = useExpected ? scaleBranchBuckets(expectedBuckets, expectedTotal) : null;
+  const keys = branchKeysForDisplay(scaled, priorScaled, expectedScaled);
+  return keys.map((branchKey) => {
+    const actual = scaled[branchKey];
+    const estimate = useExpected
+      ? Math.round((Number(actual || 0) + Number(expectedScaled[branchKey] || 0)) * 100) / 100
+      : shareOfParentEstimate(actual, parentActual, parentEstimate);
+    const target = Number(parentTarget) > 0 ? Number(parentTarget) : 0;
+    return {
+      key: `${parentKey}_branch_${branchKey}`,
+      label: `${labelPrefix} — ${KPI_UPLOAD_SUMMARY_BRANCH_LABELS[branchKey] || branchKey}`,
+      kind: "dimensionSplit",
+      dimension: "branch",
+      formatKey,
+      metric: parentKey === "collection" ? "collection" : "sales",
+      totalFiltered: {
+        actual,
+        target: 0,
+        achievement: null,
+        statusLabel,
+        statusTone: "neutral",
+      },
+      paceEstimate: {
+        estimate,
+        target,
+        achievement: target > 0 && estimate != null ? achievementPercent(estimate, target) : null,
+      },
+      vsLastMonth: compareKpiEstimateToPriorMonth(
+        estimate,
+        priorScaled ? priorScaled[branchKey] : null,
+      ),
+    };
+  });
+}
+
+function buildBranchCollectionDayRows(branchBreakdown, { monthKey, priorMonthKey, asOf } = {}) {
+  if (!branchBreakdown) return [];
+  const days = receivableTrailingDays(monthKey, 3, asOf);
+  const priorWindowDays = priorMonthKey ? receivableTrailingDays(priorMonthKey, 3) : 0;
+  const priorOutstanding = priorMonthKey
+    ? reconstructPriorOutstandingBranchBuckets({
+      currentOutstanding: branchBreakdown.outstandingBuckets,
+      creditSalesThisMonth: branchBreakdown.creditThisMonth,
+      collectionMtd: branchBreakdown.collectionMtd,
+    })
+    : null;
+  const keys = branchKeysForDisplay(
+    branchBreakdown.outstandingBuckets,
+    branchBreakdown.credit3m,
+    priorOutstanding,
+  );
+  return keys.map((branchKey) => {
+    const currentDays = receivableDays(
+      branchBreakdown.outstandingBuckets?.[branchKey],
+      branchBreakdown.credit3m?.[branchKey],
+      days,
+    );
+    const previousDays = priorOutstanding
+      ? receivableDays(priorOutstanding[branchKey], branchBreakdown.priorCredit3m?.[branchKey], priorWindowDays)
+      : null;
+    return {
+      key: `averageCollectionDays3m_branch_${branchKey}`,
+      label: `Avg collection days (Rolling 3m) — ${KPI_UPLOAD_SUMMARY_BRANCH_LABELS[branchKey] || branchKey}`,
+      kind: "dimensionSplit",
+      dimension: "branch",
+      formatKey: "averageCollectionDays3m",
+      month: monthKey,
+      totalFiltered: {
+        actual: currentDays,
+        target: 0,
+        achievement: null,
+        statusLabel: "Lower is better · branch DSO",
+        statusTone: "neutral",
+      },
+      paceEstimate: { estimate: null, target: 0, achievement: null },
+      vsLastMonth: compareAverageCollectionDaysToPriorMonth(currentDays, previousDays),
+    };
+  });
+}
+
+function buildSalesmanCollectionDayRows(people = [], { monthKey, priorMonthKey, asOf } = {}) {
+  const days = receivableTrailingDays(monthKey, 3, asOf);
+  const priorWindowDays = priorMonthKey ? receivableTrailingDays(priorMonthKey, 3) : 0;
+  return (people || []).map((person) => {
+    const currentDays = receivableDays(person.outstanding, person.credit3m, days);
+    if (currentDays == null) return null;
+    const priorOutstanding = Math.max(
+      0,
+      Math.round((Number(person.outstanding || 0) - Number(person.creditThisMonth || 0) + Number(person.collectionMtd || 0)) * 100) / 100,
+    );
+    const previousDays = priorWindowDays
+      ? receivableDays(priorOutstanding, person.priorCredit3m, priorWindowDays)
+      : null;
+    return {
+      key: `averageCollectionDays3m_salesman_${dimensionSlug(person.code || person.label)}`,
+      label: `Avg collection days (Rolling 3m) — ${person.label}`,
+      kind: "dimensionSplit",
+      dimension: "salesman",
+      formatKey: "averageCollectionDays3m",
+      month: monthKey,
+      totalFiltered: {
+        actual: currentDays,
+        target: 0,
+        achievement: null,
+        statusLabel: "Lower is better · salesman DSO",
+        statusTone: "neutral",
+      },
+      paceEstimate: { estimate: null, target: 0, achievement: null },
+      vsLastMonth: compareAverageCollectionDaysToPriorMonth(currentDays, previousDays),
+    };
+  }).filter(Boolean).sort((left, right) => (
+    Number(right.totalFiltered.actual || 0) - Number(left.totalFiltered.actual || 0)
+  ));
+}
+
+function buildActiveDimensionRows(report, slices, {
+  parentKey,
+  parentLabel,
+  dimension,
+  statusLabel,
+} = {}) {
+  return (slices || []).map((slice) => {
+    const built = parentKey === KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_KEY
+      ? buildActiveCustomersSalesSummaryRow({ ...report, company: slice })
+      : buildActiveCustomersSummaryRow({ ...report, company: slice });
+    if (!built) return null;
+    return {
+      ...built,
+      key: `${parentKey}_${dimension}_${dimensionSlug(slice.key)}`,
+      label: `${parentLabel} — ${slice.label}`,
+      kind: "dimensionSplit",
+      dimension,
+      formatKey: parentKey,
+      parentKey,
+      totalFiltered: {
+        ...built.totalFiltered,
+        statusLabel,
+      },
+    };
+  }).filter(Boolean);
+}
+
+function appendKpiUploadSummaryDimensionRows(rows, {
+  categoryBreakdown = null,
+  activeCustomersReport = null,
+  reportDate = "",
+  todayIso = "",
+  priorMonth = "",
+} = {}) {
+  const monthKey = String(reportDate || "").slice(0, 7);
+  const priorMonthKey = String(priorMonth || previousMonthKey(monthKey) || "").slice(0, 7);
+  const asOf = String(todayIso || reportDate || "").slice(0, 10);
+  const salesRow = (rows || []).find((row) => row.key === "totalSales");
+  const collectionRow = (rows || []).find((row) => row.key === "collection");
+  const branch = categoryBreakdown?.branchBreakdown || null;
+  let next = rows || [];
+
+  if (branch && salesRow) {
+    next = insertAfterModuleFamily(next, "totalSales", buildBranchMoneyRows({
+      parentKey: "totalSales",
+      labelPrefix: "Sales",
+      formatKey: "totalSales",
+      buckets: branch.salesBuckets,
+      priorBuckets: branch.priorSalesBuckets,
+      parentActual: salesRow.totalFiltered?.actual || 0,
+      priorActual: salesRow.vsLastMonth?.priorActual,
+      parentEstimate: salesRow.paceEstimate?.estimate,
+      parentTarget: salesRow.totalFiltered?.target || 0,
+      statusLabel: "Branch · voucher city",
+    }));
+  }
+
+  if (branch && collectionRow) {
+    const actual = Number(collectionRow.totalFiltered?.actual || 0);
+    const estimate = collectionRow.paceEstimate?.estimate;
+    const addOn = estimate == null ? null : Math.round((Number(estimate) - actual) * 100) / 100;
+    next = insertAfterModuleFamily(next, "collection", buildBranchMoneyRows({
+      parentKey: "collection",
+      labelPrefix: "Collection",
+      formatKey: "collection",
+      buckets: branch.collectionBuckets,
+      priorBuckets: branch.priorCollectionBuckets,
+      parentActual: actual,
+      priorActual: collectionRow.vsLastMonth?.priorActual,
+      parentEstimate: estimate,
+      parentTarget: collectionRow.totalFiltered?.target || 0,
+      expectedBuckets: branch.expectedCollectionBuckets,
+      expectedTotal: addOn != null && addOn > 0 ? addOn : 0,
+      statusLabel: "Branch · customer sales city",
+    }));
+  }
+
+  const collectionDayChildren = [
+    ...buildBranchCollectionDayRows(branch, { monthKey, priorMonthKey, asOf }),
+    ...buildSalesmanCollectionDayRows(categoryBreakdown?.salesmanBreakdown?.people, { monthKey, priorMonthKey, asOf }),
+  ];
+  if (next.some((row) => row.key === "averageCollectionDays3m")) {
+    next = insertAfterModuleFamily(next, "averageCollectionDays3m", collectionDayChildren);
+  } else if (collectionDayChildren.length) {
+    const activeIndex = next.findIndex((row) => row.key === KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_KEY);
+    if (activeIndex >= 0) {
+      const placed = next.slice();
+      placed.splice(activeIndex, 0, ...collectionDayChildren);
+      next = placed;
+    } else {
+      next = next.concat(collectionDayChildren);
+    }
+  }
+
+  const dimensions = activeCustomersReport?.dimensions;
+  if (dimensions) {
+    next = insertAfterModuleFamily(next, KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_KEY, [
+      ...buildActiveDimensionRows(activeCustomersReport, dimensions.branches, {
+        parentKey: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_KEY,
+        parentLabel: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_LABEL,
+        dimension: "branch",
+        statusLabel: "Higher is better · branch",
+      }),
+      ...buildActiveDimensionRows(activeCustomersReport, dimensions.salesmen, {
+        parentKey: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_KEY,
+        parentLabel: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_LABEL,
+        dimension: "salesman",
+        statusLabel: "Higher is better · salesman",
+      }),
+      ...buildActiveDimensionRows(activeCustomersReport, dimensions.categories, {
+        parentKey: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_KEY,
+        parentLabel: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_LABEL,
+        dimension: "category",
+        statusLabel: "Higher is better · category",
+      }),
+    ]);
+    next = insertAfterModuleFamily(next, KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_KEY, [
+      ...buildActiveDimensionRows(activeCustomersReport, dimensions.branches, {
+        parentKey: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_KEY,
+        parentLabel: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_LABEL,
+        dimension: "branch",
+        statusLabel: "Higher is better · branch",
+      }),
+      ...buildActiveDimensionRows(activeCustomersReport, dimensions.salesmen, {
+        parentKey: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_KEY,
+        parentLabel: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_LABEL,
+        dimension: "salesman",
+        statusLabel: "Higher is better · salesman",
+      }),
+      ...buildActiveDimensionRows(activeCustomersReport, dimensions.categories, {
+        parentKey: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_KEY,
+        parentLabel: KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_LABEL,
+        dimension: "category",
+        statusLabel: "Higher is better · category",
+      }),
+    ]);
+  }
+
+  return next;
+}
+
 /**
  * Build the three KPI Targets footer summaries, then transpose so those row
  * labels become email columns (one email row per KPI). Optionally append
  * company Avg collection days for rolling 3m DSO with MoM improve/worsen,
  * and company Active customers count + 120-day sales with MoM.
+ * Branch rows (Riyadh / Dammam / Jeddah) sit under Total sales, Collection,
+ * Avg collection days, and Active customers. Active customers and Avg
+ * collection days also list salesman and category.
  */
 export function buildKpiUploadSummaryTable({
   rows = [],
@@ -671,6 +988,14 @@ export function buildKpiUploadSummaryTable({
 
   tableRows.push(...buildActiveCustomersSummaryRows(activeCustomersReport));
 
+  const withDimensions = appendKpiUploadSummaryDimensionRows(tableRows, {
+    categoryBreakdown,
+    activeCustomersReport,
+    reportDate,
+    todayIso: todayIso || salesAsOfDate || reportDate,
+    priorMonth,
+  });
+
   return {
     salesmanCount: people.length,
     priorMonth: String(priorMonth || "").slice(0, 7),
@@ -681,7 +1006,7 @@ export function buildKpiUploadSummaryTable({
       key,
       label: KPI_UPLOAD_SUMMARY_ROW_LABELS[key],
     })),
-    rows: tableRows,
+    rows: withDimensions,
   };
 }
 
@@ -738,6 +1063,7 @@ function isActiveCustomersFamilyRow(row) {
 function isCategorySplitRow(row) {
   return row?.kind === "categorySplit"
     || row?.kind === "categoryCollectionDays"
+    || row?.kind === "dimensionSplit"
     || String(row?.key || "").includes("_buildingMaterial")
     || String(row?.key || "").includes("_nonBuilding")
     || String(row?.key || "").includes("_electronics")
@@ -774,6 +1100,12 @@ function summaryFormatKey(row) {
 }
 
 function isInfoOnlySummaryRow(row) {
+  if (row?.kind === "dimensionSplit") {
+    const key = row.formatKey || row.key;
+    return COLLECTION_DAYS_KEYS.has(key)
+      || key === KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_KEY
+      || key === KPI_UPLOAD_SUMMARY_ACTIVE_CUSTOMERS_SALES_KEY;
+  }
   return isCollectionDaysRow(row)
     || isCategoryCollectionDaysRow(row)
     || isActiveCustomersFamilyRow(row);
@@ -876,6 +1208,9 @@ function infoOnlyAsOfLabel(row) {
   }
   if (isActiveCustomersSalesRow(row)) {
     return row.month ? `As of ${row.month}` : "Trailing 120-day sales";
+  }
+  if (row?.kind === "dimensionSplit") {
+    return row.totalFiltered?.statusLabel || "Split";
   }
   if (isCategoryCollectionDaysRow(row)) {
     return "Lower is better · category DSO";
@@ -1058,7 +1393,7 @@ export function buildKpiUploadSummaryEmail({
   <div style="max-width:960px;margin:0 auto;background:#ffffff;border:1px solid #d7e3ea;border-radius:12px;padding:18px;">
     <h1 style="margin:0 0 8px;font-size:20px;color:#0f4c5c;">KPI Targets summary</h1>
     <p style="margin:0 0 12px;color:#475569;font-size:13px;">${escapeHtml(metaBits.join(" · "))}</p>
-    <p style="margin:0 0 14px;font-size:13px;">Footer rows from KPI Targets with Building material / Non-building / Electronics / Rest under Total sales, Collection, and Avg collection days (Rolling 3m). Collection month-end = MTD collected + still-open invoices whose historical pay day falls on/before month-end (overdue open still counts). Category DSO = (category outstanding ÷ category credit sales) × rolling 3m window days. Building material + Non-building = parent; Electronics + Rest = Non-building. Lower collection days is better; higher active customers and 120-day sales are better.</p>
+    <p style="margin:0 0 14px;font-size:13px;">Footer rows from KPI Targets with Building material / Non-building / Electronics / Rest under Total sales, Collection, and Avg collection days (Rolling 3m), plus Riyadh / Dammam / Jeddah under Total sales, Collection, Avg collection days, Active customers, and Active customers sales. Active customers and Avg collection days also list each salesman and the same item categories. Collection month-end = MTD collected + still-open invoices whose historical pay day falls on/before month-end (overdue open still counts). Category and branch DSO = (outstanding ÷ credit sales) × rolling 3m window days. A customer in two branches or categories is counted in each, so those rows are not a split of the company total. Lower collection days is better; higher active customers and 120-day sales are better.</p>
     <table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;font-size:13px;">
       <thead><tr style="background:#0f4c5c;color:#ffffff;">${headerCells}</tr></thead>
       <tbody>${bodyRows || `<tr><td colspan="4" style="padding:12px;border:1px solid #d7e3ea;">No KPI rows.</td></tr>`}</tbody>

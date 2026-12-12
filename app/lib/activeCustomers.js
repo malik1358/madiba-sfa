@@ -26,6 +26,21 @@ import {
   salesmanRowIdentity,
 } from "./salesmanTeamMom.js";
 import { getKsaDateString } from "./workdayActivity.js";
+import {
+  KPI_UPLOAD_SUMMARY_CATEGORY_KEYS,
+  KPI_UPLOAD_SUMMARY_CATEGORY_LABELS,
+  classifyKpiUploadSummaryCategory,
+} from "./kpiUploadSummaryCategories.js";
+import {
+  KPI_UPLOAD_SUMMARY_BRANCH_ALWAYS,
+  KPI_UPLOAD_SUMMARY_BRANCH_LABELS,
+  addBranchAmount,
+  emptyBranchBuckets,
+  kpiUploadSummaryBranchKey,
+  rosterCodeSet,
+  roundBranchBuckets,
+  salesmanInRoster,
+} from "./kpiUploadSummaryDimensions.js";
 
 export const ACTIVE_CUSTOMERS_WINDOW_DAYS = 120;
 
@@ -117,6 +132,70 @@ function addDateSales(salesByDate, dateKey, amount) {
   const value = Number(amount || 0);
   if (!dateKey || !Number.isFinite(value) || value === 0) return;
   salesByDate[dateKey] = Number(salesByDate[dateKey] || 0) + value;
+}
+
+function touchActiveDimension(map, key, label, customerCode, dateKey, countsAsPurchase, netSales) {
+  if (!key) return;
+  if (!map.has(key)) {
+    map.set(key, {
+      key,
+      label: label || key,
+      customers: new Map(),
+      salesByDate: {},
+    });
+  }
+  const bucket = map.get(key);
+  if (countsAsPurchase) addPurchaseDate(bucket.customers, customerCode, dateKey);
+  addDateSales(bucket.salesByDate, dateKey, netSales);
+}
+
+function dimensionHasActivity(row) {
+  return Number(row?.latestCompleteCount || 0) > 0
+    || Number(row?.priorCompleteCount || 0) > 0
+    || Number(row?.currentSales || 0) !== 0
+    || Number(row?.latestCompleteSales || 0) !== 0;
+}
+
+function decorateActiveDimensionMap(map, {
+  seriesMonths,
+  asOfDate,
+  displayMonths,
+  currentMonth,
+  latestCompleteMonth,
+  priorCompleteMonth,
+  alwaysKeys = [],
+  order = null,
+  sortByCount = false,
+} = {}) {
+  const always = new Set(alwaysKeys);
+  const buckets = order
+    ? order.map((key) => map.get(key)).filter(Boolean)
+    : [...map.values()];
+  const rows = buckets.map((bucket) => {
+    const metrics = buildMonthMetricSeries(
+      bucket.customers,
+      bucket.salesByDate,
+      seriesMonths,
+      asOfDate,
+    );
+    return decorateSeriesRow({
+      key: bucket.key,
+      label: bucket.label,
+      monthValues: metrics.counts,
+      monthSales: metrics.sales,
+      displayMonths,
+      currentMonth,
+      latestCompleteMonth,
+      priorCompleteMonth,
+      extra: { customerCount: bucket.customers.size },
+    });
+  }).filter((row) => always.has(row.key) || dimensionHasActivity(row));
+  if (!sortByCount) return rows;
+  return rows.sort((left, right) => {
+    const delta = Number(right.latestCompleteCount || 0) - Number(left.latestCompleteCount || 0);
+    if (delta !== 0) return delta;
+    return String(left.label).localeCompare(String(right.label));
+  });
 }
 
 export function countActiveInDateWindow(customerDates, startDate, endDate) {
@@ -241,17 +320,44 @@ function decorateSeriesRow({
 /**
  * Build the Active Customers report from active_sales-like rows.
  * @param {Array<object>} rows
- * @param {{ teamMembers?: Array<object>, asOfDate?: string, companyOnly?: boolean }} [options]
+ * @param {{ teamMembers?: Array<object>, asOfDate?: string, companyOnly?: boolean, includeDimensions?: boolean, salesmanCodes?: string[]|Set<string> }} [options]
  */
 export function buildActiveCustomersReport(rows = [], options = {}) {
   const asOfDate = salesDateKey(options.asOfDate) || getKsaDateString();
   const teamMembers = Array.isArray(options.teamMembers) ? options.teamMembers : [];
   const companyOnly = Boolean(options.companyOnly);
+  const includeDimensions = Boolean(options.includeDimensions);
+  const branchRoster = includeDimensions ? rosterCodeSet(options.salesmanCodes) : null;
 
   const companyCustomers = new Map();
   const companySalesByDate = {};
   const salesmanBuckets = new Map();
   const teamBuckets = new Map();
+  const dimensionBranches = new Map();
+  const dimensionSalesmen = new Map();
+  const dimensionCategories = new Map();
+  const branchSalesByMonth = {};
+  const customerBranchMix = new Map();
+  const customerBranchMixByMonth = new Map();
+
+  if (includeDimensions) {
+    KPI_UPLOAD_SUMMARY_BRANCH_ALWAYS.forEach((key) => {
+      dimensionBranches.set(key, {
+        key,
+        label: KPI_UPLOAD_SUMMARY_BRANCH_LABELS[key],
+        customers: new Map(),
+        salesByDate: {},
+      });
+    });
+    KPI_UPLOAD_SUMMARY_CATEGORY_KEYS.forEach((key) => {
+      dimensionCategories.set(key, {
+        key,
+        label: KPI_UPLOAD_SUMMARY_CATEGORY_LABELS[key],
+        customers: new Map(),
+        salesByDate: {},
+      });
+    });
+  }
 
   let firstDate = "";
   let lastDate = "";
@@ -274,6 +380,68 @@ export function buildActiveCustomersReport(rows = [], options = {}) {
       addPurchaseDate(companyCustomers, customerCode, dateKey);
     }
     addDateSales(companySalesByDate, dateKey, netSales);
+
+    if (includeDimensions) {
+      const branch = kpiUploadSummaryBranchKey(row.voucher_type, row.voucher_number);
+      touchActiveDimension(
+        dimensionBranches,
+        branch,
+        KPI_UPLOAD_SUMMARY_BRANCH_LABELS[branch] || branch,
+        customerCode,
+        dateKey,
+        countsAsPurchase,
+        netSales,
+      );
+      const itemCategory = classifyKpiUploadSummaryCategory(row);
+      touchActiveDimension(
+        dimensionCategories,
+        itemCategory,
+        KPI_UPLOAD_SUMMARY_CATEGORY_LABELS[itemCategory] || itemCategory,
+        customerCode,
+        dateKey,
+        countsAsPurchase,
+        netSales,
+      );
+      if (itemCategory === "electronics" || itemCategory === "rest") {
+        touchActiveDimension(
+          dimensionCategories,
+          "nonBuilding",
+          KPI_UPLOAD_SUMMARY_CATEGORY_LABELS.nonBuilding,
+          customerCode,
+          dateKey,
+          countsAsPurchase,
+          netSales,
+        );
+      }
+      const salesmanIdentity = salesmanRowIdentity({
+        ...row,
+        label: reportSalesmanLabel(row),
+        category: reportSalesmanLabel(row),
+      });
+      if (shouldListSalesmanRow(salesmanIdentity)) {
+        const salesmanLabel = salesmanIdentity.label || reportSalesmanLabel(row);
+        touchActiveDimension(
+          dimensionSalesmen,
+          salesmanLabel,
+          salesmanLabel,
+          customerCode,
+          dateKey,
+          countsAsPurchase,
+          netSales,
+        );
+      }
+      if (salesmanInRoster(row.salesman_code, branchRoster)) {
+        if (!branchSalesByMonth[month]) branchSalesByMonth[month] = emptyBranchBuckets();
+        branchSalesByMonth[month] = addBranchAmount(branchSalesByMonth[month], branch, netSales);
+        const weight = Math.abs(netSales);
+        const mix = customerBranchMix.get(customerCode) || emptyBranchBuckets();
+        customerBranchMix.set(customerCode, addBranchAmount(mix, branch, weight));
+        if (!customerBranchMixByMonth.has(month)) customerBranchMixByMonth.set(month, new Map());
+        const monthMix = customerBranchMixByMonth.get(month);
+        const monthBuckets = monthMix.get(customerCode) || emptyBranchBuckets();
+        monthMix.set(customerCode, addBranchAmount(monthBuckets, branch, weight));
+      }
+    }
 
     if (companyOnly) continue;
 
@@ -434,6 +602,37 @@ export function buildActiveCustomersReport(rows = [], options = {}) {
   const priorActive = Number(companyRow.latestCompleteCount || 0);
   const priorPriorActive = Number(companyRow.priorCompleteCount || 0);
 
+  const dimensionOptions = {
+    seriesMonths,
+    asOfDate,
+    displayMonths,
+    currentMonth,
+    latestCompleteMonth,
+    priorCompleteMonth,
+  };
+  const dimensions = includeDimensions
+    ? {
+      branches: decorateActiveDimensionMap(dimensionBranches, {
+        ...dimensionOptions,
+        alwaysKeys: KPI_UPLOAD_SUMMARY_BRANCH_ALWAYS,
+        order: [...KPI_UPLOAD_SUMMARY_BRANCH_ALWAYS, "other"],
+      }),
+      salesmen: decorateActiveDimensionMap(dimensionSalesmen, {
+        ...dimensionOptions,
+        sortByCount: true,
+      }),
+      categories: decorateActiveDimensionMap(dimensionCategories, {
+        ...dimensionOptions,
+        alwaysKeys: KPI_UPLOAD_SUMMARY_CATEGORY_KEYS,
+        order: KPI_UPLOAD_SUMMARY_CATEGORY_KEYS,
+      }),
+    }
+    : null;
+  const roundedBranchSales = {};
+  Object.entries(branchSalesByMonth).forEach(([month, buckets]) => {
+    roundedBranchSales[month] = roundBranchBuckets(buckets);
+  });
+
   return {
     windowDays: ACTIVE_CUSTOMERS_WINDOW_DAYS,
     windowMonths: ACTIVE_CUSTOMERS_WINDOW_MONTHS,
@@ -447,6 +646,10 @@ export function buildActiveCustomersReport(rows = [], options = {}) {
     company: companyRow,
     salesmanRows,
     teamRows,
+    dimensions,
+    branchSalesByMonth: includeDimensions ? roundedBranchSales : {},
+    customerBranchMix: includeDimensions ? customerBranchMix : new Map(),
+    customerBranchMixByMonth: includeDimensions ? customerBranchMixByMonth : new Map(),
     summary: {
       currentActive,
       currentSales: Number(companyRow.currentSales || 0),

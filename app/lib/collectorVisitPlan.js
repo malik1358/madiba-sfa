@@ -10,7 +10,8 @@ import {
 
 export const COLLECTOR_VISIT_PLAN_CYCLE_KEY = "collector_visit_plan_cycle_v1";
 export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_email_last_sent_v1";
-export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90";
+export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90-min13";
+export const COLLECTOR_VISIT_MIN_STOPS = 13;
 export const COLLECTOR_VISIT_ZONE_COUNT = 6;
 export const COLLECTOR_VISIT_GAP_DAYS = 8;
 export const COLLECTOR_VISIT_FAR_ZONE_KM = 40;
@@ -524,6 +525,112 @@ export function splitCollectorDay(customersByCode, codes, visitDate) {
   return { stops, held };
 }
 
+function collectorAgingBand(customer) {
+  if (Number(customer?.over90) > 0) return 3;
+  if (Number(customer?.bucket6190) > 0) return 2;
+  if (Number(customer?.bucket3160) > 0) return 1;
+  return 0;
+}
+
+function compareCollectorFillers(visitDate) {
+  const byWait = compareCollectorStops(visitDate);
+  return (left, right) => {
+    const band = collectorAgingBand(right) - collectorAgingBand(left);
+    if (band) return band;
+    return byWait(left, right);
+  };
+}
+
+function centroidOfCodes(codes, customersByCode) {
+  const pinned = (codes || [])
+    .map((code) => customersByCode.get(normalizeCode(code)))
+    .filter((customer) => Number.isFinite(Number(customer?.lat)) && Number.isFinite(Number(customer?.lng)));
+  if (!pinned.length) return null;
+  return {
+    lat: pinned.reduce((sum, customer) => sum + Number(customer.lat), 0) / pinned.length,
+    lng: pinned.reduce((sum, customer) => sum + Number(customer.lng), 0) / pinned.length,
+  };
+}
+
+function assignToNearestZone(customers, centroids) {
+  const groups = (centroids || []).map(() => []);
+  if (!groups.length) return groups;
+  (customers || []).forEach((customer) => {
+    let best = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    centroids.forEach((center, index) => {
+      const dist = center ? distanceKm(customer, center) : Number.POSITIVE_INFINITY;
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        best = index;
+      }
+    });
+    groups[best].push(customer);
+  });
+  return groups;
+}
+
+function takeDueCustomers(stops, candidates, claimed, visitDate, minStops, compare) {
+  const ranked = (candidates || [])
+    .filter((customer) => (
+      customer
+      && !claimed.has(customer.code)
+      && Number(customer.total) > 0
+      && isDueForCollectorVisit(customer, visitDate)
+    ))
+    .sort(compare);
+  ranked.forEach((customer) => {
+    if (stops.length >= minStops) return;
+    claimed.add(customer.code);
+    stops.push({ ...customer, added: true });
+  });
+}
+
+/**
+ * Above-90 customers who are due stay on the day, even when that is already
+ * more than 13. A shorter day is filled from younger customers in the same
+ * zone, 61–90 before 31–60 before under 31. A day that is still short borrows
+ * the nearest unused younger customer from another zone.
+ */
+export function planCollectorDays({
+  days,
+  customersByCode,
+  fillers,
+  minStops = COLLECTOR_VISIT_MIN_STOPS,
+} = {}) {
+  const centroids = (days || []).map((day) => centroidOfCodes(day.customerCodes, customersByCode));
+  const groups = assignToNearestZone(fillers, centroids);
+  const claimed = new Set();
+  return (days || []).map((day, index) => {
+    const split = splitCollectorDay(customersByCode, day.customerCodes, day.date);
+    const stops = [...split.stops];
+    takeDueCustomers(
+      stops,
+      groups[index],
+      claimed,
+      day.date,
+      minStops,
+      compareCollectorFillers(day.date),
+    );
+    if (stops.length < minStops) {
+      const center = centroids[index];
+      const others = groups.flatMap((group, groupIndex) => (groupIndex === index ? [] : group));
+      takeDueCustomers(stops, others, claimed, day.date, minStops, (left, right) => {
+        const dist = distanceKm(left, center) - distanceKm(right, center);
+        if (Math.abs(dist) > 0.05) return dist;
+        return compareCollectorFillers(day.date)(left, right);
+      });
+    }
+    return {
+      ...day,
+      assigned: (day.customerCodes || []).length,
+      stops,
+      held: split.held,
+      due: stops.length,
+    };
+  });
+}
+
 export function collectorDayFingerprint(stops) {
   return (stops || []).map((stop) => `${stop.code}:${Math.round(stop.total || 0)}`).join("|");
 }
@@ -591,6 +698,7 @@ export function buildCollectorVisitPlanEmail({
         Outstanding <strong>SAR ${money(stop.total)}</strong>,
         of which above 90 days <strong>SAR ${money(stop.over90)}</strong>
         (91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
+        ${stop.added ? "<br>Added so this morning reaches 13. The balance above 90 days was not enough in this area." : ""}
       </p>
       <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
         <thead>
@@ -617,15 +725,15 @@ export function buildCollectorVisitPlanEmail({
     : "";
   const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
     <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
-    <p>A customer is on the list when the aging file still has a balance above 90 days. The table shows every invoice still outstanding. People seen or collected in the last 7 days wait. The longest wait is first.</p>
+    <p>Customers above 90 days come first. If fewer than 13 of them are due that morning, younger customers in the same area are added until the list reaches 13. The table shows every invoice still outstanding. People seen or collected in the last 7 days wait. The longest wait is first.</p>
     <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
       <thead>
         <tr style="background:#0f4c5c;color:#fff;">
           <th style="padding:6px 8px;text-align:left;">Day</th>
           <th style="padding:6px 8px;text-align:left;">Zone</th>
-          <th style="padding:6px 8px;text-align:right;">In zone</th>
-          <th style="padding:6px 8px;text-align:right;">Due</th>
+          <th style="padding:6px 8px;text-align:right;">Above 90</th>
+          <th style="padding:6px 8px;text-align:right;">To visit</th>
         </tr>
       </thead>
       <tbody>${weekRows}</tbody>

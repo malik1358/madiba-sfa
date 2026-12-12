@@ -18,9 +18,9 @@ import {
   nextCollectorVisitDate,
   over60FromBuckets,
   over90FromBuckets,
+  planCollectorDays,
   resolveCollectorNightRun,
   resolveCollectorVisitPlanRecipients,
-  splitCollectorDay,
   summarizeCollectorInvoices,
 } from "./collectorVisitPlan.js";
 
@@ -251,6 +251,7 @@ export async function loadCollectorCustomers(admin, asOfDate) {
       total: bucketTotal(buckets) || summary.total,
       over60,
       over90,
+      bucket3160: buckets["31-60"] || 0,
       bucket6190: buckets["61-90"] || 0,
       bucket91120: buckets["91-120"] || 0,
       bucket120: buckets[">120"] || 0,
@@ -271,17 +272,23 @@ export function riyadhCollectorPool(customers) {
   ));
 }
 
-function weekSummary(cycle, byCode) {
-  return (cycle?.days || []).map((day) => {
-    const split = splitCollectorDay(byCode, day.customerCodes, day.date);
-    return {
-      date: day.date,
-      area: day.area,
-      zone: day.zone,
-      assigned: (day.customerCodes || []).length,
-      due: split.stops.length,
-    };
-  });
+export function riyadhCollectorFillers(customers) {
+  return (customers || []).filter((customer) => (
+    customer.branch === "riyadh"
+    && !(customer.over90 > 0)
+    && customer.total > 0
+    && !customer.legal
+  ));
+}
+
+function weekSummary(planned) {
+  return (planned || []).map((day) => ({
+    date: day.date,
+    area: day.area,
+    zone: day.zone,
+    assigned: day.assigned,
+    due: day.due,
+  }));
 }
 
 export async function runCollectorVisitPlanEmail(admin, {
@@ -317,13 +324,17 @@ export async function runCollectorVisitPlanEmail(admin, {
     rebuilt = true;
     if (!dryRun) await writeSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY, cycle);
   }
-  const day = (cycle.days || []).find((entry) => entry.date === date) || cycle.days?.[0];
-  const split = splitCollectorDay(byCode, day?.customerCodes || [], date);
-  const farCodes = new Set(day?.farCodes || []);
-  split.stops.forEach((stop) => {
-    stop.far = farCodes.has(stop.code);
+  const planned = planCollectorDays({
+    days: cycle.days || [],
+    customersByCode: byCode,
+    fillers: riyadhCollectorFillers(loaded.customers),
   });
-  const fingerprint = collectorDayFingerprint(split.stops);
+  const day = planned.find((entry) => entry.date === date) || planned[0];
+  const farCodes = new Set(day?.farCodes || []);
+  (day?.stops || []).forEach((stop) => {
+    if (!stop.added) stop.far = farCodes.has(stop.code);
+  });
+  const fingerprint = collectorDayFingerprint(day?.stops || []);
   const previous = await readSetting(admin, COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY);
   if (!force && !dryRun && previous?.visitDate === date && previous?.fingerprint === fingerprint) {
     return {
@@ -332,7 +343,7 @@ export async function runCollectorVisitPlanEmail(admin, {
       emailed: false,
       reason: "already_sent",
       visitDate: date,
-      stopCount: split.stops.length,
+      stopCount: (day?.stops || []).length,
     };
   }
 
@@ -342,9 +353,9 @@ export async function runCollectorVisitPlanEmail(admin, {
     visitDate: date,
     area: day?.area || "Riyadh",
     zone: day?.zone || "",
-    stops: split.stops,
-    held: split.held,
-    week: weekSummary(cycle, byCode),
+    stops: day?.stops || [],
+    held: day?.held || [],
+    week: weekSummary(planned),
     outstandingAsOf: loaded.uploadDate,
     outsideCycle,
   });
@@ -361,11 +372,11 @@ export async function runCollectorVisitPlanEmail(admin, {
     rebuilt,
     pool: pool.length,
     assigned: (day?.customerCodes || []).length,
-    stopCount: split.stops.length,
-    heldCount: split.held.length,
+    stopCount: (day?.stops || []).length,
+    heldCount: (day?.held || []).length,
     outsideCycle,
     outstandingAsOf: loaded.uploadDate,
-    stops: split.stops.map((stop) => ({
+    stops: (day?.stops || []).map((stop) => ({
       code: stop.code,
       name: stop.name,
       total: stop.total,
@@ -374,7 +385,7 @@ export async function runCollectorVisitPlanEmail(admin, {
       invoices: (stop.invoices || []).length,
       lastVisit: stop.lastVisit || "",
     })),
-    week: weekSummary(cycle, byCode),
+    week: weekSummary(planned),
   };
 
   if (dryRun) {

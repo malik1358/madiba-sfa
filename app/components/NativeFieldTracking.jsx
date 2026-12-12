@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { installNativeFieldTrackingListeners, NATIVE_GPS_STATUS_EVENT } from "../lib/nativeFieldTracking";
+import {
+  installNativeFieldTrackingListeners,
+  NATIVE_GPS_STATUS_EVENT,
+  readNativeGpsStatus,
+} from "../lib/nativeFieldTracking";
 
 export default function NativeFieldTracking() {
   const [status, setStatus] = useState("");
@@ -9,6 +13,7 @@ export default function NativeFieldTracking() {
   useEffect(() => installNativeFieldTrackingListeners(), []);
 
   useEffect(() => {
+    setStatus(readNativeGpsStatus());
     const onStatus = (event) => setStatus(String(event?.detail || ""));
     window.addEventListener(NATIVE_GPS_STATUS_EVENT, onStatus);
     return () => window.removeEventListener(NATIVE_GPS_STATUS_EVENT, onStatus);

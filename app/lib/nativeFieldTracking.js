@@ -34,6 +34,8 @@ export const NATIVE_GPS_STATUS_EVENT = "madiba-native-gps-status";
 
 // On-screen breadcrumb for Android field phones: shows the last native GPS start step
 // (with a Riyadh timestamp) so a single screenshot reveals where startup stopped.
+const NATIVE_GPS_STATUS_STORAGE_KEY = "madiba_native_gps_status";
+
 export function setNativeGpsStatus(text) {
   if (typeof window === "undefined") return;
   const stamp = new Date().toLocaleTimeString("en-GB", {
@@ -42,9 +44,24 @@ export function setNativeGpsStatus(text) {
     minute: "2-digit",
     second: "2-digit",
   });
+  const detail = `${stamp} ${text}`;
+  try {
+    window.sessionStorage.setItem(NATIVE_GPS_STATUS_STORAGE_KEY, detail);
+  } catch {
+    // Ignore storage failures on restricted WebViews.
+  }
   window.dispatchEvent(new CustomEvent(NATIVE_GPS_STATUS_EVENT, {
-    detail: `${stamp} ${text}`,
+    detail,
   }));
+}
+
+export function readNativeGpsStatus() {
+  if (typeof window === "undefined") return "";
+  try {
+    return String(window.sessionStorage.getItem(NATIVE_GPS_STATUS_STORAGE_KEY) || "");
+  } catch {
+    return "";
+  }
 }
 
 async function getNativeGpsTrackerPlugin() {

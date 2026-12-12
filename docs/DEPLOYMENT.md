@@ -273,6 +273,7 @@ Times below are the intent written in the workflow comments. GitHub cron is UTC.
 | `daily-supplier-order-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu | `/api/cron/daily-supplier-order-email` |
 | `outstanding-no-gps-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu | `/api/cron/outstanding-no-gps-email` |
 | `collection-stale-overdue-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu | `/api/cron/collection-stale-overdue-email` |
+| `collector-visit-plan-email.yml` | `0 19 * * *` | 22:00 KSA every night. Thursday skips (Friday off). Friday sends Saturday. Optional URL secret `COLLECTOR_VISIT_PLAN_EMAIL_URL`. Dispatch accepts `date` / `to` / `dryRun` / `force`. | `/api/cron/collector-visit-plan-email` |
 | `daily-receipt-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu. Saturday also sends Thursday | `/api/cron/daily-receipt-email` |
 | `matched-receipt-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu. Saturday also sends Thursday. `maxDuration` 300s; workflow curl `--max-time` 360 | `/api/cron/matched-receipt-email` |
 | `receipts-not-in-tally-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu | `/api/cron/receipts-not-in-tally-email` |

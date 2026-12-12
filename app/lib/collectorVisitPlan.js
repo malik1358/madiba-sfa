@@ -1,0 +1,583 @@
+import { haversineDistanceMeters } from "./homeLocation.js";
+import { isExcludedStaleOverdueSalesman } from "./collectionStaleOverdueEmail.js";
+import {
+  addKsaCalendarDays,
+  getKsaDateString,
+  getKsaDateTimeParts,
+  getKsaWeekdayIndexForDateString,
+  isKsaOrderDay,
+} from "./workdayActivity.js";
+
+export const COLLECTOR_VISIT_PLAN_CYCLE_KEY = "collector_visit_plan_cycle_v1";
+export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_email_last_sent_v1";
+export const COLLECTOR_VISIT_ZONE_COUNT = 6;
+export const COLLECTOR_VISIT_GAP_DAYS = 8;
+export const COLLECTOR_VISIT_FAR_ZONE_KM = 40;
+export const DEFAULT_COLLECTOR_VISIT_PLAN_EMAIL_TO = "ahmed.hadia@noorshukran.com";
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const EASTERN_CITY = /(dammam|khobar|khubar|jubayl|jubail|dhahran|qatif|saih)/i;
+
+function round2(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+function normalizeCode(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+function distanceKm(left, right) {
+  const meters = haversineDistanceMeters(
+    { latitude: left?.lat, longitude: left?.lng },
+    { latitude: right?.lat, longitude: right?.lng },
+  );
+  return meters == null ? Number.POSITIVE_INFINITY : meters / 1000;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function money(value) {
+  return round2(value).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function formatCollectorPlanDate(isoDate) {
+  const match = String(isoDate || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return String(isoDate || "");
+  const weekday = WEEKDAYS[getKsaWeekdayIndexForDateString(isoDate)] || "";
+  return `${weekday} ${Number(match[3])} ${MONTHS[Number(match[2]) - 1]} ${match[1]}`;
+}
+
+export function ksaDateDiffDays(later, earlier) {
+  const end = String(later || "").slice(0, 10);
+  const start = String(earlier || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  const endMs = Date.parse(`${end}T00:00:00Z`);
+  const startMs = Date.parse(`${start}T00:00:00Z`);
+  if (!Number.isFinite(endMs) || !Number.isFinite(startMs)) return null;
+  return Math.round((endMs - startMs) / 86400000);
+}
+
+/** Riyadh field book. Building material, Dammam, and Jeddah stay off this plan. */
+export function collectorVisitBranch(salesman, city = "") {
+  const name = String(salesman || "").toUpperCase();
+  if (isExcludedStaleOverdueSalesman({
+    salesman_name: salesman,
+    current_salesman_code: salesman,
+  })) {
+    return "building-material";
+  }
+  if (name.includes("MOINUD")) return "dammam";
+  if (name.includes("BASHEER") || name.includes("FAWZI")) return "jeddah";
+  if (name.includes("JUNAID") && EASTERN_CITY.test(String(city || ""))) return "dammam";
+  return "riyadh";
+}
+
+export function invoiceOverdueDays(invoice, asOfDate) {
+  const due = String(invoice?.due_date || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
+    const days = ksaDateDiffDays(asOfDate, due);
+    if (days != null) return days;
+  }
+  const invoiceDate = String(invoice?.invoice_date || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
+    const age = ksaDateDiffDays(asOfDate, invoiceDate);
+    if (age != null) return age - 30;
+  }
+  return Number(invoice?.overdue_days) || 0;
+}
+
+export function applyCollectionToInvoices(invoices, amount) {
+  const sorted = [...(invoices || [])].sort((left, right) => (
+    String(left?.invoice_date || "").localeCompare(String(right?.invoice_date || ""))
+    || String(left?.ref_no || "").localeCompare(String(right?.ref_no || ""))
+  ));
+  let remaining = Math.max(0, Number(amount) || 0);
+  return sorted.map((invoice) => {
+    const pending = Math.max(0, Number(invoice?.pending_amount) || 0);
+    if (remaining <= 0 || pending <= 0) {
+      return { ...invoice, pending_amount: round2(pending) };
+    }
+    const used = Math.min(pending, remaining);
+    remaining = round2(remaining - used);
+    return { ...invoice, pending_amount: round2(pending - used) };
+  }).filter((invoice) => invoice.pending_amount > 0.009);
+}
+
+export function collectionAmountSince({ receipts = [], visits = [], uploadDate = "" } = {}) {
+  const cutoff = String(uploadDate || "").slice(0, 10);
+  const freshReceipts = (receipts || []).filter((row) => {
+    const date = String(row?.date || "").slice(0, 10);
+    const type = String(row?.type || "");
+    return Number(row?.amount) > 0
+      && (!cutoff || date > cutoff)
+      && !/credit/i.test(type)
+      && !/^payment\b/i.test(type);
+  });
+  const receiptKeys = new Set(freshReceipts.map((row) => (
+    `${String(row.date).slice(0, 10)}|${round2(row.amount).toFixed(2)}`
+  )));
+  const receiptTotal = freshReceipts.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const visitTotal = (visits || []).reduce((sum, row) => {
+    const date = String(row?.date || "").slice(0, 10);
+    const amount = Number(row?.amount) || 0;
+    if (amount <= 0 || (cutoff && date <= cutoff)) return sum;
+    const key = `${date}|${round2(amount).toFixed(2)}`;
+    if (receiptKeys.has(key)) return sum;
+    return sum + amount;
+  }, 0);
+  return round2(receiptTotal + visitTotal);
+}
+
+export function summarizeCollectorInvoices(invoices, asOfDate) {
+  let total = 0;
+  let over60 = 0;
+  let bucket6190 = 0;
+  let bucket91120 = 0;
+  const open = (invoices || [])
+    .map((invoice) => {
+      const pending = round2(invoice?.pending_amount);
+      const overdueDays = invoiceOverdueDays(invoice, asOfDate);
+      return {
+        refNo: String(invoice?.ref_no || "").trim(),
+        invoiceDate: String(invoice?.invoice_date || "").slice(0, 10),
+        dueDate: String(invoice?.due_date || "").slice(0, 10),
+        pending,
+        overdueDays,
+      };
+    })
+    .filter((invoice) => invoice.pending > 0.009);
+
+  open.forEach((invoice) => {
+    total += invoice.pending;
+    if (invoice.overdueDays > 120) over60 += invoice.pending;
+    else if (invoice.overdueDays > 90) {
+      over60 += invoice.pending;
+      bucket91120 += invoice.pending;
+    } else if (invoice.overdueDays > 60) {
+      over60 += invoice.pending;
+      bucket6190 += invoice.pending;
+    }
+  });
+
+  open.sort((left, right) => right.overdueDays - left.overdueDays || right.pending - left.pending);
+  return {
+    invoices: open,
+    total: round2(total),
+    over60: round2(over60),
+    bucket6190: round2(bucket6190),
+    bucket91120: round2(bucket91120),
+  };
+}
+
+function outcomeBoost(outcome) {
+  const value = String(outcome || "").toUpperCase();
+  if (value.includes("PROMISE")) return 18;
+  if (value.includes("PARTIAL")) return 12;
+  if (value.includes("LATER") || value.includes("COME")) return 6;
+  return 0;
+}
+
+export function collectorPayChanceScore(customer, visitDate) {
+  const days = customer?.lastCollection
+    ? ksaDateDiffDays(visitDate, customer.lastCollection)
+    : null;
+  let score = 0;
+  if (days != null && days >= 8 && days <= 45) score += 35;
+  else if (days != null && days > 45 && days <= 90) score += 22;
+  else if (days != null && days > 90 && days <= 180) score += 10;
+  const over60 = Number(customer?.over60) || 0;
+  if (over60 > 0) {
+    score += Math.round(25 * (Number(customer.bucket6190) || 0) / over60);
+    score += Math.round(12 * (Number(customer.bucket91120) || 0) / over60);
+  }
+  score += outcomeBoost(customer?.lastOutcome);
+  return score;
+}
+
+export function isDueForCollectorVisit(customer, visitDate) {
+  const cutoff = addKsaCalendarDays(visitDate, -COLLECTOR_VISIT_GAP_DAYS);
+  const visitOk = !customer?.lastVisit || customer.lastVisit <= cutoff;
+  const collectionOk = !customer?.lastCollection || customer.lastCollection <= cutoff;
+  return visitOk && collectionOk;
+}
+
+export function compareCollectorStops(visitDate) {
+  return (left, right) => {
+    const waitLeft = left.lastVisit ? ksaDateDiffDays(visitDate, left.lastVisit) : 9999;
+    const waitRight = right.lastVisit ? ksaDateDiffDays(visitDate, right.lastVisit) : 9999;
+    if (waitRight !== waitLeft) return waitRight - waitLeft;
+    const scoreLeft = collectorPayChanceScore(left, visitDate);
+    const scoreRight = collectorPayChanceScore(right, visitDate);
+    if (scoreRight !== scoreLeft) return scoreRight - scoreLeft;
+    return (right.over60 || 0) - (left.over60 || 0);
+  };
+}
+
+function farthestSeeds(points, zoneCount) {
+  const start = points.reduce((best, point) => (
+    point.lat > best.lat || (point.lat === best.lat && point.lng < best.lng) ? point : best
+  ));
+  const seeds = [start];
+  while (seeds.length < zoneCount) {
+    let pick = null;
+    let bestDistance = -1;
+    points.forEach((point) => {
+      if (seeds.some((seed) => seed.code === point.code)) return;
+      const nearest = Math.min(...seeds.map((seed) => distanceKm(point, seed)));
+      if (nearest > bestDistance) {
+        bestDistance = nearest;
+        pick = point;
+      }
+    });
+    if (!pick) break;
+    seeds.push(pick);
+  }
+  return seeds;
+}
+
+function centroidOf(points, assignment, zone) {
+  const members = points.filter((point) => assignment.get(point.code) === zone);
+  if (!members.length) return null;
+  return {
+    lat: members.reduce((sum, point) => sum + point.lat, 0) / members.length,
+    lng: members.reduce((sum, point) => sum + point.lng, 0) / members.length,
+  };
+}
+
+function balanceZones(points, assignment, zoneCount) {
+  const target = Math.ceil(points.length / zoneCount);
+  for (let guard = 0; guard < points.length; guard += 1) {
+    const sizes = Array.from({ length: zoneCount }, () => 0);
+    assignment.forEach((zone) => {
+      sizes[zone] += 1;
+    });
+    let largest = 0;
+    for (let zone = 1; zone < zoneCount; zone += 1) {
+      if (sizes[zone] > sizes[largest]) largest = zone;
+    }
+    if (sizes[largest] <= target) return;
+    const centers = Array.from({ length: zoneCount }, (_, zone) => centroidOf(points, assignment, zone));
+    let move = null;
+    let moveDistance = Number.POSITIVE_INFINITY;
+    points.forEach((point) => {
+      if (assignment.get(point.code) !== largest) return;
+      for (let zone = 0; zone < zoneCount; zone += 1) {
+        if (zone === largest || sizes[zone] >= target || !centers[zone]) continue;
+        const dist = distanceKm(point, centers[zone]);
+        if (dist < moveDistance) {
+          moveDistance = dist;
+          move = { code: point.code, zone };
+        }
+      }
+    });
+    if (!move) return;
+    assignment.set(move.code, move.zone);
+  }
+}
+
+function dominantArea(customers) {
+  const counts = new Map();
+  customers.forEach((customer) => {
+    const area = String(customer.area || customer.city || "").trim();
+    if (!area) return;
+    counts.set(area, (counts.get(area) || 0) + 1);
+  });
+  let best = "";
+  let bestCount = 0;
+  counts.forEach((count, area) => {
+    if (count > bestCount) {
+      best = area;
+      bestCount = count;
+    }
+  });
+  return best || "Riyadh";
+}
+
+export function assignCollectorZones(customers, zoneCount = COLLECTOR_VISIT_ZONE_COUNT) {
+  const byCode = new Map();
+  (customers || []).forEach((customer) => {
+    const code = normalizeCode(customer?.code);
+    if (!code) return;
+    byCode.set(code, { ...customer, code });
+  });
+  const unique = [...byCode.values()];
+  const located = [];
+  const unpinned = [];
+  unique.forEach((customer) => {
+    const lat = Number(customer.lat);
+    const lng = Number(customer.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) located.push({ ...customer, lat, lng });
+    else unpinned.push(customer);
+  });
+
+  if (!located.length) {
+    const label = dominantArea(unpinned);
+    return unpinned.map((customer) => ({ ...customer, zone: 1, far: false, areaLabel: label }));
+  }
+
+  const count = Math.min(zoneCount, located.length);
+  const seeds = farthestSeeds(located, count);
+  const assignment = new Map();
+  located.forEach((point) => {
+    let best = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    seeds.forEach((seed, index) => {
+      const dist = distanceKm(point, seed);
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        best = index;
+      }
+    });
+    assignment.set(point.code, best);
+  });
+  balanceZones(located, assignment, count);
+  const centroids = Array.from({ length: count }, (_, zone) => centroidOf(located, assignment, zone));
+  const order = centroids
+    .map((center, zone) => ({ zone, lat: center?.lat ?? 0, lng: center?.lng ?? 0 }))
+    .sort((left, right) => right.lat - left.lat || left.lng - right.lng);
+  const renumber = new Map(order.map((entry, index) => [entry.zone, index + 1]));
+  const placed = located.map((point) => {
+    const rawZone = assignment.get(point.code);
+    const center = centroids[rawZone];
+    return {
+      ...point,
+      zone: renumber.get(rawZone),
+      far: center ? distanceKm(point, center) > COLLECTOR_VISIT_FAR_ZONE_KM : false,
+    };
+  });
+  const sizes = new Map();
+  placed.forEach((point) => sizes.set(point.zone, (sizes.get(point.zone) || 0) + 1));
+  unpinned.forEach((point) => {
+    let zone = 1;
+    let size = Number.POSITIVE_INFINITY;
+    for (let number = 1; number <= count; number += 1) {
+      const current = sizes.get(number) || 0;
+      if (current < size) {
+        size = current;
+        zone = number;
+      }
+    }
+    sizes.set(zone, (sizes.get(zone) || 0) + 1);
+    placed.push({ ...point, zone, far: false });
+  });
+  const labels = new Map();
+  for (let number = 1; number <= count; number += 1) {
+    labels.set(number, dominantArea(placed.filter((customer) => customer.zone === number)));
+  }
+  return placed.map((customer) => ({
+    ...customer,
+    areaLabel: labels.get(customer.zone) || "Riyadh",
+  }));
+}
+
+export function nextWorkingDates(startDate, count) {
+  const dates = [];
+  let cursor = startDate;
+  while (dates.length < count) {
+    if (isKsaOrderDay(cursor)) dates.push(cursor);
+    cursor = addKsaCalendarDays(cursor, 1);
+  }
+  return dates;
+}
+
+export function nextCollectorVisitDate(now = new Date()) {
+  let cursor = addKsaCalendarDays(getKsaDateString(now), 1);
+  while (!isKsaOrderDay(cursor)) cursor = addKsaCalendarDays(cursor, 1);
+  return cursor;
+}
+
+/**
+ * Night job at 10 PM KSA. A run just after midnight still belongs to the previous evening.
+ * Thursday night does not send, because Friday is off. Friday night sends Saturday.
+ */
+export function resolveCollectorNightRun(now = new Date()) {
+  const today = getKsaDateString(now);
+  const { hour, minute } = getKsaDateTimeParts(now);
+  const minutes = (Number(hour) * 60) + Number(minute);
+  const lateEvening = minutes >= (21 * 60 + 30);
+  const afterMidnight = minutes < 60;
+  if (!lateEvening && !afterMidnight) {
+    return { send: false, visitDate: "", reason: "before_10pm" };
+  }
+  const baseDay = afterMidnight ? addKsaCalendarDays(today, -1) : today;
+  const tomorrow = addKsaCalendarDays(baseDay, 1);
+  if (!isKsaOrderDay(tomorrow)) {
+    return { send: false, visitDate: "", reason: "friday_off" };
+  }
+  return { send: true, visitDate: tomorrow, reason: "" };
+}
+
+export function buildCollectorCycle(customers, startDate, zoneCount = COLLECTOR_VISIT_ZONE_COUNT) {
+  const zoned = assignCollectorZones(customers, zoneCount);
+  const dates = nextWorkingDates(startDate, zoneCount);
+  const byZone = new Map();
+  zoned.forEach((customer) => {
+    if (!byZone.has(customer.zone)) byZone.set(customer.zone, []);
+    byZone.get(customer.zone).push(customer);
+  });
+  const zoneNumbers = [...byZone.keys()].sort((left, right) => left - right);
+  return {
+    startDate,
+    zoneCount,
+    days: dates.map((date, index) => {
+      const zone = zoneNumbers[Math.min(index, Math.max(zoneNumbers.length - 1, 0))] || 1;
+      const members = byZone.get(zone) || [];
+      return {
+        date,
+        zone,
+        area: members[0]?.areaLabel || dominantArea(members),
+        customerCodes: members.map((member) => member.code),
+        farCodes: members.filter((member) => member.far).map((member) => member.code),
+      };
+    }),
+  };
+}
+
+export function cycleCoversDate(cycle, visitDate) {
+  return (cycle?.days || []).some((day) => day.date === visitDate);
+}
+
+export function splitCollectorDay(customersByCode, codes, visitDate) {
+  const stops = [];
+  const held = [];
+  (codes || []).forEach((code) => {
+    const customer = customersByCode.get(normalizeCode(code));
+    if (!customer || !(customer.over60 > 0)) return;
+    if (isDueForCollectorVisit(customer, visitDate)) stops.push(customer);
+    else held.push(customer);
+  });
+  stops.sort(compareCollectorStops(visitDate));
+  return { stops, held };
+}
+
+export function collectorDayFingerprint(stops) {
+  return (stops || []).map((stop) => `${stop.code}:${Math.round(stop.total || 0)}`).join("|");
+}
+
+function isEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+}
+
+export function resolveCollectorVisitPlanRecipients(env = {}, profileEmail = "") {
+  const configured = String(env.COLLECTOR_VISIT_PLAN_EMAIL_TO || "")
+    .split(/[,\s;]+/)
+    .map((value) => value.trim())
+    .filter(isEmail);
+  if (configured.length) return configured;
+  if (isEmail(profileEmail)) return [String(profileEmail).trim()];
+  return [DEFAULT_COLLECTOR_VISIT_PLAN_EMAIL_TO];
+}
+
+function waitLabel(date, visitDate) {
+  if (!date) return "Never";
+  const days = ksaDateDiffDays(visitDate, date);
+  if (days == null) return date;
+  return `${formatCollectorPlanDate(date)} (${days} days)`;
+}
+
+export function buildCollectorVisitPlanEmail({
+  visitDate,
+  area,
+  zone,
+  stops,
+  held,
+  week,
+  outstandingAsOf,
+  outsideCycle,
+}) {
+  const titleDate = formatCollectorPlanDate(visitDate);
+  const stopCount = (stops || []).length;
+  const subject = `Collector visits for ${titleDate} — ${area || "Riyadh"} (${stopCount} stops)`;
+  const weekRows = (week || []).map((day) => `
+    <tr>
+      <td style="padding:6px 8px;border-bottom:1px solid #d9e2e4;">${escapeHtml(formatCollectorPlanDate(day.date))}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #d9e2e4;">${escapeHtml(day.area || "")}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #d9e2e4;text-align:right;">${day.assigned || 0}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #d9e2e4;text-align:right;">${day.due || 0}</td>
+    </tr>`).join("");
+  const stopBlocks = (stops || []).map((stop, index) => {
+    const invoiceRows = (stop.invoices || []).map((invoice) => `
+      <tr>
+        <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;">${escapeHtml(invoice.refNo || "—")}</td>
+        <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;">${escapeHtml(invoice.invoiceDate || "—")}</td>
+        <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;text-align:right;">${invoice.overdueDays}</td>
+        <td style="padding:4px 8px;border-bottom:1px solid #e6eeee;text-align:right;">${money(invoice.pending)}</td>
+      </tr>`).join("");
+    const map = Number.isFinite(Number(stop.lat)) && Number.isFinite(Number(stop.lng))
+      ? ` · <a href="https://maps.google.com/?q=${stop.lat},${stop.lng}">Map</a>`
+      : "";
+    const far = stop.far ? " · Pin is far from this zone — confirm the location before going." : "";
+    return `
+      <h3 style="margin:22px 0 6px;color:#0f4c5c;">${index + 1}. ${escapeHtml(stop.code)} ${escapeHtml(stop.name || "")}</h3>
+      <p style="margin:0 0 8px;color:#334155;">
+        ${escapeHtml(stop.area || stop.city || "Riyadh")} · ${escapeHtml(stop.salesman || "—")}
+        ${map}<br>
+        Last visit: ${escapeHtml(waitLabel(stop.lastVisit, visitDate))}
+        · Last collection: ${escapeHtml(waitLabel(stop.lastCollection, visitDate))}<br>
+        Outstanding <strong>SAR ${money(stop.total)}</strong>,
+        of which above 60 days <strong>SAR ${money(stop.over60)}</strong>${far}
+      </p>
+      <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
+        <thead>
+          <tr style="background:#0f4c5c;color:#fff;">
+            <th style="padding:6px 8px;text-align:left;">Invoice</th>
+            <th style="padding:6px 8px;text-align:left;">Date</th>
+            <th style="padding:6px 8px;text-align:right;">Days over</th>
+            <th style="padding:6px 8px;text-align:right;">Outstanding</th>
+          </tr>
+        </thead>
+        <tbody>${invoiceRows}</tbody>
+      </table>`;
+  }).join("");
+  const heldLines = (held || []).map((customer) => (
+    `${customer.code} ${customer.name || ""} — visit ${customer.lastVisit || "never"}, collection ${customer.lastCollection || "never"}`
+  ));
+  const heldHtml = heldLines.length
+    ? `<h3 style="margin:24px 0 6px;color:#0f4c5c;">In this zone, not tomorrow</h3>
+      <p style="margin:0 0 8px;">Visited or collected in the last 7 days. They stay in this zone and come first once the gap has passed.</p>
+      <ul>${heldLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`
+    : "";
+  const outside = Number(outsideCycle) > 0
+    ? `<p>${outsideCycle} other Riyadh customers above 60 days are not in this 6-day cycle. They join the next cycle.</p>`
+    : "";
+  const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
+    <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
+    <p>A customer is on the list when any invoice is above 60 days. The table shows every invoice still outstanding. People seen or collected in the last 7 days wait. The longest wait is first.</p>
+    <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
+    <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
+      <thead>
+        <tr style="background:#0f4c5c;color:#fff;">
+          <th style="padding:6px 8px;text-align:left;">Day</th>
+          <th style="padding:6px 8px;text-align:left;">Zone</th>
+          <th style="padding:6px 8px;text-align:right;">In zone</th>
+          <th style="padding:6px 8px;text-align:right;">Due</th>
+        </tr>
+      </thead>
+      <tbody>${weekRows}</tbody>
+    </table>
+    ${stopBlocks || "<p>No customer in tomorrow's zone is due. The ones recently visited are listed below.</p>"}
+    ${heldHtml}
+    ${outside}
+  </div>`;
+  const text = [
+    `Collector visits for ${titleDate} — ${area || "Riyadh"} (${stopCount} stops)`,
+    ...(stops || []).map((stop, index) => {
+      const invoices = (stop.invoices || []).map((invoice) => (
+        `  ${invoice.refNo || "—"} ${invoice.invoiceDate || ""} ${invoice.overdueDays} days SAR ${money(invoice.pending)}`
+      )).join("\n");
+      return `${index + 1}. ${stop.code} ${stop.name || ""} | SAR ${money(stop.total)} | above 60 SAR ${money(stop.over60)}\n${invoices}`;
+    }),
+    heldLines.length ? `Not tomorrow:\n${heldLines.join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+  return { subject, html, text };
+}

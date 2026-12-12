@@ -279,13 +279,34 @@ test("electronics pays 0.40% within 35 days and 0.20% within 60 days", () => {
   assert.equal(late.electronics_tier, "late");
 });
 
-test("building material collections earn zero incentive", () => {
+test("building material collections are omitted from incentive rows", () => {
   const invoice = [
     salesLine({
       item_code: "BM1",
       item_name: "Plywood sheet",
       category: "Building Material",
       sales_amount: 1000,
+    }),
+  ];
+  const rows = buildCustomerIncentiveRows({
+    customerCode: "C001",
+    transactions: invoice,
+    receipts: [{ receipt_date: "2026-04-01", amount: 1150, vch_no: "R/9" }],
+    fromDate: "2026-04-01",
+    toDate: "2026-04-30",
+  });
+  assert.deepEqual(rows, []);
+  assert.equal(collectionIncentiveTier(10, { category: "buildingMaterial" }).rate, 0);
+});
+
+test("mixed invoice drops only the building material share", () => {
+  const invoice = [
+    salesLine({ sales_amount: 100 }),
+    salesLine({
+      item_code: "BM1",
+      item_name: "Plywood sheet",
+      category: "Building Material",
+      sales_amount: 900,
     }),
   ];
   const [row] = buildCustomerIncentiveRows({
@@ -295,12 +316,10 @@ test("building material collections earn zero incentive", () => {
     fromDate: "2026-04-01",
     toDate: "2026-04-30",
   });
-  assert.equal(row.building_base, 1000);
+  assert.equal(row.office_base, 100);
   assert.equal(row.other_base, 0);
-  assert.equal(row.building_incentive, 0);
-  assert.equal(row.incentive, 0);
-  assert.equal(row.building_tier, "buildingMaterial");
-  assert.equal(collectionIncentiveTier(10, { category: "buildingMaterial" }).rate, 0);
+  assert.equal(row.base, 100);
+  assert.equal(row.office_incentive, 0.25);
 });
 
 test("Local items share the electronics rates", () => {
@@ -515,13 +534,17 @@ test("beating last month but not the record pays no growth incentive", () => {
   assert.equal(report.salesmen[0].sales_delta, -7000);
 });
 
-test("TRENDYOL and NOON are excluded from the incentive report", () => {
+test("TRENDYOL, NOON, Zia, and Asrar are excluded from the incentive report", () => {
   assert.equal(isExcludedIncentiveSalesman({ salesman_code: "TRENDYOL" }), true);
   assert.equal(isExcludedIncentiveSalesman({ salesman_name: "noon" }), true);
+  assert.equal(isExcludedIncentiveSalesman({ salesman_code: "ZIA" }), true);
+  assert.equal(isExcludedIncentiveSalesman({ salesman_name: "Asrar Ahmed" }), true);
+  assert.equal(isExcludedIncentiveSalesman({ salesman_name: "Ashrar" }), true);
   assert.equal(isExcludedIncentiveSalesman({ salesman_code: "S01", salesman_name: "Ali" }), false);
+  assert.equal(isExcludedIncentiveSalesman({ salesman_name: "Ahmed Nabil" }), false);
   assert.equal(isExcludedIncentiveSalesman({}), false);
 
-  const report = buildSalesmanIncentiveReport({
+  const trendyol = buildSalesmanIncentiveReport({
     month: "2026-04",
     customers: [{
       customerCode: "C001",
@@ -533,8 +556,23 @@ test("TRENDYOL and NOON are excluded from the incentive report", () => {
       receipts: [{ receipt_date: "2026-04-01", amount: 230, vch_no: "R/9" }],
     }],
   });
-  assert.deepEqual(report.salesmen, []);
-  assert.deepEqual(report.rows, []);
+  assert.deepEqual(trendyol.salesmen, []);
+  assert.deepEqual(trendyol.rows, []);
+
+  const zia = buildSalesmanIncentiveReport({
+    month: "2026-04",
+    customers: [{
+      customerCode: "C001",
+      transactions: MIXED_INVOICE.map((row) => ({
+        ...row,
+        salesman_code: "ZIA",
+        salesman_name: "Zia",
+      })),
+      receipts: [{ receipt_date: "2026-04-01", amount: 230, vch_no: "R/9" }],
+    }],
+  });
+  assert.deepEqual(zia.salesmen, []);
+  assert.deepEqual(zia.rows, []);
 });
 
 test("a receipt settles an old invoice regardless of how old the bill is", () => {

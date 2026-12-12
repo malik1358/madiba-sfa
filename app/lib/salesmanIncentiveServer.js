@@ -8,6 +8,7 @@ import {
 import {
   buildSalesmanIncentiveReport,
   incentiveMonthRange,
+  isExcludedIncentiveSalesman,
   parseIncentiveMonth,
   shiftIncentiveMonth,
 } from "./salesmanIncentive.js";
@@ -213,5 +214,6 @@ export async function listIncentiveSalesmen(admin, { month } = {}) {
 
   return [...names.entries()]
     .map(([code, name]) => ({ salesman_code: code, salesman_name: name }))
+    .filter((row) => !isExcludedIncentiveSalesman(row))
     .sort((left, right) => left.salesman_code.localeCompare(right.salesman_code));
 }

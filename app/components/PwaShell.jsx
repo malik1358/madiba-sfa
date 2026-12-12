@@ -30,18 +30,13 @@ export default function PwaShell() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return undefined;
 
+    // Do not register a worker. A controlling worker that calls Response.error()
+    // turns a page navigation into Chrome's net::ERR_FAILED screen.
     navigator.serviceWorker.getRegistrations()
       .then((registrations) => Promise.all(
-        registrations
-          .filter((registration) => {
-            const scriptUrl = registration.active?.scriptURL || registration.installing?.scriptURL || "";
-            return scriptUrl.includes("/sw.js");
-          })
-          .map((registration) => registration.update()),
+        registrations.map((registration) => registration.unregister()),
       ))
       .catch(() => undefined);
-
-    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   }, []);
 
   useEffect(() => {

@@ -45,6 +45,8 @@ The service role is server-only. Losing the scope checks in an API route would e
 - `BuildUpdateWatcher`, PWA shell, native field tracking, morning-attendance redirect, workday time bar, main nav, back button, logout.
 - `AppLanguageProvider` and `AppPopupProvider`.
 
+`PwaShell` does not register a service worker. `public/sw.js` only unregisters itself and deletes its caches. An older worker intercepted document loads and answered a failed `fetch` with `Response.error()`, which Android shows as `net::ERR_FAILED` (“Web page not available”) even when the HTML is being served. Offline visit and collection queues stay in IndexedDB.
+
 `BuildUpdateWatcher` polls `/api/build-info` every minute and reloads to the new build only when the user is not on a form (`app/lib/unsavedEntryGuard.js`). The reload waits while: a page holds `useUnsavedEntryGuard(true)` / `claimUnsavedEntry()`; a `[data-entry-form="open"]` element exists; an editable control is focused; or the user has typed into a control inside a `form`, `[role="dialog"]`, `.moduleModal`, `.moduleFormGrid`, or `[data-entry-form]` and its value still differs from before they started. It reloads once the form is saved and reset, or closed/removed (rechecked every 15 s). Filters (`.moduleBiFilterGrid`, `.moduleExcelColumnFilter`, `data-allow-build-reload="true"`) and search boxes outside forms never hold the reload.
 
 The global and dashboard logout controls share `useLogoutWithDaySummary` (`app/hooks/useLogoutWithDaySummary.js`). Its dialog lets users stay logged in; a missing session token must not trigger sign-out without an explicit logout choice.

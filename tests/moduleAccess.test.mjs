@@ -108,6 +108,19 @@ test("ordered not in sales is open to management report roles and listed in ware
   assert.equal(warehouse.items.some((item) => item.moduleKey === "orderedNotInSales"), true);
 });
 
+test("invoice upload timing is open to management report roles and listed in warehouse", () => {
+  assert.equal(buildModuleAccess({ role: "admin" }).canAccess("invoiceUploadTiming"), true);
+  assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("invoiceUploadTiming"), true);
+  assert.equal(buildModuleAccess({ role: "manager" }).canAccess("invoiceUploadTiming"), true);
+  assert.equal(buildModuleAccess({ role: "invoice-maker" }).canAccess("invoiceUploadTiming"), true);
+  assert.equal(buildModuleAccess({ role: "salesman", salesmanCode: "SM001" }).canAccess("invoiceUploadTiming"), false);
+  assert.equal(moduleLabelForPath("/management/invoice-upload-timing", "en"), "Invoice Upload Timing");
+  assert.equal(localizedModuleLabel("invoiceUploadTiming", "ar"), "توقيت رفع الفواتير");
+  const warehouse = listAccessibleNavGroups(buildModuleAccess({ role: "invoice-maker" }))
+    .find((group) => group.key === "warehouse");
+  assert.equal(warehouse.items.some((item) => item.moduleKey === "invoiceUploadTiming"), true);
+});
+
 test("inter-city stock transfer is open to management report roles and listed in warehouse", () => {
   assert.equal(buildModuleAccess({ role: "admin" }).canAccess("interCityStockTransfer"), true);
   assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("interCityStockTransfer"), true);
@@ -420,6 +433,7 @@ test("invoice makers can view every management report without setup access", () 
       "itemMasterAnalysis",
       "customerMap",
       "orderedNotInSales",
+      "invoiceUploadTiming",
       "interCityStockTransfer",
       "eodStock",
       "gpsMap",

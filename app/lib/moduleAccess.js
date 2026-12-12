@@ -64,6 +64,7 @@ export const MODULES = {
   stockTake: { href: "/management/stock-take", label: "Stock Take" },
   eodStock: { href: "/management/eod-stock", label: "End-of-day Stock" },
   orderedNotInSales: { href: "/management/ordered-not-in-sales", label: "Ordered Not in Sales" },
+  invoiceUploadTiming: { href: "/management/invoice-upload-timing", label: "Invoice Upload Timing" },
   interCityStockTransfer: { href: "/management/inter-city-stock-transfer", label: "Inter-city Stock Transfer" },
   hrEmployees: { href: "/management/hr-employees", label: "HR Employees" },
   hrMonthly: { href: "/management/hr-monthly", label: "HR Monthly Feed" },
@@ -160,7 +161,7 @@ export const NAV_GROUPS = [
   {
     key: "warehouse",
     label: "Warehouse",
-    modules: ["stockTake", "eodStock", "orderedNotInSales", "interCityStockTransfer"],
+    modules: ["stockTake", "eodStock", "orderedNotInSales", "invoiceUploadTiming", "interCityStockTransfer"],
   },
   {
     key: "hr",
@@ -358,6 +359,7 @@ export function buildModuleAccess(context = {}) {
       upload: isAdmin || isManager || isInvoiceMaker,
       eodStock: isAdmin || isManager || isInvoiceMaker,
       orderedNotInSales: hasManagementReportAccess,
+      invoiceUploadTiming: hasManagementReportAccess,
       interCityStockTransfer: hasManagementReportAccess,
       stockTake: stockTakeAccess,
       // HR: admin/report-user/manager open the staff screens (writes are admin|manager only, see hrAccess.js).
@@ -610,6 +612,7 @@ export const MODULE_LABELS = {
   upload: { en: "Imports", ar: "الاستيراد" },
   eodStock: { en: "End-of-day Stock", ar: "مخزون نهاية اليوم" },
   orderedNotInSales: { en: "Ordered Not in Sales", ar: "مطلوب وغير مباع" },
+  invoiceUploadTiming: { en: "Invoice Upload Timing", ar: "توقيت رفع الفواتير" },
   interCityStockTransfer: { en: "Inter-city Stock Transfer", ar: "نقل المخزون بين المدن" },
   stockTake: { en: "Stock Take", ar: "جرد المخزون" },
   hrEmployees: { en: "HR Employees", ar: "موظفو الموارد البشرية" },

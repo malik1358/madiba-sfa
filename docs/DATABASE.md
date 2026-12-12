@@ -239,7 +239,7 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `order_quantity_controls` | Per-customer quantity caps |
 | `role_module_access_v1` | Admin Role Access matrix JSON (`matrix` of role → moduleKey → boolean). No migration; uses existing `system_settings`. |
 | `salesman_visit_plan_snapshot_v1` | Saved visit plan |
-| `collector_visit_plan_cycle_v1` | Six-day Riyadh collector zones (date, area, customer codes, `qualification: over90`). Rebuilt when the next visit date is not in the cycle, or the stored cycle is still the older 60-day book |
+| `collector_visit_plan_cycle_v1` | Six-day Riyadh collector zones for balances above 90 days (date, area, customer codes, `qualification: over90-min13`). Rebuilt when the next visit date is not in the cycle or the stored qualification is older. Younger customers are added at send time so each morning reaches 13 |
 | `collector_visit_plan_email_last_sent_v1` | Last collector night-mail visit date and stop fingerprint, so the same list is not sent twice |
 | `salesman_visit_plan_rebuild_status_v1` | Plan rebuild status |
 | `android_apk_min_version_v1` | Minimum APK |

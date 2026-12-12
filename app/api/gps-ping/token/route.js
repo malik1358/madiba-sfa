@@ -17,6 +17,21 @@ function normalizeRole(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+// Supabase query builders are thenable but do not always expose .catch().
+async function upsertNativeGpsDiag(admin, userId, diag) {
+  try {
+    await admin.from("system_settings").upsert({
+      setting_key: `native_gps_diag:${userId}`,
+      setting_value: JSON.stringify({
+        ...diag,
+        recorded_at: new Date().toISOString(),
+      }),
+    }, { onConflict: "setting_key" });
+  } catch {
+    // Diagnostics must never block token issue.
+  }
+}
+
 export async function POST(request) {
   try {
     if (!supabaseUrl || !serviceKey) {
@@ -54,13 +69,7 @@ export async function POST(request) {
 
     const body = await request.json().catch(() => ({}));
     if (body?.diag && typeof body.diag === "object") {
-      await admin.from("system_settings").upsert({
-        setting_key: `native_gps_diag:${user.id}`,
-        setting_value: JSON.stringify({
-          ...body.diag,
-          recorded_at: new Date().toISOString(),
-        }),
-      }, { onConflict: "setting_key" });
+      await upsertNativeGpsDiag(admin, user.id, body.diag);
       return Response.json({ success: true, diag_saved: true });
     }
 
@@ -81,15 +90,11 @@ export async function POST(request) {
     const continuous = isContinuousGpsUser(user.id);
     const role = normalizeRole(profile?.role);
     if (!continuous && !shouldRequireTransactionGps(role)) {
-      await admin.from("system_settings").upsert({
-        setting_key: `native_gps_diag:${user.id}`,
-        setting_value: JSON.stringify({
-          step: "token_skipped",
-          reason: "role_exempt",
-          role,
-          recorded_at: new Date().toISOString(),
-        }),
-      }, { onConflict: "setting_key" }).catch(() => {});
+      await upsertNativeGpsDiag(admin, user.id, {
+        step: "token_skipped",
+        reason: "role_exempt",
+        role,
+      });
       return Response.json({
         success: true,
         skipped: true,
@@ -114,32 +119,24 @@ export async function POST(request) {
           },
       );
     } catch (signError) {
-      await admin.from("system_settings").upsert({
-        setting_key: `native_gps_diag:${user.id}`,
-        setting_value: JSON.stringify({
-          step: "token_sign_error",
-          continuous,
-          role,
-          error: String(signError?.message || signError),
-          recorded_at: new Date().toISOString(),
-        }),
-      }, { onConflict: "setting_key" }).catch(() => {});
+      await upsertNativeGpsDiag(admin, user.id, {
+        step: "token_sign_error",
+        continuous,
+        role,
+        error: String(signError?.message || signError),
+      });
       throw signError;
     }
 
     const { token, expMs, ksaDate } = signed;
 
-    await admin.from("system_settings").upsert({
-      setting_key: `native_gps_diag:${user.id}`,
-      setting_value: JSON.stringify({
-        step: "token_issued",
-        continuous,
-        role,
-        ksa_date: ksaDate,
-        expires_at: new Date(expMs).toISOString(),
-        recorded_at: new Date().toISOString(),
-      }),
-    }, { onConflict: "setting_key" }).catch(() => {});
+    await upsertNativeGpsDiag(admin, user.id, {
+      step: "token_issued",
+      continuous,
+      role,
+      ksa_date: ksaDate,
+      expires_at: new Date(expMs).toISOString(),
+    });
 
     return Response.json({
       success: true,

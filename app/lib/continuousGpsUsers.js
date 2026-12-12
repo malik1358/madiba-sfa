@@ -3,7 +3,7 @@ export const CONTINUOUS_GPS_USER_IDS = new Set([
   "34cf89cb-7526-498d-b735-d23f8d09496e", // sohail (SM005)
   "00d5223b-348a-429f-ba2e-942250040bf6", // ABDUL REHMAN
   "8eeeffe7-8af7-4326-84cd-267f30921ea0", // FAZLUR RAHMAN
-]);
+].map((id) => id.toLowerCase()));
 
 export const CONTINUOUS_GPS_START_HOUR_KSA = 8;  // 08:00 KSA
 export const CONTINUOUS_GPS_END_HOUR_KSA = 22;   // 22:00 KSA (10:00 PM)

@@ -12,7 +12,7 @@ import {
 } from "../lib/catalogueShareCard";
 import { getSupabaseClient } from "../lib/supabase";
 import {
-  catalogueCardPrice, catalogueFrontPhoto, catalogueItemGroups, catalogueItemsWithPhotos, hasCataloguePrice, normalizeCatalogueCode, validateCataloguePhoto,
+  catalogueCardPrice, catalogueFrontPhoto, catalogueItemGroups, catalogueItemsWithPhotos, hasCataloguePacking, hasCataloguePrice, normalizeCatalogueCode, validateCataloguePhoto,
 } from "../lib/productCatalogue";
 import {
   attachCataloguePhotoUrls, catalogueOfflineNotice, cataloguePhotoIds, cataloguePhotoSyncInFlight,
@@ -36,8 +36,8 @@ import {
   isEodStockQtyOverAvailable,
 } from "../lib/eodStock.js";
 import {
-  buildOrderUnitOptions,
-  orderBaseUnitRate,
+  catalogueBaseUnitRate,
+  catalogueOrderUnitOptions,
   orderQtyInUnit,
   orderQtyToMaster,
   orderRateInUnit,
@@ -508,7 +508,7 @@ export default function ProductCatalogue({
     return String(payload.translatedText || "").trim();
   }
 
-  function pricedShareFields(item, includePrice) {
+  function pricedShareFields(item, includePrice, packing = "") {
     const price = Number(priceList[item.item_code]);
     const hasPrice = hasCataloguePrice(price);
     const qty = Number(quantities[item.item_code] || 0);
@@ -526,9 +526,9 @@ export default function ProductCatalogue({
         }))
         .filter((slab) => slab.rate > 0)
       : [];
-    // Match the on-screen card: master rate is main, with implied lowest-unit rate beside it.
+    // Match the on-screen card: master rate is main; piece rate only when packing is known.
     const baseUnitPrice = includePrice && hasPrice
-      ? orderBaseUnitRate(priced.rate, eodStock?.masterUnits, item.item_code)
+      ? catalogueBaseUnitRate(priced.rate, eodStock?.masterUnits, item.item_code, packing)
       : null;
     return {
       priceAmount: includePrice && hasPrice ? formatMoneyAmount(priced.rate) : "",
@@ -559,7 +559,7 @@ export default function ProductCatalogue({
       sellingUnit: detail.sellingUnit,
       unitArabic,
       includePrice,
-      ...pricedShareFields(item, includePrice),
+      ...pricedShareFields(item, includePrice, detail.packing),
       pricingType,
       region: pricingRegion,
     });
@@ -724,7 +724,7 @@ export default function ProductCatalogue({
             sellingUnit: detail.sellingUnit,
             unitArabic: catalogueShareTextFromDictionary(detail.sellingUnit, dictionary),
             includePrice,
-            ...pricedShareFields(item, includePrice),
+            ...pricedShareFields(item, includePrice, detail.packing),
             pricingType,
             region: pricingRegion,
           });
@@ -958,13 +958,14 @@ export default function ProductCatalogue({
           const availableLabel = formatEodStockAvailableLabel(availableStock, language, qty, eodStock, item.item_code);
           const overStock = isEodStockQtyOverAvailable(qty, availableDisplay);
           const stockCap = enforceEodStockCap ? availableDisplay : null;
-          const unitOptions = buildOrderUnitOptions(eodStock?.masterUnits, item.item_code);
+          const packingKnown = hasCataloguePacking(detail.packing);
+          const unitOptions = catalogueOrderUnitOptions(eodStock?.masterUnits, item.item_code, detail.packing);
           const unit = pickOrderUnit(unitOptions, orderUnitChoice[item.item_code]);
           const perMaster = unit?.perMaster || 1;
           const shownQty = unit ? orderQtyInUnit(qty, perMaster) : qty;
-          // When the card shows the master (carton) rate, also show the implied lowest-unit rate.
-          const baseUnitPrice = hasPrice && (!unit || unit.key === "master")
-            ? orderBaseUnitRate(priced.rate, eodStock?.masterUnits, item.item_code)
+          // Piece rate only when packing is known — never invent from Tally alone.
+          const baseUnitPrice = hasPrice && packingKnown && (!unit || unit.key === "master")
+            ? catalogueBaseUnitRate(priced.rate, eodStock?.masterUnits, item.item_code, detail.packing)
             : null;
           const showLinePricing = hasPrice && (qty > 0 || showCashDiscountRow || showVolumeDiscountRows);
           const cashAmountLabel = !isCashPayment

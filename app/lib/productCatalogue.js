@@ -160,6 +160,11 @@ export function cataloguePacking(item = {}, product = {}, stockItem = {}) {
   return { sellingUnit, packing: parts.join(" · ") };
 }
 
+/** True when the catalogue has a real packing description (sheet AM or stock-take). */
+export function hasCataloguePacking(packing) {
+  return Boolean(String(packing || "").trim());
+}
+
 export function validateCataloguePhoto(file) {
   if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     throw new Error("Choose a JPEG, PNG, or WebP photo.");

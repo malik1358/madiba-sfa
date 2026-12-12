@@ -358,6 +358,24 @@ export function orderBaseUnitRate(masterRate, masterUnits, itemCode) {
 }
 
 /**
+ * Catalogue / guest piece rate only when packing text is known.
+ * Tally masterUnits alone must not invent a per-PC price next to "Pack size not available".
+ */
+export function catalogueBaseUnitRate(masterRate, masterUnits, itemCode, packing) {
+  if (!String(packing || "").trim()) return null;
+  return orderBaseUnitRate(masterRate, masterUnits, itemCode);
+}
+
+/**
+ * Catalogue unit selector only when packing text is known.
+ * Without packing, keep the price-list master unit only (no Pcs/Pack entry).
+ */
+export function catalogueOrderUnitOptions(masterUnits, itemCode, packing) {
+  if (!String(packing || "").trim()) return [];
+  return buildOrderUnitOptions(masterUnits, itemCode);
+}
+
+/**
  * Apply master-unit conversion to an EOD availability snapshot for one item.
  */
 export function resolveEodStockMasterDisplay(availability, itemCode, rawQty) {

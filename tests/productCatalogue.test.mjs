@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { randomUUID } from "node:crypto";
 import {
   catalogueFrontPhoto, catalogueItemsWithPhotos, cataloguePacking, cataloguePageGate, cataloguePermissions, catalogueSheetPacking,
-  clearCatalogueReturn, hasCataloguePrice, isCatalogueProductCode, isVisibleCatalogueItem, readCatalogueReturn, rememberCatalogueReturn, validateCataloguePhoto, MAX_PRODUCT_PHOTO_BYTES,
+  clearCatalogueReturn, hasCataloguePacking, hasCataloguePrice, isCatalogueProductCode, isVisibleCatalogueItem, readCatalogueReturn, rememberCatalogueReturn, validateCataloguePhoto, MAX_PRODUCT_PHOTO_BYTES,
 } from "../app/lib/productCatalogue.js";
 import {
   buildCatalogueShareLines, catalogueShareLatinWords, catalogueShareTextFromDictionary, catalogueShareUnknownWords,
@@ -141,12 +141,15 @@ test("packing label shows the description directly and selling unit is separatel
 
 test("catalogue price row shows lowest-unit rate beside the master-unit price", () => {
   const source = fs.readFileSync(new URL("../app/components/ProductCatalogue.jsx", import.meta.url), "utf8");
-  assert.match(source, /orderBaseUnitRate\(/);
+  assert.match(source, /catalogueBaseUnitRate\(/);
+  assert.match(source, /catalogueOrderUnitOptions\(/);
+  assert.match(source, /hasCataloguePacking\(/);
   assert.match(source, /styles\.baseUnitPrice/);
   assert.match(source, /baseUnitPrice\.rate/);
   assert.match(source, /unit\.key === "master"/);
   assert.match(source, /baseUnitAmount:/);
   assert.match(source, /baseUnitLabel:/);
+  assert.match(source, /packingKnown/);
 });
 
 test("catalogue flags selected cart items missing prices after a pricing change", () => {
@@ -317,6 +320,13 @@ test("packing uses existing Tally selling unit and stock take conversion without
   }), { sellingUnit: "BOX", packing: "120 PCS / CTN · 10 PCS / BOX" });
   assert.deepEqual(cataloguePacking(), { sellingUnit: "", packing: "" });
   assert.deepEqual(cataloguePacking({}, { unit: "CTN" }, { base_uom_pack_size: -1 }), { sellingUnit: "CTN", packing: "" });
+});
+
+test("hasCataloguePacking is false when pack size is unavailable", () => {
+  assert.equal(hasCataloguePacking(""), false);
+  assert.equal(hasCataloguePacking("   "), false);
+  assert.equal(hasCataloguePacking(null), false);
+  assert.equal(hasCataloguePacking("CTN OF 48 PACK OF 24 PC"), true);
 });
 
 test("catalogue photo attachment keys encode item codes for legacy and immutable layouts", () => {

@@ -745,8 +745,9 @@ export default function CustomerOrderLinkPage() {
                 .map((threshold) => ({ threshold, rate: Number(valueSlabs[String(threshold)] || 0) }))
                 .filter((slab) => slab.rate > 0);
               const discounted = priced.rate < item.price - 0.000001;
-              const unitLabel = item.master_unit || t("masterUnit");
-              const unitConv = Number(item.unit_conv) || 0;
+              const packingKnown = Boolean(String(item.packing || "").trim());
+              const unitLabel = (packingKnown && item.master_unit) || t("masterUnit");
+              const unitConv = packingKnown ? (Number(item.unit_conv) || 0) : 0;
               const baseUnitLabel = item.base_unit || t("baseUnit");
               const lowestUnitRate = unitConv > 1
                 ? orderRateInUnit(priced.rate, unitConv)

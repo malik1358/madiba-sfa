@@ -16,6 +16,10 @@ export const COLLECTOR_VISIT_ZONE_COUNT = 6;
 export const COLLECTOR_VISIT_GAP_DAYS = 8;
 export const COLLECTOR_VISIT_FAR_ZONE_KM = 40;
 export const DEFAULT_COLLECTOR_VISIT_PLAN_EMAIL_TO = "ahmed.hadia@noorshukran.com";
+export const COLLECTOR_VISIT_PLAN_COPY_TO = [
+  "sohail.budhiya@noorshukran.com",
+  "fazlur.rahiman@noorshukran.com",
+];
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -646,14 +650,26 @@ function isEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
 }
 
+function uniqueEmails(values) {
+  const seen = new Set();
+  const out = [];
+  for (const value of values) {
+    const email = String(value || "").trim();
+    const key = email.toLowerCase();
+    if (!isEmail(email) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(email);
+  }
+  return out;
+}
+
 export function resolveCollectorVisitPlanRecipients(env = {}, profileEmail = "") {
-  const configured = String(env.COLLECTOR_VISIT_PLAN_EMAIL_TO || "")
-    .split(/[,\s;]+/)
-    .map((value) => value.trim())
-    .filter(isEmail);
+  const configured = uniqueEmails(String(env.COLLECTOR_VISIT_PLAN_EMAIL_TO || "").split(/[,\s;]+/));
   if (configured.length) return configured;
-  if (isEmail(profileEmail)) return [String(profileEmail).trim()];
-  return [DEFAULT_COLLECTOR_VISIT_PLAN_EMAIL_TO];
+  const primary = isEmail(profileEmail)
+    ? String(profileEmail).trim()
+    : DEFAULT_COLLECTOR_VISIT_PLAN_EMAIL_TO;
+  return uniqueEmails([primary, ...COLLECTOR_VISIT_PLAN_COPY_TO]);
 }
 
 function waitLabel(date, visitDate) {

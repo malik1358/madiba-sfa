@@ -8,21 +8,27 @@ import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { resolveAuthSession } from "../../lib/authSession";
-import { LOCAL_REPEAT_ORDER_FILTER_KEYS } from "../../lib/localRepeatOrder.js";
+import {
+  LOCAL_REPEAT_ORDER_CITIES,
+  LOCAL_REPEAT_ORDER_FILTER_KEYS,
+  localRepeatCityLabel,
+} from "../../lib/localRepeatOrder.js";
 import { getSupabaseClient } from "../../lib/supabase";
 import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHead";
 
 const TEXT = {
   title: { en: "Repeat Order (Local)", ar: "طلب تكرار (محلي)" },
   subtitle: {
-    en: "Local items (non-A0) excluding building material. Average monthly sales = max(7d×4, 15d×2, 30d, highest month in last 12 months). Suggest reorder when countrywide stock is below one month of that average.",
-    ar: "الأصناف المحلية (غير A0) باستثناء مواد البناء. متوسط المبيعات الشهري = الأكبر بين (7 أيام×4، 15 يوم×2، 30 يوم، أعلى شهر خلال 12 شهرًا). يُقترح التكرار عندما يكون المخزون أقل من شهر واحد من ذلك المتوسط.",
+    en: "Local items (non-A0) excluding building material, evaluated separately for Riyadh, Dammam, and Jeddah. Average monthly sales for that city = max(7d×4, 15d×2, 30d, highest month in last 12 months). Suggest reorder when that city's stock is below one month of its average. Riyadh stock includes Store/Dukan.",
+    ar: "الأصناف المحلية (غير A0) باستثناء مواد البناء، لكل مدينة على حدة: الرياض والدمام وجدة. متوسط المبيعات الشهري للمدينة = الأكبر بين (7 أيام×4، 15 يوم×2، 30 يوم، أعلى شهر خلال 12 شهرًا). يُقترح التكرار عندما يكون مخزون تلك المدينة أقل من شهر واحد من متوسطها. مخزون الرياض يشمل المتجر.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },
   refresh: { en: "Refresh", ar: "تحديث" },
   showOk: { en: "Show covered items", ar: "إظهار الأصناف المغطاة" },
   hideOk: { en: "Reorder only", ar: "التكرار فقط" },
+  allCities: { en: "All cities", ar: "كل المدن" },
+  city: { en: "City", ar: "المدينة" },
   code: { en: "Item code", ar: "رمز الصنف" },
   item: { en: "Item", ar: "الصنف" },
   category: { en: "Category", ar: "الفئة" },
@@ -35,7 +41,7 @@ const TEXT = {
   peakMonth: { en: "12m peak", ar: "ذروة 12 شهر" },
   average: { en: "Avg monthly", ar: "المتوسط الشهري" },
   source: { en: "Source", ar: "المصدر" },
-  stock: { en: "Stock", ar: "المخزون" },
+  stock: { en: "City stock", ar: "مخزون المدينة" },
   cover: { en: "Cover mo", ar: "التغطية (شهر)" },
   suggest: { en: "Suggest qty", ar: "الكمية المقترحة" },
   total: { en: "Total", ar: "الإجمالي" },
@@ -44,8 +50,8 @@ const TEXT = {
   reorderCount: { en: "Need reorder", ar: "تحتاج تكرار" },
   suggestedTotal: { en: "Suggested qty", ar: "الكمية المقترحة" },
   noRows: {
-    en: "No local non-building-material items are below one month of average sales.",
-    ar: "لا توجد أصناف محلية (غير مواد البناء) أقل من شهر واحد من متوسط المبيعات.",
+    en: "No local non-building-material city-lines are below one month of average sales.",
+    ar: "لا توجد أصناف محلية (غير مواد البناء) في أي مدينة أقل من شهر واحد من متوسط المبيعات.",
   },
   accessDenied: {
     en: "Only admin, manager, or invoice maker can open this report.",
@@ -70,6 +76,7 @@ function formatCover(value) {
 }
 
 function cellValue(row, key) {
+  if (key === "city") return row.cityLabel || localRepeatCityLabel(row.city) || "";
   if (key === "itemCode") return row.itemCode || "";
   if (key === "itemName") return row.itemName || "";
   if (key === "category") return row.category || "";
@@ -97,6 +104,7 @@ export default function LocalRepeatOrderPage() {
   const [accessDenied, setAccessDenied] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [includeOk, setIncludeOk] = useState(false);
+  const [activeCity, setActiveCity] = useState("all");
   const [report, setReport] = useState(null);
 
   const loadReport = useCallback(async () => {
@@ -138,7 +146,12 @@ export default function LocalRepeatOrderPage() {
     void loadReport();
   }, [loadReport]);
 
-  const rows = useMemo(() => (Array.isArray(report?.rows) ? report.rows : []), [report]);
+  const allRows = useMemo(() => (Array.isArray(report?.rows) ? report.rows : []), [report]);
+  const rows = useMemo(() => {
+    if (activeCity === "all") return allRows;
+    return allRows.filter((row) => row.city === activeCity);
+  }, [allRows, activeCity]);
+
   const filterValueOf = useMemo(() => (row, key) => cellValue(row, key), []);
   const { filters, options, visibleRows, setFilter } = useBiExcelFilters(
     rows,
@@ -160,6 +173,14 @@ export default function LocalRepeatOrderPage() {
       averageMonthly: Math.round(averageMonthly * 1000) / 1000,
     };
   }, [visibleRows]);
+
+  const citySummaryBits = useMemo(() => {
+    const byCity = report?.summary?.byCity || {};
+    return LOCAL_REPEAT_ORDER_CITIES.map((city) => {
+      const count = Number(byCity?.[city]?.reorderCount || 0);
+      return `${localRepeatCityLabel(city)} ${count}`;
+    }).join(" · ");
+  }, [report]);
 
   if (!supabaseClient) {
     return (
@@ -211,11 +232,35 @@ export default function LocalRepeatOrderPage() {
                 {t("refresh")}
               </button>
             </div>
+
+            <div className="moduleInlineFilters" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              <button
+                type="button"
+                className={`moduleInlineButton${activeCity === "all" ? " is-active" : ""}`}
+                onClick={() => setActiveCity("all")}
+              >
+                {t("allCities")}
+              </button>
+              {LOCAL_REPEAT_ORDER_CITIES.map((city) => (
+                <button
+                  key={city}
+                  type="button"
+                  className={`moduleInlineButton${activeCity === city ? " is-active" : ""}`}
+                  onClick={() => setActiveCity(city)}
+                >
+                  {localRepeatCityLabel(city)}
+                  {report?.summary?.byCity?.[city]
+                    ? ` (${report.summary.byCity[city].reorderCount})`
+                    : ""}
+                </button>
+              ))}
+            </div>
+
             <p className="moduleHint">
               {t("asOf")}: {report?.asOfDate || "—"}
               {report?.stockDate ? ` · ${t("stockDate")}: ${report.stockDate}` : ""}
               {report?.summary
-                ? ` · ${t("reorderCount")}: ${report.summary.reorderCount} · ${t("suggestedTotal")}: ${formatQty(report.summary.suggestedQtyTotal)}`
+                ? ` · ${t("reorderCount")}: ${report.summary.reorderCount} · ${t("suggestedTotal")}: ${formatQty(report.summary.suggestedQtyTotal)} · ${citySummaryBits}`
                 : ""}
             </p>
             {error ? <p className="moduleHint">{error}</p> : null}
@@ -232,6 +277,7 @@ export default function LocalRepeatOrderPage() {
                 <table className="moduleTable moduleBiTable">
                   <thead>
                     <tr>
+                      <BiExcelHead label={t("city")} filterKey="city" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("code")} filterKey="itemCode" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("item")} filterKey="itemName" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("category")} filterKey="category" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
@@ -251,7 +297,8 @@ export default function LocalRepeatOrderPage() {
                   </thead>
                   <tbody>
                     {visibleRows.map((row) => (
-                      <tr key={row.itemCode}>
+                      <tr key={row.key || `${row.city}-${row.itemCode}`}>
+                        <td>{row.cityLabel || localRepeatCityLabel(row.city)}</td>
                         <td>{row.itemCode}</td>
                         <td>{row.itemName}</td>
                         <td>{row.category}</td>
@@ -276,6 +323,7 @@ export default function LocalRepeatOrderPage() {
                     <tr>
                       <td>{t("total")}</td>
                       <td>{visibleRows.length}</td>
+                      <td />
                       <td />
                       <td />
                       <td />

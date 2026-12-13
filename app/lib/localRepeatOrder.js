@@ -1,18 +1,20 @@
 /**
  * Local-item repeat order suggestions (excludes building material).
  *
+ * Per city (Riyadh, Dammam, Jeddah):
  * Average monthly sales = max(
  *   last 7 days qty × 4,
  *   last 15 days qty × 2,
  *   last 30 days qty,
  *   highest calendar-month qty in the last 12 months
  * )
- * Suggest reorder when countrywide EOD stock falls below that average
- * (target cover = 1 month).
+ * Suggest reorder when that city's EOD stock falls below that average
+ * (target cover = 1 month). City sales come from voucher_type city tokens.
+ * Riyadh stock = warehouse + Store/Dukan. Dammam / Jeddah are warehouse only.
  */
 
 import { monthKeyFromDateKey, salesDateKey } from "./categoryGrowth.js";
-import { isEodStockSectionLabel, roundEodQty } from "./eodStock.js";
+import { eodCityLabel, isEodStockSectionLabel, normalizeEodCity, roundEodQty } from "./eodStock.js";
 import { isLocalProductItemCode } from "./expectedStockedSales.js";
 import { preferItemDisplayName, normalizeReportItemCode } from "./itemReportIdentity.js";
 import { isBuildingMaterialItem } from "./pricePayload.js";
@@ -21,6 +23,8 @@ import { addKsaCalendarDays, getKsaDateString } from "./workdayActivity.js";
 
 export const LOCAL_REPEAT_ORDER_COVER_MONTHS = 1;
 export const LOCAL_REPEAT_ORDER_LOOKBACK_DAYS = 365;
+export const LOCAL_REPEAT_ORDER_CITIES = ["riyadh", "dammam", "jeddah"];
+
 export const LOCAL_REPEAT_ORDER_SALES_SELECT = [
   "item_code",
   "item_name",
@@ -32,6 +36,7 @@ export const LOCAL_REPEAT_ORDER_SALES_SELECT = [
 ].join(",");
 
 export const LOCAL_REPEAT_ORDER_FILTER_KEYS = [
+  "city",
   "itemCode",
   "itemName",
   "category",
@@ -55,6 +60,14 @@ function roundQty(value) {
 
 export function normalizeLocalRepeatItemCode(value) {
   return normalizeReportItemCode(value);
+}
+
+export function localRepeatCityLabel(city) {
+  return eodCityLabel(city) || String(city || "").trim();
+}
+
+export function localRepeatSalesCity(row = {}) {
+  return normalizeEodCity(row?.voucher_type || row?.voucherType || "");
 }
 
 /** Local catalogue codes only (non-A0). Building material and Tally section titles are out. */
@@ -167,10 +180,23 @@ export function localRepeatAverageSourceLabel(source) {
   return "";
 }
 
+function emptySalesBucket(itemCode = "") {
+  return {
+    itemCode,
+    itemName: "",
+    category: "",
+    qty7: 0,
+    qty15: 0,
+    qty30: 0,
+    monthQty: new Map(),
+  };
+}
+
 /**
- * Aggregate trailing sales qty windows and peak calendar month for each local item.
+ * Aggregate trailing sales qty windows and peak calendar month per item×city.
+ * Key = `${itemCode}|${city}`
  */
-export function aggregateLocalRepeatSales(saleRows = [], windows = {}) {
+export function aggregateLocalRepeatSalesByCity(saleRows = [], windows = {}) {
   const {
     toDate = "",
     from7 = "",
@@ -178,21 +204,14 @@ export function aggregateLocalRepeatSales(saleRows = [], windows = {}) {
     from30 = "",
     from12m = "",
   } = windows || {};
-  const byCode = new Map();
+  const byKey = new Map();
 
-  function ensure(code) {
-    let entry = byCode.get(code);
+  function ensure(code, city) {
+    const key = `${code}|${city}`;
+    let entry = byKey.get(key);
     if (!entry) {
-      entry = {
-        itemCode: code,
-        itemName: "",
-        category: "",
-        qty7: 0,
-        qty15: 0,
-        qty30: 0,
-        monthQty: new Map(),
-      };
-      byCode.set(code, entry);
+      entry = { ...emptySalesBucket(code), city, key };
+      byKey.set(key, entry);
     }
     return entry;
   }
@@ -202,11 +221,13 @@ export function aggregateLocalRepeatSales(saleRows = [], windows = {}) {
     const itemName = String(row?.item_name || row?.itemName || "").trim();
     const category = String(row?.category || "").trim();
     if (!isLocalRepeatOrderCandidate({ itemCode: code, itemName, category })) return;
+    const city = localRepeatSalesCity(row);
+    if (!LOCAL_REPEAT_ORDER_CITIES.includes(city)) return;
     const date = salesDateKey(row?.transaction_date || row?.date);
     if (!date || (from12m && date < from12m) || (toDate && date > toDate)) return;
     const qty = localRepeatSaleQty(row);
     if (!qty) return;
-    const entry = ensure(code);
+    const entry = ensure(code, city);
     entry.itemName = preferItemDisplayName(entry.itemName, itemName, code) || entry.itemName;
     if (category && !entry.category) entry.category = category;
     if (!from7 || date >= from7) entry.qty7 = roundQty(entry.qty7 + qty);
@@ -218,7 +239,7 @@ export function aggregateLocalRepeatSales(saleRows = [], windows = {}) {
     }
   });
 
-  byCode.forEach((entry) => {
+  byKey.forEach((entry) => {
     let peak = 0;
     entry.monthQty.forEach((qty) => {
       if (qty > peak) peak = qty;
@@ -230,16 +251,46 @@ export function aggregateLocalRepeatSales(saleRows = [], windows = {}) {
     delete entry.monthQty;
   });
 
-  return byCode;
+  return byKey;
 }
 
 /**
- * Countrywide stock map from EOD rows (Riyadh+Store + Dammam + Jeddah).
- * Store is already folded into Riyadh in buildEodStockAvailability; here we sum
- * city columns from raw dataset rows the same way countryEodStockQty does after fold.
+ * City stock map from EOD rows.
+ * Riyadh = warehouse + Store/Dukan. Dammam / Jeddah = that city only.
+ * Key = `${itemCode}|${city}`
  */
-export function countryStockByItemFromEodRows(stockRows = []) {
-  const byCode = new Map();
+export function cityStockByItemFromEodRows(stockRows = []) {
+  const byKey = new Map();
+
+  function touch(code, city, qty, meta = {}) {
+    if (!LOCAL_REPEAT_ORDER_CITIES.includes(city)) return;
+    const amount = Math.max(0, roundQty(qty));
+    const key = `${code}|${city}`;
+    const existing = byKey.get(key) || {
+      itemCode: code,
+      city,
+      itemName: "",
+      category: "",
+      unit: "",
+      stockQty: 0,
+      warehouseQty: 0,
+      storeQty: 0,
+    };
+    existing.stockQty = roundQty(existing.stockQty + amount);
+    if (city === "riyadh") {
+      if (meta.part === "warehouse") {
+        existing.warehouseQty = roundQty(existing.warehouseQty + amount);
+      } else if (meta.part === "store") {
+        existing.storeQty = roundQty(existing.storeQty + amount);
+      }
+    }
+    existing.itemName = preferItemDisplayName(existing.itemName, meta.itemName || "", code)
+      || existing.itemName;
+    if (meta.category && !existing.category) existing.category = meta.category;
+    if (meta.unit && !existing.unit) existing.unit = meta.unit;
+    byKey.set(key, existing);
+  }
+
   (stockRows || []).forEach((row) => {
     const code = normalizeLocalRepeatItemCode(row?.itemCode || row?.item_code);
     const itemName = String(row?.itemName || row?.item_name || "").trim();
@@ -247,32 +298,126 @@ export function countryStockByItemFromEodRows(stockRows = []) {
     if (!code) return;
     if (isEodStockSectionLabel(code) || isEodStockSectionLabel(itemName)) return;
     const cities = row?.cities && typeof row.cities === "object" ? row.cities : {};
+    const unit = String(row?.unit || "").trim();
+    const meta = { itemName, category, unit };
     const riyadh = Math.max(0, roundQty(cities?.riyadh?.qty ?? row?.riyadh ?? 0));
     const dammam = Math.max(0, roundQty(cities?.dammam?.qty ?? row?.dammam ?? 0));
     const jeddah = Math.max(0, roundQty(cities?.jeddah?.qty ?? row?.jeddah ?? 0));
     const store = Math.max(0, roundQty(cities?.store?.qty ?? row?.store ?? 0));
-    // Countrywide Available = Riyadh + Store + Dammam + Jeddah (Store is Riyadh-region).
-    const stockQty = roundQty(riyadh + store + dammam + jeddah);
-    const existing = byCode.get(code) || {
-      itemCode: code,
+    touch(code, "riyadh", riyadh, { ...meta, part: "warehouse" });
+    touch(code, "riyadh", store, { ...meta, part: "store" });
+    touch(code, "dammam", dammam, meta);
+    touch(code, "jeddah", jeddah, meta);
+  });
+
+  return byKey;
+}
+
+/** @deprecated Use cityStockByItemFromEodRows. Kept for older imports. */
+export function countryStockByItemFromEodRows(stockRows = []) {
+  const byCode = new Map();
+  cityStockByItemFromEodRows(stockRows).forEach((entry) => {
+    const existing = byCode.get(entry.itemCode) || {
+      itemCode: entry.itemCode,
       itemName: "",
       category: "",
       unit: "",
       stockQty: 0,
     };
-    existing.stockQty = roundQty(existing.stockQty + stockQty);
-    existing.itemName = preferItemDisplayName(existing.itemName, itemName, code) || existing.itemName;
-    if (category && !existing.category) existing.category = category;
-    const unit = String(row?.unit || "").trim();
-    if (unit && !existing.unit) existing.unit = unit;
-    byCode.set(code, existing);
+    existing.stockQty = roundQty(existing.stockQty + Number(entry.stockQty || 0));
+    existing.itemName = preferItemDisplayName(existing.itemName, entry.itemName, entry.itemCode)
+      || existing.itemName;
+    if (entry.category && !existing.category) existing.category = entry.category;
+    if (entry.unit && !existing.unit) existing.unit = entry.unit;
+    byCode.set(entry.itemCode, existing);
   });
   return byCode;
 }
 
+/** @deprecated Use aggregateLocalRepeatSalesByCity. */
+export function aggregateLocalRepeatSales(saleRows = [], windows = {}) {
+  const byCode = new Map();
+  aggregateLocalRepeatSalesByCity(saleRows, windows).forEach((entry) => {
+    const existing = byCode.get(entry.itemCode) || emptySalesBucket(entry.itemCode);
+    existing.itemName = preferItemDisplayName(existing.itemName, entry.itemName, entry.itemCode)
+      || existing.itemName;
+    if (entry.category && !existing.category) existing.category = entry.category;
+    existing.qty7 = roundQty(existing.qty7 + entry.qty7);
+    existing.qty15 = roundQty(existing.qty15 + entry.qty15);
+    existing.qty30 = roundQty(existing.qty30 + entry.qty30);
+    existing.peakMonth12m = roundQty(Math.max(existing.peakMonth12m || 0, entry.peakMonth12m || 0));
+    byCode.set(entry.itemCode, existing);
+  });
+  return byCode;
+}
+
+function buildRowFromParts({
+  code,
+  city,
+  sales,
+  stock,
+  categoryByCode,
+  includeOk,
+}) {
+  const itemName = preferItemDisplayName(
+    sales?.itemName || "",
+    stock?.itemName || "",
+    code,
+  ) || code;
+  const categoryFromMap = categoryByCode instanceof Map
+    ? String(categoryByCode.get(code) || "").trim()
+    : "";
+  const category = String(
+    sales?.category || stock?.category || categoryFromMap || "",
+  ).trim();
+  if (!isLocalRepeatOrderCandidate({ itemCode: code, itemName, category })) return null;
+
+  const stockQty = roundQty(Math.max(0, stock?.stockQty || 0));
+  const qty7 = roundQty(Math.max(0, sales?.qty7 || 0));
+  const qty15 = roundQty(Math.max(0, sales?.qty15 || 0));
+  const qty30 = roundQty(Math.max(0, sales?.qty30 || 0));
+  const peakMonth12m = roundQty(Math.max(0, sales?.peakMonth12m || 0));
+  const average = resolveLocalRepeatAverageMonthly({
+    qty7,
+    qty15,
+    qty30,
+    peakMonth12m,
+  });
+  if (!(average.averageMonthly > 0)) return null;
+
+  const needsReorder = localRepeatNeedsReorder(stockQty, average.averageMonthly);
+  if (!includeOk && !needsReorder) return null;
+
+  return {
+    key: `${code}|${city}`,
+    city,
+    cityLabel: localRepeatCityLabel(city),
+    itemCode: code,
+    itemName,
+    category,
+    unit: String(stock?.unit || "").trim(),
+    warehouseQty: roundQty(Math.max(0, stock?.warehouseQty || 0)),
+    storeQty: roundQty(Math.max(0, stock?.storeQty || 0)),
+    qty7,
+    qty15,
+    qty30,
+    marker7: average.marker7,
+    marker15: average.marker15,
+    marker30: average.marker30,
+    peakMonth12m: average.peakMonth12m,
+    averageMonthly: average.averageMonthly,
+    averageSource: average.averageSource,
+    averageSourceLabel: localRepeatAverageSourceLabel(average.averageSource),
+    stockQty,
+    coverMonths: localRepeatCoverMonths(stockQty, average.averageMonthly),
+    suggestedQty: localRepeatSuggestedQty(stockQty, average.averageMonthly),
+    needsReorder,
+  };
+}
+
 /**
- * Build repeat-order rows. By default only lines that need a reorder.
- * Pass includeOk=true to also keep local non-BM items with average > 0 that are covered.
+ * Build city-wise repeat-order rows. By default only lines that need a reorder.
+ * Pass includeOk=true to also keep covered city lines with average > 0.
  */
 export function buildLocalRepeatOrderReport({
   stockRows = [],
@@ -282,72 +427,54 @@ export function buildLocalRepeatOrderReport({
   stockDate = "",
   fileName = "",
   includeOk = false,
+  city = "",
 } = {}) {
   const windows = resolveLocalRepeatOrderWindows({ now });
-  const salesByCode = aggregateLocalRepeatSales(saleRows, windows);
-  const stockByCode = countryStockByItemFromEodRows(stockRows);
-  const codes = new Set([...salesByCode.keys(), ...stockByCode.keys()]);
+  const salesByKey = aggregateLocalRepeatSalesByCity(saleRows, windows);
+  const stockByKey = cityStockByItemFromEodRows(stockRows);
+  const keys = new Set([...salesByKey.keys(), ...stockByKey.keys()]);
+  const cityFilter = String(city || "").trim().toLowerCase();
   const rows = [];
 
-  codes.forEach((code) => {
-    const sales = salesByCode.get(code);
-    const stock = stockByCode.get(code);
-    const itemName = preferItemDisplayName(
-      sales?.itemName || "",
-      stock?.itemName || "",
+  keys.forEach((key) => {
+    const [code, rowCity] = String(key).split("|");
+    if (!code || !LOCAL_REPEAT_ORDER_CITIES.includes(rowCity)) return;
+    if (cityFilter && cityFilter !== rowCity) return;
+    const built = buildRowFromParts({
       code,
-    ) || code;
-    const categoryFromMap = categoryByCode instanceof Map
-      ? String(categoryByCode.get(code) || "").trim()
-      : "";
-    const category = String(
-      sales?.category || stock?.category || categoryFromMap || "",
-    ).trim();
-    if (!isLocalRepeatOrderCandidate({ itemCode: code, itemName, category })) return;
-
-    const stockQty = roundQty(Math.max(0, stock?.stockQty || 0));
-    const qty7 = roundQty(Math.max(0, sales?.qty7 || 0));
-    const qty15 = roundQty(Math.max(0, sales?.qty15 || 0));
-    const qty30 = roundQty(Math.max(0, sales?.qty30 || 0));
-    const peakMonth12m = roundQty(Math.max(0, sales?.peakMonth12m || 0));
-    const average = resolveLocalRepeatAverageMonthly({
-      qty7,
-      qty15,
-      qty30,
-      peakMonth12m,
+      city: rowCity,
+      sales: salesByKey.get(key),
+      stock: stockByKey.get(key),
+      categoryByCode,
+      includeOk,
     });
-    if (!(average.averageMonthly > 0)) return;
-
-    const needsReorder = localRepeatNeedsReorder(stockQty, average.averageMonthly);
-    if (!includeOk && !needsReorder) return;
-
-    const suggestedQty = localRepeatSuggestedQty(stockQty, average.averageMonthly);
-    rows.push({
-      itemCode: code,
-      itemName,
-      category,
-      unit: String(stock?.unit || "").trim(),
-      qty7,
-      qty15,
-      qty30,
-      marker7: average.marker7,
-      marker15: average.marker15,
-      marker30: average.marker30,
-      peakMonth12m: average.peakMonth12m,
-      averageMonthly: average.averageMonthly,
-      averageSource: average.averageSource,
-      averageSourceLabel: localRepeatAverageSourceLabel(average.averageSource),
-      stockQty,
-      coverMonths: localRepeatCoverMonths(stockQty, average.averageMonthly),
-      suggestedQty,
-      needsReorder,
-    });
+    if (built) rows.push(built);
   });
 
   rows.sort((a, b) => {
     if (a.needsReorder !== b.needsReorder) return a.needsReorder ? -1 : 1;
     if (b.suggestedQty !== a.suggestedQty) return b.suggestedQty - a.suggestedQty;
+    if (a.city !== b.city) return a.city.localeCompare(b.city);
     return a.itemCode.localeCompare(b.itemCode);
+  });
+
+  const byCity = {};
+  LOCAL_REPEAT_ORDER_CITIES.forEach((cityKey) => {
+    const cityRows = rows.filter((row) => row.city === cityKey);
+    const reorderRows = cityRows.filter((row) => row.needsReorder);
+    byCity[cityKey] = {
+      city: cityKey,
+      cityLabel: localRepeatCityLabel(cityKey),
+      rows: cityRows,
+      summary: {
+        itemCount: cityRows.length,
+        reorderCount: reorderRows.length,
+        suggestedQtyTotal: roundQty(
+          reorderRows.reduce((sum, row) => sum + Number(row.suggestedQty || 0), 0),
+        ),
+        okCount: cityRows.length - reorderRows.length,
+      },
+    };
   });
 
   const reorderRows = rows.filter((row) => row.needsReorder);
@@ -361,11 +488,19 @@ export function buildLocalRepeatOrderReport({
     fileName: String(fileName || "").trim(),
     windows,
     coverMonthsTarget: LOCAL_REPEAT_ORDER_COVER_MONTHS,
+    cities: LOCAL_REPEAT_ORDER_CITIES,
+    byCity,
     summary: {
       itemCount: rows.length,
       reorderCount: reorderRows.length,
       suggestedQtyTotal,
       okCount: rows.length - reorderRows.length,
+      byCity: Object.fromEntries(
+        LOCAL_REPEAT_ORDER_CITIES.map((cityKey) => [
+          cityKey,
+          byCity[cityKey].summary,
+        ]),
+      ),
     },
     rows,
   };

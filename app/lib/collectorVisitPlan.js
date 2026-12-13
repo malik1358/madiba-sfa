@@ -456,6 +456,13 @@ export function nextCollectorVisitDate(now = new Date()) {
   return cursor;
 }
 
+/** The on-screen plan opens on today. Friday opens on Saturday. */
+export function collectorScreenVisitDate(now = new Date()) {
+  const today = getKsaDateString(now);
+  if (isKsaOrderDay(today)) return today;
+  return nextCollectorVisitDate(now);
+}
+
 /**
  * Night job at 10 PM KSA. A run just after midnight still belongs to the previous evening.
  * Thursday night does not send, because Friday is off. Friday night sends Saturday.

@@ -65,30 +65,64 @@ export function readNativeGpsStatus() {
 }
 
 let cachedNativeGpsPlugin = null;
+let lastNativePluginLoadError = null;
+
+function getInjectedCapacitor() {
+  if (typeof window === "undefined") return null;
+  return window.Capacitor || null;
+}
+
+function isAndroidCapacitorRuntime(Capacitor) {
+  if (typeof window !== "undefined" && window.androidBridge) return true;
+  try {
+    if (Capacitor?.getPlatform?.() === "android") return true;
+    if (Capacitor?.isNativePlatform?.()) return true;
+  } catch {
+    // Ignore bridge probing errors.
+  }
+  return false;
+}
 
 async function getNativeGpsTrackerPlugin() {
-  // Only cache a successful handle. An early null (bridge not ready yet) used to be
-  // cached forever, so start later reported "native plugin missing" even on a good APK.
+  // Only cache a successful handle. An early null must not stick forever.
   if (cachedNativeGpsPlugin) return cachedNativeGpsPlugin;
+  lastNativePluginLoadError = null;
   try {
-    const { Capacitor, registerPlugin } = await withTimeout(
-      import("@capacitor/core"),
-      5000,
-      "CAPACITOR_IMPORT_TIMEOUT",
-    );
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+    // Prefer the WebView-injected global. A fresh ESM Capacitor singleton can miss
+    // PluginHeaders / androidBridge during Next.js chunk load.
+    await withTimeout(import("@capacitor/core"), 5000, "CAPACITOR_IMPORT_TIMEOUT").catch(() => null);
+    const Capacitor = getInjectedCapacitor();
+    if (!Capacitor) {
+      lastNativePluginLoadError = "no_window_capacitor";
       return null;
     }
-    // Do not gate on isPluginAvailable(): MainActivity-registered plugins can report
-    // false until the bridge is ready, and a false result was being cached as missing.
-    const plugin = registerPlugin("NativeGpsTracker");
-    if (!plugin || typeof plugin.start !== "function") {
+    if (!isAndroidCapacitorRuntime(Capacitor)) {
+      lastNativePluginLoadError = `not_android_runtime platform=${String(Capacitor.getPlatform?.() || "unknown")}`;
       return null;
     }
+    const registerPlugin = Capacitor.registerPlugin;
+    if (typeof registerPlugin !== "function") {
+      lastNativePluginLoadError = "no_registerPlugin";
+      return null;
+    }
+    const available = typeof Capacitor.isPluginAvailable === "function"
+      ? Capacitor.isPluginAvailable("NativeGpsTracker")
+      : null;
+    const headers = Array.isArray(Capacitor.PluginHeaders)
+      ? Capacitor.PluginHeaders.map((h) => h?.name).filter(Boolean)
+      : [];
+    const plugin = registerPlugin.call(Capacitor, "NativeGpsTracker");
+    if (!plugin) {
+      lastNativePluginLoadError = `register_returned_null available=${available} headers=${headers.join(",") || "none"}`;
+      return null;
+    }
+    // Capacitor proxies expose methods via Proxy get; avoid typeof checks that can lie.
     cachedNativeGpsPlugin = plugin;
+    lastNativePluginLoadError = null;
     return cachedNativeGpsPlugin;
   } catch (err) {
-    setNativeGpsStatus(`plugin load error: ${String(err?.message || err).slice(0, 80)}`);
+    lastNativePluginLoadError = String(err?.message || err).slice(0, 120);
+    setNativeGpsStatus(`plugin load error: ${lastNativePluginLoadError.slice(0, 80)}`);
     return null;
   }
 }
@@ -210,12 +244,21 @@ async function startNativeAndroidGpsService(userId) {
 
   setNativeGpsStatus("loading native plugin");
   const plugin = await withTimeout(getNativeGpsTrackerPlugin(), 8000, "PLUGIN_LOAD_TIMEOUT").catch((err) => {
-    setNativeGpsStatus(`plugin load timeout: ${String(err?.message || err).slice(0, 80)}`);
+    lastNativePluginLoadError = String(err?.message || err).slice(0, 120);
+    setNativeGpsStatus(`plugin load timeout: ${lastNativePluginLoadError.slice(0, 80)}`);
     return null;
   });
   if (!plugin) {
-    setNativeGpsStatus("native plugin missing");
-    await reportNativeGpsDiag(session.access_token, { step: "no_plugin" });
+    const reason = lastNativePluginLoadError || "native plugin missing";
+    setNativeGpsStatus(`native plugin missing: ${reason.slice(0, 80)}`);
+    await reportNativeGpsDiag(session.access_token, {
+      step: "no_plugin",
+      reason,
+      pluginHeaders: typeof window !== "undefined" && Array.isArray(window.Capacitor?.PluginHeaders)
+        ? window.Capacitor.PluginHeaders.map((h) => h?.name).filter(Boolean)
+        : [],
+      hasAndroidBridge: typeof window !== "undefined" && Boolean(window.androidBridge),
+    });
     return false;
   }
 
@@ -252,8 +295,9 @@ async function startNativeAndroidGpsService(userId) {
 export async function isNativeAndroidPlatform() {
   if (typeof window === "undefined") return false;
   try {
-    const { Capacitor } = await import("@capacitor/core");
-    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
+    await import("@capacitor/core").catch(() => null);
+    const Capacitor = getInjectedCapacitor();
+    return isAndroidCapacitorRuntime(Capacitor);
   } catch {
     return false;
   }

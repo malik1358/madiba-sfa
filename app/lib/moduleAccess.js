@@ -26,6 +26,7 @@ export const MODULES = {
   mySalesInvoices: { href: "/management/my-sales-invoices", label: "My Sales Invoices" },
   myCollections: { href: "/management/my-collections", label: "My Customer Collections" },
   paymentCollections: { href: "/management/payment-collections", label: "Payment Collections" },
+  collectorVisitPlan: { href: "/management/collector-visit-plan", label: "Collector Visit Plan" },
   collectionRemarkImport: { href: "/management/collection-remark-import", label: "Import Collection Remarks" },
   collectionReport: { href: "/management/collection-report", label: "Collection Report" },
   collectionStaleOverdue: { href: "/management/collection-stale-overdue", label: "Stale Overdue Collections" },
@@ -97,6 +98,7 @@ export const NAV_GROUPS = [
     label: "Collections",
     modules: [
       "paymentCollections",
+      "collectorVisitPlan",
       "collectionRemarkImport",
       "myCollections",
       "collectionReport",
@@ -319,6 +321,7 @@ export function buildModuleAccess(context = {}) {
       // Legacy /management/my-collections path stays available via canAccessPath.
       myCollections: false,
       paymentCollections: isAdmin || isManager || isCollector || isInvoiceMaker || (isSalesman && !isCollector),
+      collectorVisitPlan: hasManagementReportAccess || isCollector,
       collectionRemarkImport: isAdmin || isManager,
       collectionReport: hasManagementReportAccess || isCollector,
       collectionStaleOverdue: hasManagementReportAccess,
@@ -578,6 +581,7 @@ export const MODULE_LABELS = {
   mySalesInvoices: { en: "My Sales Invoices", ar: "فواتير المبيعات" },
   myCollections: { en: "My Customer Collections", ar: "تحصيلات عملائي" },
   paymentCollections: { en: "Payment Collections", ar: "التحصيلات" },
+  collectorVisitPlan: { en: "Collector Visit Plan", ar: "خطة زيارات المحصل" },
   collectionRemarkImport: { en: "Import Collection Remarks", ar: "استيراد ملاحظات التحصيل" },
   collectionReport: { en: "Collection Report", ar: "تقرير التحصيل" },
   collectionStaleOverdue: { en: "Stale Overdue Collections", ar: "تحصيلات متأخرة راكدة" },
@@ -657,7 +661,7 @@ export const PINNED_MODULE_KEYS = {
   "report-user": ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
   manager: ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
   salesman: ["myDay", "customerAudit", "newOrder", "paymentCollections", "monthlyAttendance"],
-  collector: ["paymentCollections", "collectionReport", "receiptsNotInTally", "dailyVisitReport", "userActivity", "monthlyAttendance"],
+  collector: ["collectorVisitPlan", "paymentCollections", "collectionReport", "receiptsNotInTally", "dailyVisitReport", "userActivity", "monthlyAttendance"],
   "invoice-maker": ["customerAudit", "pendingOrders", "upload", "paymentCollections"],
   "product-promoter": ["myDay", "customerAudit", "newOrder", "gpsMap", "promoterCoverage"],
 };

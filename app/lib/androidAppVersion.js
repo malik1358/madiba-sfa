@@ -13,13 +13,18 @@ const NATIVE_GPS_MESSAGE_AR = "إصدار MADIBA SFA الحالي قديم. اض
 
 async function hasNativeGpsTrackerPlugin() {
   try {
-    const { Capacitor, registerPlugin } = await import("@capacitor/core");
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return false;
-    // Prefer registerPlugin over isPluginAvailable: local MainActivity plugins can
-    // briefly report unavailable while the bridge starts.
-    if (Capacitor.isPluginAvailable("NativeGpsTracker")) return true;
-    const plugin = registerPlugin("NativeGpsTracker");
-    return Boolean(plugin && typeof plugin.start === "function");
+    await import("@capacitor/core").catch(() => null);
+    const Capacitor = typeof window !== "undefined" ? window.Capacitor : null;
+    if (!Capacitor) return false;
+    const platform = String(Capacitor.getPlatform?.() || "");
+    const native = Boolean(window.androidBridge) || Capacitor.isNativePlatform?.() || platform === "android";
+    if (!native) return false;
+    if (typeof Capacitor.isPluginAvailable === "function" && Capacitor.isPluginAvailable("NativeGpsTracker")) {
+      return true;
+    }
+    // Fall back to native PluginHeaders from the Android bridge.
+    const headers = Array.isArray(Capacitor.PluginHeaders) ? Capacitor.PluginHeaders : [];
+    return headers.some((h) => h?.name === "NativeGpsTracker");
   } catch {
     return false;
   }

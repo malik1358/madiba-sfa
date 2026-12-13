@@ -285,6 +285,29 @@ export function isCollectionOnlyAccess({ role, salesmanCode, collectionOnlyMetad
     || /^CL\d+$/i.test(String(salesmanCode || "").trim());
 }
 
+/**
+ * Field heads who supervise the collector and must see the same Collections
+ * screens the collector sees (still role `salesman`, e.g. Sohail SM005).
+ */
+export const COLLECTOR_BOSS_SALESMAN_CODES = ["SM005"];
+
+/** Modules every collector can open; bosses of collectors get these too. */
+export const COLLECTOR_VISIBLE_MODULE_KEYS = [
+  "collectorVisitPlan",
+  "paymentCollections",
+  "collectionReport",
+  "receiptsNotInTally",
+  "dailyVisitReport",
+  "userActivity",
+  "workingHours",
+  "monthlyAttendance",
+];
+
+export function isCollectorBossAccess(context = {}) {
+  const code = String(context.salesmanCode || context.salesman_code || "").trim().toUpperCase();
+  return COLLECTOR_BOSS_SALESMAN_CODES.includes(code);
+}
+
 export function buildModuleAccess(context = {}) {
   const role = normalizeAccessRole(context.role);
   const collectionOnly = isCollectionOnlyAccess(context);
@@ -294,7 +317,9 @@ export function buildModuleAccess(context = {}) {
   const isInvoiceMaker = isInvoiceMakerRole(role);
   const isProductPromoter = isProductPromoterRole(role);
   const isCollector = collectionOnly;
+  const isCollectorBoss = !isCollector && isCollectorBossAccess(context);
   const hasManagementReportAccess = canViewManagementReports(role);
+  const seesCollectorModules = isCollector || isCollectorBoss || hasManagementReportAccess;
   const isFieldSales = isSalesman || isManager || isAdmin || isInvoiceMaker || isProductPromoter;
   const stockTakeAccess = isAdmin || Boolean(context.stockTakeAccess);
 
@@ -303,6 +328,7 @@ export function buildModuleAccess(context = {}) {
     salesmanCode: String(context.salesmanCode || "").trim(),
     salesmanName: String(context.salesmanName || "").trim(),
     collectionOnly: isCollector,
+    collectorBoss: isCollectorBoss,
     hasManagementPanel: isAdmin || isManager || isInvoiceMaker || isCollector,
     modules: {
       dashboard: true,
@@ -321,16 +347,16 @@ export function buildModuleAccess(context = {}) {
       // Legacy /management/my-collections path stays available via canAccessPath.
       myCollections: false,
       paymentCollections: isAdmin || isManager || isCollector || isInvoiceMaker || (isSalesman && !isCollector),
-      collectorVisitPlan: hasManagementReportAccess || isCollector,
+      collectorVisitPlan: seesCollectorModules,
       collectionRemarkImport: isAdmin || isManager,
-      collectionReport: hasManagementReportAccess || isCollector,
+      collectionReport: seesCollectorModules,
       collectionStaleOverdue: hasManagementReportAccess,
-      receiptsNotInTally: hasManagementReportAccess || isCollector,
-      dailyVisitReport: hasManagementReportAccess || isCollector || isSalesman,
+      receiptsNotInTally: seesCollectorModules,
+      dailyVisitReport: seesCollectorModules || isSalesman,
       potentialSalesTargets: hasManagementReportAccess || (isSalesman && !isCollector),
-      userActivity: hasManagementReportAccess || isCollector,
-      workingHours: hasManagementReportAccess || isCollector,
-      monthlyAttendance: hasManagementReportAccess || isCollector || (isSalesman && !isCollector),
+      userActivity: seesCollectorModules,
+      workingHours: seesCollectorModules,
+      monthlyAttendance: seesCollectorModules || (isSalesman && !isCollector),
       businessDashboard: hasManagementReportAccess || (isSalesman && !isCollector),
       salesRaw: hasManagementReportAccess,
       returnsAboveSales: hasManagementReportAccess,
@@ -507,6 +533,23 @@ function applyRoleModuleMatrixOverrides(access, context = {}) {
   // Field salesmen always keep Business Intelligence (API still team-scopes sales-only, no GP).
   if (roleKey === "salesman" && Object.prototype.hasOwnProperty.call(access.modules, "businessDashboard")) {
     access.modules.businessDashboard = true;
+  }
+
+  // Collectors always keep Collector Visit Plan (Role Access cannot hide tonight's list).
+  if (roleKey === "collector" || isCollectionOnlyAccess(context)) {
+    if (Object.prototype.hasOwnProperty.call(access.modules, "collectorVisitPlan")) {
+      access.modules.collectorVisitPlan = true;
+    }
+  }
+
+  // Boss of the collector (Sohail SM005) keeps the same Collections screens the collector sees.
+  if (isCollectorBossAccess(context) && !isCollectionOnlyAccess(context)) {
+    access.collectorBoss = true;
+    for (const moduleKey of COLLECTOR_VISIBLE_MODULE_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(access.modules, moduleKey)) {
+        access.modules[moduleKey] = true;
+      }
+    }
   }
 
   // Per-user stock-take flag still grants Stock Take even when the role matrix is off.

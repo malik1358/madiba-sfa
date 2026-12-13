@@ -522,6 +522,13 @@ test("collector visit plan stays on for collectors even when Role Access turns i
 
 test("Sohail (collector boss SM005) sees the same Collections screens as the collector", () => {
   assert.equal(isCollectorBossAccess({ salesmanCode: "SM005" }), true);
+  assert.equal(isCollectorBossAccess({ salesmanCode: "SOHAL" }), true);
+  assert.equal(isCollectorBossAccess({ salesmanName: "Sohail Budhiya" }), true);
+  assert.equal(isCollectorBossAccess({ salesmanName: "SOHAL" }), true);
+  assert.equal(isCollectorBossAccess({
+    userId: "34cf89cb-7526-498d-b735-d23f8d09496e",
+  }), true);
+  assert.equal(isCollectorBossAccess({ email: "sohail.budhiya@noorshukran.com" }), true);
   assert.equal(isCollectorBossAccess({ salesmanCode: "PARVEZ" }), false);
   const sohail = buildModuleAccess({ role: "salesman", salesmanCode: "SM005" });
   assert.equal(sohail.collectorBoss, true);
@@ -531,6 +538,20 @@ test("Sohail (collector boss SM005) sees the same Collections screens as the col
   assert.equal(sohail.canAccess("myDay"), true);
   assert.equal(sohail.canAccess("potentialSalesTargets"), true);
   assert.equal(sohail.canAccess("collectionRemarkImport"), false);
+
+  const byNameOnly = buildModuleAccess({
+    role: "salesman",
+    salesmanCode: "X",
+    salesmanName: "SOHAL",
+  });
+  assert.equal(byNameOnly.canAccess("collectorVisitPlan"), true);
+
+  const byUserId = buildModuleAccess({
+    role: "salesman",
+    salesmanCode: "X",
+    userId: "34cf89cb-7526-498d-b735-d23f8d09496e",
+  });
+  assert.equal(byUserId.canAccess("collectorVisitPlan"), true);
 
   const matrix = buildDefaultRoleModuleMatrix();
   for (const moduleKey of COLLECTOR_VISIBLE_MODULE_KEYS) {

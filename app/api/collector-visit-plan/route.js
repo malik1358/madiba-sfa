@@ -27,7 +27,7 @@ export async function GET(request) {
 
     const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select("role,is_active,salesman_code")
+      .select("role,is_active,salesman_code,salesman_name,email,report_email")
       .eq("id", user.id)
       .single();
     if (profileError) throw profileError;
@@ -39,6 +39,9 @@ export async function GET(request) {
     const access = buildModuleAccess({
       role: profile?.role,
       salesmanCode: profile?.salesman_code,
+      salesmanName: profile?.salesman_name,
+      userId: user.id,
+      email: user.email || profile?.email || profile?.report_email || "",
       collectionOnlyMetadata: Boolean(
         user.user_metadata?.collection_only || user.app_metadata?.collection_only,
       ),

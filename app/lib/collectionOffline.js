@@ -52,6 +52,11 @@ export function buildOptimisticLatestCollection(row, {
     remark_english: remarkEnglish || "",
     summary_text: summaryText || "",
     pending_sync: true,
+    // Funds Received is not in Tally until the receipt register catches up.
+    tally_posting_status: (
+      Number(amountReceived || 0) > 0
+      && (String(visitOutcome || "").trim() === "FUNDS_RECEIVED" || !String(visitOutcome || "").trim())
+    ) ? "pending" : null,
   };
 }
 

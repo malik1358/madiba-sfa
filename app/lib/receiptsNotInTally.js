@@ -401,3 +401,122 @@ export function selectRecentReceiptsMissingFromTally({
     missingTotal: missing.reduce((sum, visit) => sum + toNumber(visit.amount_received), 0),
   };
 }
+
+function isFundsReceivedVisit(visit) {
+  const amount = toNumber(visit?.amount_received);
+  const outcome = String(visit?.visit_outcome || "").trim();
+  return amount > 0 && (outcome === "FUNDS_RECEIVED" || !outcome);
+}
+
+function flattenReceiptRowsByCustomer(receiptsByCustomer) {
+  const rows = [];
+  if (!(receiptsByCustomer instanceof Map)) return rows;
+  for (const list of receiptsByCustomer.values()) {
+    if (Array.isArray(list)) rows.push(...list);
+  }
+  return rows;
+}
+
+/**
+ * Soft-match Funds Received visits to the Tally receipt register and return
+ * visitId → "posted" | "pending". Near-duplicate app saves inherit the kept
+ * visit's status so Last 3 Visits can badge every visible row.
+ */
+export function buildCollectionVisitTallyPostingStatusMap({
+  appVisits = [],
+  tallyReceipts = [],
+  windowDays = DEFAULT_DATE_WINDOW_DAYS,
+  amountTolerance = RECEIPT_AMOUNT_TOLERANCE,
+  duplicateWithinMinutes = DUPLICATE_VISIT_MINUTES,
+} = {}) {
+  const statusById = new Map();
+  const fundsVisits = (Array.isArray(appVisits) ? appVisits : []).filter(isFundsReceivedVisit);
+  if (fundsVisits.length === 0) return statusById;
+
+  const reconciliation = reconcileAppReceiptsToTally({
+    appVisits: fundsVisits,
+    tallyReceipts,
+    windowDays,
+    amountTolerance,
+    duplicateWithinMinutes,
+  });
+
+  reconciliation.matched.forEach((row) => {
+    const id = String(row?.visit?.id || "").trim();
+    if (id) statusById.set(id, "posted");
+  });
+  reconciliation.missingInTally.forEach((visit) => {
+    const id = String(visit?.id || "").trim();
+    if (id) statusById.set(id, "pending");
+  });
+  reconciliation.duplicatesDropped.forEach((dup) => {
+    const id = String(dup?.id || "").trim();
+    const parentId = String(dup?.duplicateOf || "").trim();
+    if (!id || !parentId) return;
+    const parentStatus = statusById.get(parentId);
+    if (parentStatus) statusById.set(id, parentStatus);
+  });
+
+  return statusById;
+}
+
+function annotateVisitWithTallyPostingStatus(visit, statusById) {
+  if (!visit || typeof visit !== "object") return visit;
+  if (!isFundsReceivedVisit(visit)) {
+    return { ...visit, tally_posting_status: null };
+  }
+  if (visit.pending_sync) {
+    return { ...visit, tally_posting_status: "pending" };
+  }
+  const id = String(visit.id || "").trim();
+  const status = id ? (statusById.get(id) || "pending") : "pending";
+  return { ...visit, tally_posting_status: status };
+}
+
+/**
+ * Stamp each queue record's latest_collection / collection_history with
+ * tally_posting_status for Funds Received visits (posted when soft-matched to
+ * receipt_register_dataset_v1, otherwise pending).
+ */
+export function attachTallyPostingStatusToCollectionRecords(records, receiptsByCustomer = new Map()) {
+  const list = Array.isArray(records) ? records : [];
+  if (list.length === 0) return list;
+
+  const appVisits = [];
+  list.forEach((record) => {
+    const history = Array.isArray(record?.collection_history) ? record.collection_history : [];
+    const visits = history.length > 0
+      ? history
+      : (record?.latest_collection ? [record.latest_collection] : []);
+    visits.forEach((visit) => {
+      if (!visit || !isFundsReceivedVisit(visit)) return;
+      appVisits.push({
+        ...visit,
+        customer_code: visit.customer_code || record.customer_code || "",
+        customer_name: visit.customer_name || record.customer_name || "",
+      });
+    });
+  });
+
+  const statusById = buildCollectionVisitTallyPostingStatusMap({
+    appVisits,
+    tallyReceipts: flattenReceiptRowsByCustomer(receiptsByCustomer),
+  });
+
+  return list.map((record) => {
+    const history = Array.isArray(record?.collection_history)
+      ? record.collection_history.map((visit) => annotateVisitWithTallyPostingStatus(visit, statusById))
+      : record?.collection_history;
+    let latest = record?.latest_collection
+      ? annotateVisitWithTallyPostingStatus(record.latest_collection, statusById)
+      : null;
+    if (latest && Array.isArray(history) && history[0] && String(history[0].id || "") === String(latest.id || "")) {
+      latest = history[0];
+    }
+    return {
+      ...record,
+      collection_history: history,
+      latest_collection: latest,
+    };
+  });
+}

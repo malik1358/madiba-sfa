@@ -6,6 +6,7 @@ import {
   resolveInvoiceDays,
   toNumber,
 } from "./outstanding.js";
+import { attachTallyPostingStatusToCollectionRecords } from "./receiptsNotInTally.js";
 
 const SALES_SELECT = [
   "transaction_date",
@@ -271,9 +272,10 @@ export async function enrichCollectionRecordsWithAvgDays(admin, records, {
     loadSalesRowsByCustomer(admin, customerCodes),
   ]);
 
-  return attachAvgDaysToPayToRecords(list, {
+  const withAvgDays = attachAvgDaysToPayToRecords(list, {
     salesByCustomer,
     receiptsByCustomer,
     todayIso,
   });
+  return attachTallyPostingStatusToCollectionRecords(withAvgDays, receiptsByCustomer);
 }

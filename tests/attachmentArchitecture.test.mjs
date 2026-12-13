@@ -266,6 +266,7 @@ test("an optimistic offline visit never shows the previous visit's attachments",
   assert.equal(optimistic.receipt_attachment_id, null);
   assert.equal(optimistic.has_receipt_copy, false);
   assert.equal(optimistic.pending_sync, true);
+  assert.equal(optimistic.tally_posting_status, "pending");
 });
 
 test("invoice readers prefer invoiceAttachmentId and fall back to invoiceFilePath", async () => {

@@ -216,6 +216,8 @@ const TEXT = {
   noDueAsPerCustomer: { en: "No due according to customer", ar: "لا توجد استحقاقات حسب العميل" },
   outcomeTransferLegal: { en: "Transfer to legal", ar: "تحويل إلى القانوني" },
   amountReceived: { en: "Amount Received", ar: "المبلغ المستلم" },
+  tallyPosted: { en: "Posted", ar: "مرحّل" },
+  tallyPending: { en: "Pending", ar: "معلّق" },
   modeOfReceipt: { en: "Mode of Receipt", ar: "طريقة الاستلام" },
   nextVisit: { en: "Next Visit", ar: "الزيارة القادمة" },
   remarkArabic: { en: "Remark (Arabic)", ar: "ملاحظة بالعربية" },
@@ -692,6 +694,40 @@ function formatVisitHistoryItem(visit, t) {
   const outcome = formatOutcomeLabel(visit?.visit_outcome || visit?.payment_status, t);
   const amount = Number(visit?.amount_received || 0);
   return `${savedAt} | ${outcome} | ${t("amountReceived")}: ${formatMoney(amount)}`;
+}
+
+function resolveVisitTallyPostingStatus(visit) {
+  const status = String(visit?.tally_posting_status || "").trim().toLowerCase();
+  if (status === "posted" || status === "pending") return status;
+  if (visit?.pending_sync) {
+    const amount = Number(visit?.amount_received || 0);
+    const outcome = String(visit?.visit_outcome || "").trim();
+    if (amount > 0 && (outcome === "FUNDS_RECEIVED" || !outcome)) return "pending";
+  }
+  return "";
+}
+
+function renderVisitTallyPostingBadge(visit, t) {
+  const status = resolveVisitTallyPostingStatus(visit);
+  if (!status) return null;
+  const isPosted = status === "posted";
+  return (
+    <span
+      className={isPosted ? "collectionVisitPostedBadge" : "collectionVisitPendingBadge"}
+      title={isPosted ? t("tallyPosted") : t("tallyPending")}
+    >
+      {isPosted ? t("tallyPosted") : t("tallyPending")}
+    </span>
+  );
+}
+
+function renderVisitHistoryLine(visit, t) {
+  return (
+    <>
+      {formatVisitHistoryItem(visit, t)}
+      {renderVisitTallyPostingBadge(visit, t)}
+    </>
+  );
 }
 
 function normalizeSalesmanKey(value) {
@@ -3570,15 +3606,15 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                   <div className="moduleHint" style={{ marginBottom: "12px" }}>
                                     <strong>{t("lastThreeVisits")}</strong>
                                     {row.collection_history.map((visit, index) => (
-                                      <div key={`${row.customer_code || key}-visit-${visit.saved_at || index}`} style={{ marginTop: index === 0 ? "8px" : "4px" }}>
-                                        {formatVisitHistoryItem(visit, t)}
+                                      <div key={`${row.customer_code || key}-visit-${visit.id || visit.saved_at || index}`} style={{ marginTop: index === 0 ? "8px" : "4px" }}>
+                                        {renderVisitHistoryLine(visit, t)}
                                       </div>
                                     ))}
                                     {renderCollectionCopyLinks(row.latest_collection)}
                                   </div>
                                 ) : row.latest_collection ? (
                                   <div className="moduleHint" style={{ marginBottom: "12px" }}>
-                                    {formatVisitHistoryItem(row.latest_collection, t)}
+                                    {renderVisitHistoryLine(row.latest_collection, t)}
                                     {renderCollectionCopyLinks(row.latest_collection)}
                                   </div>
                                 ) : <div className="moduleHint" style={{ marginBottom: "12px" }}>{t("noLatestVisit")}</div>}

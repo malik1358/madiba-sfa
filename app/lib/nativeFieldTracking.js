@@ -64,31 +64,31 @@ export function readNativeGpsStatus() {
   }
 }
 
-let cachedNativeGpsPlugin = undefined;
+let cachedNativeGpsPlugin = null;
 
 async function getNativeGpsTrackerPlugin() {
-  if (cachedNativeGpsPlugin !== undefined) return cachedNativeGpsPlugin;
+  // Only cache a successful handle. An early null (bridge not ready yet) used to be
+  // cached forever, so start later reported "native plugin missing" even on a good APK.
+  if (cachedNativeGpsPlugin) return cachedNativeGpsPlugin;
   try {
-    setNativeGpsStatus("importing capacitor");
     const { Capacitor, registerPlugin } = await withTimeout(
       import("@capacitor/core"),
       5000,
       "CAPACITOR_IMPORT_TIMEOUT",
     );
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
-      cachedNativeGpsPlugin = null;
       return null;
     }
-    setNativeGpsStatus("checking NativeGpsTracker");
-    if (!Capacitor.isPluginAvailable("NativeGpsTracker")) {
-      cachedNativeGpsPlugin = null;
+    // Do not gate on isPluginAvailable(): MainActivity-registered plugins can report
+    // false until the bridge is ready, and a false result was being cached as missing.
+    const plugin = registerPlugin("NativeGpsTracker");
+    if (!plugin || typeof plugin.start !== "function") {
       return null;
     }
-    cachedNativeGpsPlugin = registerPlugin("NativeGpsTracker");
+    cachedNativeGpsPlugin = plugin;
     return cachedNativeGpsPlugin;
   } catch (err) {
     setNativeGpsStatus(`plugin load error: ${String(err?.message || err).slice(0, 80)}`);
-    cachedNativeGpsPlugin = null;
     return null;
   }
 }

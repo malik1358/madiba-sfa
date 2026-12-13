@@ -1,7 +1,7 @@
 import { isAtMadibaStore } from "./madibaStoreLocation.js";
 import { hydrateOutstandingInvoices, OUTSTANDING_DATASET_KEY } from "./outstanding.js";
 import { getKsaDateString } from "./workdayActivity.js";
-import { isEmailConfigured, sendEmail } from "./mailer.js";
+import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
 import {
   COLLECTOR_VISIT_PLAN_CYCLE_KEY,
   COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY,
@@ -454,7 +454,7 @@ export async function runCollectorVisitPlanEmail(admin, {
   if (dryRun) {
     return { ...summary, emailed: false, dryRun: true, to: recipients };
   }
-  if (!isEmailConfigured(env)) {
+  if (!isEmailConfigured(getMailerConfig(env))) {
     return { ...summary, success: false, emailed: false, reason: "email_not_configured" };
   }
   await sendEmail({

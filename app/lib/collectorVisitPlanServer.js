@@ -13,6 +13,7 @@ import {
   buildCollectorVisitPlanEmail,
   collectionAmountSince,
   collectorDayFingerprint,
+  collectorScreenVisitDate,
   collectorVisitBranch,
   cycleNeedsRebuild,
   nextCollectorVisitDate,
@@ -281,6 +282,88 @@ export function riyadhCollectorFillers(customers) {
   ));
 }
 
+function markFarStops(planned) {
+  (planned || []).forEach((day) => {
+    const farCodes = new Set(day?.farCodes || []);
+    (day.stops || []).forEach((stop) => {
+      if (!stop.added) stop.far = farCodes.has(stop.code);
+    });
+  });
+}
+
+function slimCollectorStop(stop) {
+  return {
+    code: stop.code,
+    name: stop.name || "",
+    area: stop.area || "",
+    city: stop.city || "",
+    salesman: stop.salesman || "",
+    lat: Number.isFinite(Number(stop.lat)) ? Number(stop.lat) : null,
+    lng: Number.isFinite(Number(stop.lng)) ? Number(stop.lng) : null,
+    far: Boolean(stop.far),
+    added: Boolean(stop.added),
+    lastVisit: stop.lastVisit || "",
+    lastCollection: stop.lastCollection || "",
+    total: Number(stop.total) || 0,
+    over90: Number(stop.over90) || 0,
+    invoices: (stop.invoices || []).map((invoice) => ({
+      refNo: invoice.refNo || "",
+      invoiceDate: invoice.invoiceDate || "",
+      overdueDays: Number(invoice.overdueDays) || 0,
+      pending: Number(invoice.pending) || 0,
+    })),
+  };
+}
+
+async function assembleCollectorVisitPlan(admin, date, { persistCycle = false, now = new Date() } = {}) {
+  const loaded = await loadCollectorCustomers(admin, date);
+  const pool = riyadhCollectorPool(loaded.customers);
+  const byCode = new Map(pool.map((customer) => [customer.code, customer]));
+  let cycle = await readSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY);
+  let rebuilt = false;
+  if (cycleNeedsRebuild(cycle, date)) {
+    cycle = {
+      ...buildCollectorCycle(pool, date, COLLECTOR_VISIT_ZONE_COUNT),
+      qualification: COLLECTOR_VISIT_PLAN_QUALIFICATION,
+      builtAt: now.toISOString(),
+      outstandingAsOf: loaded.uploadDate,
+    };
+    rebuilt = true;
+    if (persistCycle) await writeSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY, cycle);
+  }
+  const planned = planCollectorDays({
+    days: cycle.days || [],
+    customersByCode: byCode,
+    fillers: riyadhCollectorFillers(loaded.customers),
+  });
+  markFarStops(planned);
+  return { loaded, pool, cycle, planned, rebuilt };
+}
+
+export async function loadCollectorVisitPlanView(admin, { now = new Date(), visitDate = "" } = {}) {
+  const today = getKsaDateString(now);
+  const requested = String(visitDate || "").trim();
+  const date = requested || collectorScreenVisitDate(now);
+  const { loaded, planned } = await assembleCollectorVisitPlan(admin, date, { persistCycle: false, now });
+  const selected = planned.find((day) => day.date === date) || planned[0];
+  return {
+    success: true,
+    visitDate: selected?.date || date,
+    today,
+    outstandingAsOf: loaded.uploadDate,
+    area: selected?.area || "",
+    zone: selected?.zone ?? null,
+    week: planned.map((day) => ({
+      date: day.date,
+      area: day.area || "",
+      zone: day.zone,
+      assigned: day.assigned,
+      due: day.due,
+      stops: (day.stops || []).map(slimCollectorStop),
+    })),
+  };
+}
+
 function weekSummary(planned) {
   return (planned || []).map((day) => ({
     date: day.date,
@@ -309,31 +392,11 @@ export async function runCollectorVisitPlanEmail(admin, {
     return { success: true, skipped: true, emailed: false, reason: "friday_off" };
   }
 
-  const loaded = await loadCollectorCustomers(admin, date);
-  const pool = riyadhCollectorPool(loaded.customers);
-  const byCode = new Map(pool.map((customer) => [customer.code, customer]));
-  let cycle = await readSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY);
-  let rebuilt = false;
-  if (cycleNeedsRebuild(cycle, date)) {
-    cycle = {
-      ...buildCollectorCycle(pool, date, COLLECTOR_VISIT_ZONE_COUNT),
-      qualification: COLLECTOR_VISIT_PLAN_QUALIFICATION,
-      builtAt: now.toISOString(),
-      outstandingAsOf: loaded.uploadDate,
-    };
-    rebuilt = true;
-    if (!dryRun) await writeSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY, cycle);
-  }
-  const planned = planCollectorDays({
-    days: cycle.days || [],
-    customersByCode: byCode,
-    fillers: riyadhCollectorFillers(loaded.customers),
+  const { loaded, pool, cycle, planned, rebuilt } = await assembleCollectorVisitPlan(admin, date, {
+    persistCycle: !dryRun,
+    now,
   });
   const day = planned.find((entry) => entry.date === date) || planned[0];
-  const farCodes = new Set(day?.farCodes || []);
-  (day?.stops || []).forEach((stop) => {
-    if (!stop.added) stop.far = farCodes.has(stop.code);
-  });
   const fingerprint = collectorDayFingerprint(day?.stops || []);
   const previous = await readSetting(admin, COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY);
   if (!force && !dryRun && previous?.visitDate === date && previous?.fingerprint === fingerprint) {
@@ -404,7 +467,7 @@ export async function runCollectorVisitPlanEmail(admin, {
     visitDate: date,
     fingerprint,
     sentAt: now.toISOString(),
-    stopCount: split.stops.length,
+    stopCount: (day?.stops || []).length,
     to: recipients,
   });
   return { ...summary, emailed: true, to: recipients };

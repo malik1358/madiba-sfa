@@ -477,6 +477,21 @@ test("salesman visit plan is available to admin and field sales after promotion"
   }), false);
 });
 
+test("collector visit plan is on the collections menu for the collector and management", () => {
+  assert.equal(buildModuleAccess({ role: "collector", salesmanCode: "SM001", collectionOnlyMetadata: true }).canAccess("collectorVisitPlan"), true);
+  assert.equal(buildModuleAccess({ role: "admin" }).canAccess("collectorVisitPlan"), true);
+  assert.equal(buildModuleAccess({ role: "manager" }).canAccess("collectorVisitPlan"), true);
+  assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("collectorVisitPlan"), true);
+  assert.equal(buildModuleAccess({ role: "salesman", salesmanCode: "PARVEZ" }).canAccess("collectorVisitPlan"), false);
+  const collector = buildModuleAccess({ role: "collector", salesmanCode: "CL01", collectionOnlyMetadata: true });
+  assert.equal(pinnedModuleKeysForAccess(collector)[0], "collectorVisitPlan");
+  assert.equal(localizedModuleLabel("collectorVisitPlan", "en"), "Collector Visit Plan");
+  assert.equal(moduleLabelForPath("/management/collector-visit-plan", "ar"), "خطة زيارات المحصل");
+  const collections = listAccessibleNavGroups(buildModuleAccess({ role: "collector", salesmanCode: "CL01", collectionOnlyMetadata: true }))
+    .find((group) => group.key === "collections");
+  assert.equal(collections.items.some((item) => item.moduleKey === "collectorVisitPlan"), true);
+});
+
 test("collection remark import is admin/manager only", () => {
   assert.equal(buildModuleAccess({ role: "admin" }).canAccess("collectionRemarkImport"), true);
   assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("collectionRemarkImport"), true);

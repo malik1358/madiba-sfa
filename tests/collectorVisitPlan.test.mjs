@@ -10,6 +10,7 @@ import {
   collectionAmountSince,
   collectorPayChanceScore,
   collectorVisitBranch,
+  collectorScreenVisitDate,
   compareCollectorStops,
   cycleNeedsRebuild,
   invoiceOverdueDays,
@@ -20,6 +21,11 @@ import {
   splitCollectorDay,
   summarizeCollectorInvoices,
 } from "../app/lib/collectorVisitPlan.js";
+
+test("the collector plan screen opens on today, and Friday opens on Saturday", () => {
+  assert.equal(collectorScreenVisitDate(new Date("2026-12-13T07:00:00Z")), "2026-12-13");
+  assert.equal(collectorScreenVisitDate(new Date("2026-12-18T07:00:00Z")), "2026-12-19");
+});
 
 test("a pin far outside Riyadh does not become its own zone", () => {
   const customers = [];

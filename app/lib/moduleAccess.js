@@ -288,9 +288,16 @@ export function isCollectionOnlyAccess({ role, salesmanCode, collectionOnlyMetad
 
 /**
  * Field heads who supervise the collector and must see the same Collections
- * screens the collector sees (still role `salesman`, e.g. Sohail SM005).
+ * screens the collector sees (still role `salesman`, e.g. Sohail / Sohal SM005).
+ * Match on code, auth user id, email, or name — production profiles have used
+ * SM005 and also name-only "SOHAIL"/"SOHAL" spellings.
  */
-export const COLLECTOR_BOSS_SALESMAN_CODES = ["SM005"];
+export const COLLECTOR_BOSS_SALESMAN_CODES = ["SM005", "SOHAIL", "SOHAL"];
+export const COLLECTOR_BOSS_USER_IDS = [
+  "34cf89cb-7526-498d-b735-d23f8d09496e", // sohail (SM005)
+];
+export const COLLECTOR_BOSS_EMAILS = ["sohail.budhiya@noorshukran.com"];
+export const COLLECTOR_BOSS_NAME_TOKENS = ["SOHAIL", "SOHAL", "BUDHIYA"];
 
 /** Modules every collector can open; bosses of collectors get these too. */
 export const COLLECTOR_VISIBLE_MODULE_KEYS = [
@@ -304,9 +311,39 @@ export const COLLECTOR_VISIBLE_MODULE_KEYS = [
   "monthlyAttendance",
 ];
 
+function normalizeCollectorBossToken(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function isCollectorBossAccess(context = {}) {
-  const code = String(context.salesmanCode || context.salesman_code || "").trim().toUpperCase();
-  return COLLECTOR_BOSS_SALESMAN_CODES.includes(code);
+  const code = normalizeCollectorBossToken(context.salesmanCode || context.salesman_code);
+  if (code && COLLECTOR_BOSS_SALESMAN_CODES.includes(code.replace(/\s+/g, ""))) return true;
+
+  const userId = String(context.userId || context.user_id || context.id || "").trim().toLowerCase();
+  if (userId && COLLECTOR_BOSS_USER_IDS.includes(userId)) return true;
+
+  const email = String(context.email || context.reportEmail || context.report_email || "")
+    .trim()
+    .toLowerCase();
+  if (email && COLLECTOR_BOSS_EMAILS.includes(email)) return true;
+
+  const nameBlob = normalizeCollectorBossToken([
+    context.salesmanName,
+    context.salesman_name,
+    context.fullName,
+    context.full_name,
+    context.name,
+  ].filter(Boolean).join(" "));
+  if (!nameBlob) return false;
+  const nameCompact = nameBlob.replace(/\s+/g, "");
+  return COLLECTOR_BOSS_NAME_TOKENS.some((token) => (
+    nameBlob.split(" ").includes(token) || nameCompact.includes(token)
+  ));
 }
 
 export function buildModuleAccess(context = {}) {

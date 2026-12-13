@@ -86,7 +86,7 @@ export default function CollectorVisitPlanPage() {
   const { language, dir, setLanguage } = useAppLanguage();
   const t = translate(language, TEXT);
   const supabaseClient = getSupabaseClient();
-  const { access, loading: accessLoading } = useModuleAccess();
+  const { access, loading: accessLoading, signedIn } = useModuleAccess();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [plan, setPlan] = useState(null);
@@ -122,13 +122,15 @@ export default function CollectorVisitPlanPage() {
 
   useEffect(() => {
     if (accessLoading) return;
-    if (!access.canAccess("collectorVisitPlan")) {
-      setLoading(false);
-      setError("DENIED");
+    if (access.canAccess("collectorVisitPlan") || signedIn) {
+      // Always ask the API when signed in — server matches Sohail by user id/email/name
+      // even when a stale client cache still thinks the module is off.
+      void loadPlan();
       return;
     }
-    void loadPlan();
-  }, [access, accessLoading, loadPlan]);
+    setLoading(false);
+    setError(signedIn === false ? "SIGN_IN" : "DENIED");
+  }, [access, accessLoading, loadPlan, signedIn]);
 
   const week = plan?.week || [];
   const selected = week.find((day) => day.date === selectedDate) || week[0] || null;

@@ -14,7 +14,8 @@ let sharedAccessLoad = null;
 let sharedAccessMemory = { userId: "", context: null, at: 0 };
 
 function accessCacheKey(userId) {
-  return `moduleAccess:v4:${String(userId || "").trim()}`;
+  // v5: include userId/email so Sohail/Sohal collector-boss matching refreshes.
+  return `moduleAccess:v5:${String(userId || "").trim()}`;
 }
 
 function readFreshStamp(userId) {
@@ -108,6 +109,8 @@ function loadSharedAccessContext(supabase, session) {
       role: profile?.role,
       salesmanCode: profile?.salesman_code,
       salesmanName: profile?.salesman_name,
+      userId,
+      email: session.user.email || "",
       collectionOnlyMetadata: Boolean(session.user.user_metadata?.collection_only),
       stockTakeAccess: profile?.stock_take_access === true,
       roleModuleMatrix,

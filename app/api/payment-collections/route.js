@@ -19,6 +19,7 @@ import {
   loadSalesRowsByCustomer,
   lookupByCustomerCode,
 } from "../../lib/collectionAvgDays.js";
+import { attachTallyPostingStatusToCollectionRecords } from "../../lib/receiptsNotInTally.js";
 import { buildPaymentSettlementLedger } from "../../lib/paymentBehavior.js";
 import {
   isPartialOutstandingDataset,
@@ -606,6 +607,9 @@ export async function resolveAdvanceCollectionQueueCustomer(admin, scope, custom
       loadSalesRowsByCustomer(admin, [code]),
       loadReceiptRowsByCustomer(admin),
     ]);
+    const withTallyStatus = (record) => (
+      attachTallyPostingStatusToCollectionRecords([record], receiptsByCustomer)[0] || record
+    );
     const ledger = buildPaymentSettlementLedger({
       transactions: lookupByCustomerCode(salesByCustomer, code),
       receipts: lookupByCustomerCode(receiptsByCustomer, code),
@@ -618,19 +622,26 @@ export async function resolveAdvanceCollectionQueueCustomer(admin, scope, custom
       salesmanName,
     });
     if (openInvoices.length > 0) {
-      const source = buildMachineOpenCollectionSourceRecord({
+      const source = withTallyStatus(buildMachineOpenCollectionSourceRecord({
         customer,
         visits,
         salesmanCode: masterCode,
         salesmanName,
         invoices: openInvoices,
-      });
+      }));
       const built = buildCollectionQueues([source]);
       return built.dueCustomers[0]
         || built.notDueCustomers[0]
         || built.legalCustomers[0]
         || source;
     }
+
+    return withTallyStatus(buildAdvanceCollectionQueueRecord({
+      customer,
+      visits,
+      salesmanCode: masterCode,
+      salesmanName,
+    }));
   } catch (machineOpenError) {
     console.error("Unable to resolve Machine Open collection customer:", machineOpenError);
   }

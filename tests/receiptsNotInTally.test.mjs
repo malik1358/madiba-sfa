@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  attachTallyPostingStatusToCollectionRecords,
+  buildCollectionVisitTallyPostingStatusMap,
   recentKsaOrderDayWindowStart,
   reconcileAppReceiptsToTally,
   selectRecentReceiptsMissingFromTally,
@@ -279,4 +281,125 @@ test("selectRecentReceiptsMissingFromTally keeps only last 2 working days unmatc
   assert.equal(result.missingInTally[0].id, "recent");
   assert.equal(result.windowStart, "2026-10-27");
   assert.equal(result.missingTotal, 500);
+});
+
+test("buildCollectionVisitTallyPostingStatusMap marks posted and pending funds visits", () => {
+  const statusById = buildCollectionVisitTallyPostingStatusMap({
+    appVisits: [
+      {
+        id: "v1",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount_received: 1000,
+        visit_outcome: "FUNDS_RECEIVED",
+        visit_date: "2026-12-09",
+        saved_at: "2026-12-09T08:00:00.000Z",
+      },
+      {
+        id: "v2",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount_received: 1000,
+        visit_outcome: "FUNDS_RECEIVED",
+        visit_date: "2026-12-09",
+        saved_at: "2026-12-09T12:00:00.000Z",
+      },
+      {
+        id: "v3",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount_received: 1000,
+        visit_outcome: "FUNDS_RECEIVED",
+        visit_date: "2026-12-02",
+        saved_at: "2026-12-02T10:00:00.000Z",
+      },
+      {
+        id: "later",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount_received: 0,
+        visit_outcome: "ASKED_COME_LATER",
+        visit_date: "2026-12-10",
+        saved_at: "2026-12-10T09:00:00.000Z",
+      },
+    ],
+    tallyReceipts: [
+      {
+        receipt_date: "2026-12-09",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount: 1000,
+        vch_no: "R100",
+      },
+      {
+        receipt_date: "2026-12-02",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount: 1000,
+        vch_no: "R90",
+      },
+    ],
+  });
+
+  // One Tally voucher per visit: same-day second 1,000 stays pending.
+  assert.equal(statusById.get("v1"), "posted");
+  assert.equal(statusById.get("v2"), "pending");
+  assert.equal(statusById.get("v3"), "posted");
+  assert.equal(statusById.has("later"), false);
+});
+
+test("attachTallyPostingStatusToCollectionRecords stamps history badges and duplicate inherits", () => {
+  const receiptsByCustomer = new Map([
+    ["1083", [
+      {
+        receipt_date: "2026-12-09",
+        customer_code: "1083",
+        customer_name: "BAKOOR",
+        amount: 1000,
+        vch_no: "R100",
+      },
+    ]],
+  ]);
+
+  const [record] = attachTallyPostingStatusToCollectionRecords([
+    {
+      customer_code: "1083",
+      customer_name: "BAKOOR Al Khair Trading Company",
+      collection_history: [
+        {
+          id: "keep",
+          amount_received: 1000,
+          visit_outcome: "FUNDS_RECEIVED",
+          saved_at: "2026-12-09T08:00:00.000Z",
+          created_by: "collector-1",
+        },
+        {
+          id: "dup",
+          amount_received: 1000,
+          visit_outcome: "FUNDS_RECEIVED",
+          saved_at: "2026-12-09T08:02:00.000Z",
+          created_by: "collector-1",
+        },
+        {
+          id: "pending",
+          amount_received: 1000,
+          visit_outcome: "FUNDS_RECEIVED",
+          saved_at: "2026-12-02T10:00:00.000Z",
+          created_by: "collector-1",
+        },
+      ],
+      latest_collection: {
+        id: "keep",
+        amount_received: 1000,
+        visit_outcome: "FUNDS_RECEIVED",
+        saved_at: "2026-12-09T08:00:00.000Z",
+        created_by: "collector-1",
+      },
+    },
+  ], receiptsByCustomer);
+
+  assert.equal(record.collection_history[0].tally_posting_status, "posted");
+  assert.equal(record.collection_history[1].tally_posting_status, "posted");
+  assert.equal(record.collection_history[2].tally_posting_status, "pending");
+  assert.equal(record.latest_collection.tally_posting_status, "posted");
 });

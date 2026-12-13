@@ -4968,6 +4968,27 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
   background: #0f4c5c;
 }
 
+.collectionVisitPostedBadge,
+.collectionVisitPendingBadge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.collectionVisitPostedBadge {
+  background: #0f4c5c;
+}
+
+.collectionVisitPendingBadge {
+  background: #b45309;
+}
+
 .moduleTable thead tr.moduleTableColumnFilterRow th {
   background: #f4fafb;
   font-weight: 600;

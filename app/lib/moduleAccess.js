@@ -66,6 +66,7 @@ export const MODULES = {
   stockTake: { href: "/management/stock-take", label: "Stock Take" },
   eodStock: { href: "/management/eod-stock", label: "End-of-day Stock" },
   orderedNotInSales: { href: "/management/ordered-not-in-sales", label: "Ordered Not in Sales" },
+  localRepeatOrder: { href: "/management/local-repeat-order", label: "Repeat Order (Local)" },
   invoiceUploadTiming: { href: "/management/invoice-upload-timing", label: "Invoice Upload Timing" },
   interCityStockTransfer: { href: "/management/inter-city-stock-transfer", label: "Inter-city Stock Transfer" },
   hrEmployees: { href: "/management/hr-employees", label: "HR Employees" },
@@ -165,7 +166,7 @@ export const NAV_GROUPS = [
   {
     key: "warehouse",
     label: "Warehouse",
-    modules: ["stockTake", "eodStock", "orderedNotInSales", "invoiceUploadTiming", "interCityStockTransfer"],
+    modules: ["stockTake", "eodStock", "orderedNotInSales", "localRepeatOrder", "invoiceUploadTiming", "interCityStockTransfer"],
   },
   {
     key: "hr",
@@ -391,6 +392,7 @@ export function buildModuleAccess(context = {}) {
       upload: isAdmin || isManager || isInvoiceMaker,
       eodStock: isAdmin || isManager || isInvoiceMaker,
       orderedNotInSales: hasManagementReportAccess,
+      localRepeatOrder: hasManagementReportAccess,
       invoiceUploadTiming: hasManagementReportAccess,
       interCityStockTransfer: hasManagementReportAccess,
       stockTake: stockTakeAccess,
@@ -663,6 +665,7 @@ export const MODULE_LABELS = {
   upload: { en: "Imports", ar: "الاستيراد" },
   eodStock: { en: "End-of-day Stock", ar: "مخزون نهاية اليوم" },
   orderedNotInSales: { en: "Ordered Not in Sales", ar: "مطلوب وغير مباع" },
+  localRepeatOrder: { en: "Repeat Order (Local)", ar: "طلب تكرار (محلي)" },
   invoiceUploadTiming: { en: "Invoice Upload Timing", ar: "توقيت رفع الفواتير" },
   interCityStockTransfer: { en: "Inter-city Stock Transfer", ar: "نقل المخزون بين المدن" },
   stockTake: { en: "Stock Take", ar: "جرد المخزون" },

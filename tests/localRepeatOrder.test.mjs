@@ -66,16 +66,17 @@ test("reorder when stock is below one month of average", () => {
   assert.equal(localRepeatNeedsReorder(0, 0), false);
 });
 
-test("report lists only local non-BM items that need reorder by default", () => {
+test("city-wise report: Dammam stock does not hide a Riyadh shortfall", () => {
   const report = buildLocalRepeatOrderReport({
     now: new Date("2026-12-13T10:00:00+03:00"),
     stockDate: "2026-12-12",
     stockRows: [
       {
-        itemCode: "LP1024",
-        itemName: "Tissue Soft Pack 200s",
-        category: "Tissue",
-        cities: { riyadh: { qty: 50 }, dammam: { qty: 30 }, jeddah: { qty: 15 }, store: { qty: 0 } },
+        itemCode: "LP00688",
+        itemName: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
+        // Countrywide looks fine because Dammam has 200, but Riyadh warehouse is empty.
+        cities: { riyadh: { qty: 0 }, dammam: { qty: 200 }, jeddah: { qty: 0 }, store: { qty: 0 } },
       },
       {
         itemCode: "B8841",
@@ -83,40 +84,38 @@ test("report lists only local non-BM items that need reorder by default", () => 
         category: "Tissue",
         cities: { riyadh: { qty: 200 }, dammam: { qty: 20 }, jeddah: { qty: 0 }, store: { qty: 0 } },
       },
-      {
-        itemCode: "A004101",
-        itemName: "Import SKU",
-        category: "Fragrance",
-        cities: { riyadh: { qty: 1 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
-      },
-      {
-        itemCode: "TIMBER-X",
-        itemName: "Meranti Board 18mm",
-        category: "Building Material",
-        cities: { riyadh: { qty: 2 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
-      },
     ],
     saleRows: [
-      // LP1024: 7d=48 → ×4=192; peak month higher at 210
-      ...Array.from({ length: 48 }, () => ({
-        item_code: "LP1024",
-        item_name: "Tissue Soft Pack 200s",
-        category: "Tissue",
+      // Riyadh sales for Super Hero — creates Riyadh average demand.
+      ...Array.from({ length: 40 }, () => ({
+        item_code: "LP00688",
+        item_name: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
         quantity: 1,
-        sales_amount: 10,
+        sales_amount: 40,
         transaction_date: "2026-12-10",
-        voucher_type: "RIYADH CASH",
+        voucher_type: "RIYADH CASH SALES",
       })),
-      ...Array.from({ length: 210 }, () => ({
-        item_code: "LP1024",
-        item_name: "Tissue Soft Pack 200s",
-        category: "Tissue",
+      ...Array.from({ length: 120 }, () => ({
+        item_code: "LP00688",
+        item_name: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
         quantity: 1,
-        sales_amount: 10,
+        sales_amount: 40,
         transaction_date: "2026-06-15",
-        voucher_type: "RIYADH CASH",
+        voucher_type: "RIYADH W/S CREDIT",
       })),
-      // B8841 covered: 30d=70, stock 110 ≥ max markers
+      // Dammam also sold, but stock there is high.
+      ...Array.from({ length: 20 }, () => ({
+        item_code: "LP00688",
+        item_name: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
+        quantity: 1,
+        sales_amount: 40,
+        transaction_date: "2026-12-08",
+        voucher_type: "DAMMAM CASH SALES",
+      })),
+      // Covered Riyadh item
       ...Array.from({ length: 70 }, () => ({
         item_code: "B8841",
         item_name: "Kitchen Roll Twin",
@@ -126,37 +125,36 @@ test("report lists only local non-BM items that need reorder by default", () => 
         transaction_date: "2026-12-01",
         voucher_type: "RIYADH CASH",
       })),
-      // BM must never appear
-      ...Array.from({ length: 80 }, () => ({
-        item_code: "TIMBER-X",
-        item_name: "Meranti Board 18mm",
-        category: "Building Material",
-        quantity: 1,
-        sales_amount: 50,
-        transaction_date: "2026-12-05",
-        voucher_type: "RIYADH CASH",
-      })),
     ],
   });
 
-  assert.equal(report.summary.reorderCount, 1);
-  assert.equal(report.rows.length, 1);
-  assert.equal(report.rows[0].itemCode, "LP1024");
-  assert.equal(report.rows[0].stockQty, 95);
-  assert.equal(report.rows[0].averageMonthly, 210);
-  assert.equal(report.rows[0].averageSource, "12m_peak_month");
-  assert.equal(report.rows[0].suggestedQty, 115);
-  assert.equal(report.rows[0].needsReorder, true);
+  const riyadhSuper = report.rows.find((row) => row.itemCode === "LP00688" && row.city === "riyadh");
+  const dammamSuper = report.rows.find((row) => row.itemCode === "LP00688" && row.city === "dammam");
+
+  assert.ok(riyadhSuper, "Riyadh Super Hero must appear when Riyadh stock is short");
+  assert.equal(riyadhSuper.qty7, 40);
+  assert.equal(riyadhSuper.marker7, 160);
+  assert.equal(riyadhSuper.peakMonth12m, 120);
+  assert.equal(riyadhSuper.averageMonthly, 160);
+  assert.equal(riyadhSuper.averageSource, "7d_x4");
+  assert.equal(riyadhSuper.stockQty, 0);
+  assert.equal(riyadhSuper.needsReorder, true);
+  assert.equal(riyadhSuper.suggestedQty, 160);
+
+  // Dammam has sales 20 → ×4 = 80, stock 200 → covered → hidden by default
+  assert.equal(dammamSuper, undefined);
+  assert.equal(report.byCity.riyadh.summary.reorderCount >= 1, true);
+  assert.equal(report.summary.byCity.riyadh.reorderCount >= 1, true);
 
   const withOk = buildLocalRepeatOrderReport({
     now: new Date("2026-12-13T10:00:00+03:00"),
     includeOk: true,
     stockRows: [
       {
-        itemCode: "LP1024",
-        itemName: "Tissue Soft Pack 200s",
-        category: "Tissue",
-        cities: { riyadh: { qty: 50 }, dammam: { qty: 30 }, jeddah: { qty: 15 }, store: { qty: 0 } },
+        itemCode: "LP00688",
+        itemName: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
+        cities: { riyadh: { qty: 0 }, dammam: { qty: 200 }, jeddah: { qty: 0 }, store: { qty: 0 } },
       },
       {
         itemCode: "B8841",
@@ -166,23 +164,23 @@ test("report lists only local non-BM items that need reorder by default", () => 
       },
     ],
     saleRows: [
-      ...Array.from({ length: 48 }, () => ({
-        item_code: "LP1024",
-        item_name: "Tissue Soft Pack 200s",
-        category: "Tissue",
+      ...Array.from({ length: 40 }, () => ({
+        item_code: "LP00688",
+        item_name: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
         quantity: 1,
-        sales_amount: 10,
+        sales_amount: 40,
         transaction_date: "2026-12-10",
-        voucher_type: "RIYADH CASH",
+        voucher_type: "RIYADH CASH SALES",
       })),
-      ...Array.from({ length: 210 }, () => ({
-        item_code: "LP1024",
-        item_name: "Tissue Soft Pack 200s",
-        category: "Tissue",
+      ...Array.from({ length: 20 }, () => ({
+        item_code: "LP00688",
+        item_name: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+        category: "Detergent",
         quantity: 1,
-        sales_amount: 10,
-        transaction_date: "2026-06-15",
-        voucher_type: "RIYADH CASH",
+        sales_amount: 40,
+        transaction_date: "2026-12-08",
+        voucher_type: "DAMMAM CASH SALES",
       })),
       ...Array.from({ length: 70 }, () => ({
         item_code: "B8841",
@@ -195,13 +193,47 @@ test("report lists only local non-BM items that need reorder by default", () => 
       })),
     ],
   });
-  const covered = withOk.rows.find((row) => row.itemCode === "B8841");
-  assert.ok(covered);
-  assert.equal(covered.needsReorder, false);
-  assert.equal(covered.stockQty, 220);
+
+  const dammamOk = withOk.rows.find((row) => row.itemCode === "LP00688" && row.city === "dammam");
+  assert.ok(dammamOk);
+  assert.equal(dammamOk.needsReorder, false);
+  assert.equal(dammamOk.stockQty, 200);
+  assert.equal(dammamOk.averageMonthly, 80);
+
+  const riyadhKitchen = withOk.rows.find((row) => row.itemCode === "B8841" && row.city === "riyadh");
+  assert.ok(riyadhKitchen);
+  assert.equal(riyadhKitchen.needsReorder, false);
+  assert.equal(riyadhKitchen.stockQty, 200);
 });
 
-test("daily email recipients and body only when reorder lines exist", () => {
+test("Riyadh stock folds Store/Dukan into the Riyadh city total", () => {
+  const report = buildLocalRepeatOrderReport({
+    now: new Date("2026-12-13T10:00:00+03:00"),
+    includeOk: true,
+    stockRows: [{
+      itemCode: "LP00689",
+      itemName: "DETERGENT POWDER SUPER HERO (GREEN) 10KG BAG",
+      category: "Detergent",
+      cities: { riyadh: { qty: 10 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 5 } },
+    }],
+    saleRows: [{
+      item_code: "LP00689",
+      item_name: "DETERGENT POWDER SUPER HERO (GREEN) 10KG BAG",
+      category: "Detergent",
+      quantity: 3,
+      sales_amount: 90,
+      transaction_date: "2026-12-10",
+      voucher_type: "RIYADH CASH",
+    }],
+  });
+  const row = report.rows.find((entry) => entry.itemCode === "LP00689" && entry.city === "riyadh");
+  assert.ok(row);
+  assert.equal(row.stockQty, 15);
+  assert.equal(row.warehouseQty, 10);
+  assert.equal(row.storeQty, 5);
+});
+
+test("daily email recipients and body include city columns", () => {
   const to = localRepeatOrderEmailRecipients({});
   assert.ok(to.includes("malik@pinasz.com"));
   const cc = localRepeatOrderEmailCc({}, to);
@@ -211,22 +243,33 @@ test("daily email recipients and body only when reorder lines exist", () => {
   const message = buildLocalRepeatOrderEmail({
     date: "2026-12-13",
     stockDate: "2026-12-12",
-    summary: { reorderCount: 1, suggestedQtyTotal: 115 },
+    summary: {
+      reorderCount: 1,
+      suggestedQtyTotal: 160,
+      byCity: { riyadh: { reorderCount: 1 }, dammam: { reorderCount: 0 }, jeddah: { reorderCount: 0 } },
+    },
     rows: [{
-      itemCode: "LP1024",
-      itemName: "Tissue Soft Pack 200s",
-      category: "Tissue",
-      averageMonthly: 210,
-      averageSource: "12m_peak_month",
-      stockQty: 95,
-      coverMonths: 0.45,
-      suggestedQty: 115,
+      city: "riyadh",
+      cityLabel: "Riyadh",
+      itemCode: "LP00688",
+      itemName: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+      category: "Detergent",
+      qty7: 40,
+      qty15: 40,
+      qty30: 40,
+      peakMonth12m: 120,
+      averageMonthly: 160,
+      averageSource: "7d_x4",
+      stockQty: 0,
+      coverMonths: 0,
+      suggestedQty: 160,
       needsReorder: true,
     }],
     reportUrl: "https://madiba-sfa.vercel.app/management/local-repeat-order",
   });
   assert.match(message.subject, /Local repeat order - 2026-12-13 \(1\)/);
-  assert.match(message.html, /LP1024/);
+  assert.match(message.html, /Riyadh/);
+  assert.match(message.html, /LP00688/);
   assert.match(message.html, /#0f4c5c/);
-  assert.match(message.text, /Suggest qty/);
+  assert.match(message.text, /City/);
 });

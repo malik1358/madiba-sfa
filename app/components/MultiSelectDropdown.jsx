@@ -12,8 +12,8 @@ import {
 } from "../lib/multiSelect";
 
 const COPY = {
-  en: { all: "All", selected: "selected", search: "Type to search", selectAll: "Select all", clear: "Clear", none: "No matches" },
-  ar: { all: "الكل", selected: "محدد", search: "اكتب للبحث", selectAll: "تحديد الكل", clear: "مسح", none: "لا توجد نتائج" },
+  en: { all: "All", selected: "selected", search: "Type to search", selectAll: "Select all", clear: "Clear", none: "No matches", narrow: "Showing the first matches. Type to narrow." },
+  ar: { all: "الكل", selected: "محدد", search: "اكتب للبحث", selectAll: "تحديد الكل", clear: "مسح", none: "لا توجد نتائج", narrow: "المعروض أول النتائج. اكتب للتضييق." },
 };
 
 /**
@@ -30,6 +30,7 @@ export default function MultiSelectDropdown({
   disabled = false,
   className = "",
   searchThreshold = 8,
+  maxVisible = 0,
 }) {
   const copy = COPY[language] || COPY.en;
   const [open, setOpen] = useState(false);
@@ -40,6 +41,9 @@ export default function MultiSelectDropdown({
   const chosen = useMemo(() => normalizeMultiSelectValues(selected), [selected]);
   const chosenSet = useMemo(() => new Set(chosen), [chosen]);
   const visible = useMemo(() => filterMultiSelectOptions(normalizedOptions, query), [normalizedOptions, query]);
+  const visibleCap = Number(maxVisible) > 0 ? Number(maxVisible) : 0;
+  const rendered = visibleCap ? visible.slice(0, visibleCap) : visible;
+  const hiddenCount = visible.length - rendered.length;
   const visibleValues = visible.map((option) => option.value);
   const allVisibleSelected = visible.length > 0 && visibleValues.every((value) => chosenSet.has(value));
   const showSearch = normalizedOptions.length > searchThreshold;
@@ -131,7 +135,7 @@ export default function MultiSelectDropdown({
             ) : null}
           </div>
           <div className="moduleExcelColumnFilterList">
-            {visible.map((option) => (
+            {rendered.map((option) => (
               <label key={option.value} className="moduleExcelColumnFilterOption">
                 <input
                   type="checkbox"
@@ -142,6 +146,7 @@ export default function MultiSelectDropdown({
               </label>
             ))}
             {visible.length === 0 ? <div className="moduleExcelColumnFilterEmpty">{copy.none}</div> : null}
+            {hiddenCount > 0 ? <div className="moduleExcelColumnFilterEmpty">{copy.narrow}</div> : null}
           </div>
         </div>
       ) : null}

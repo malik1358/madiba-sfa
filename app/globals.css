@@ -8317,6 +8317,11 @@ button.moduleBiDashKpi:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.moduleBiFilterGrid .moduleMultiPick,
+.moduleBiFilterGrid .moduleMultiPickButton {
+  width: 100%;
+}
+
 @media (max-width: 900px) {
   .moduleBiFilterGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import ExportableTable from "../../components/ExportableTable";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
+import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { resolveAuthSession } from "../../lib/authSession";
@@ -21,8 +22,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Sales Raw", ar: "بيانات المبيعات الخام" },
   subtitle: {
-    en: "Every line on the live sales batch. Tick any columns to group them, type in a column to narrow the file, then read the matching lines.",
-    ar: "كل سطر في دفعة المبيعات الحالية. حدّد الأعمدة للتجميع، واكتب في أي عمود لتضييق الملف، ثم اقرأ السطور المطابقة.",
+    en: "Every line on the live sales batch. Tick any columns to group them, pick values from each column, then read the matching lines.",
+    ar: "كل سطر في دفعة المبيعات الحالية. حدّد الأعمدة للتجميع، واختر القيم من كل عمود، ثم اقرأ السطور المطابقة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Reading the live sales batch…", ar: "جاري قراءة دفعة المبيعات الحالية…" },
@@ -50,8 +51,8 @@ const TEXT = {
   noSlice: { en: "No lines match these filters.", ar: "لا توجد سطور تطابق هذه التصفية." },
   noLines: { en: "No lines match these filters.", ar: "لا توجد سطور تطابق هذه التصفية." },
   blankDates: {
-    en: "Leave the dates blank to use the whole batch. Filters match any part of the column, ignoring letter case.",
-    ar: "اترك التاريخين فارغين لاستخدام الدفعة كاملة. التصفية تطابق أي جزء من العمود دون اعتبار لحالة الأحرف.",
+    en: "Leave the dates blank to use the whole batch. Each column is a dropdown: no ticks means all values, and several ticks match any of them.",
+    ar: "اترك التاريخين فارغين لاستخدام الدفعة كاملة. كل عمود قائمة: بدون تحديد يعني كل القيم، وعدة تحديدات تطابق أياً منها.",
   },
   groupHint: {
     en: "Untick every column to see one company total. The slice lists the largest groups when there are more than the screen can show.",
@@ -80,7 +81,7 @@ function initialQuery() {
   return {
     from: "",
     to: "",
-    contains: {},
+    selected: {},
     groupBy: [...DEFAULT_SALES_RAW_GROUP_BY],
   };
 }
@@ -320,7 +321,7 @@ export default function SalesRawPage() {
         body: JSON.stringify({
           from: current.from,
           to: current.to,
-          contains: current.contains,
+          selected: current.selected,
           groupBy: current.groupBy,
           refresh,
         }),
@@ -362,13 +363,14 @@ export default function SalesRawPage() {
   const lines = Array.isArray(report?.lines) ? report.lines : [];
   const hasProfit = Boolean(report?.hasProfit);
 
-  function updateContains(key, value) {
+  function updateSelected(key, values) {
     setQuery((current) => {
-      const contains = { ...current.contains };
-      const next = String(value || "").slice(0, 80);
-      if (next.trim()) contains[key] = next;
-      else delete contains[key];
-      return { ...current, contains };
+      const selected = { ...current.selected };
+      const options = report?.options?.[key] || [];
+      const next = Array.isArray(values) ? values.map((item) => String(item)) : [];
+      if (!next.length || (options.length > 0 && next.length >= options.length)) delete selected[key];
+      else selected[key] = next;
+      return { ...current, selected };
     });
   }
 
@@ -452,10 +454,15 @@ export default function SalesRawPage() {
               {filterColumns.map((column) => (
                 <label key={column.key}>
                   <span>{salesRawColumnLabel(column, language)}</span>
-                  <input
-                    type="text"
-                    value={query.contains[column.key] || ""}
-                    onChange={(event) => updateContains(column.key, event.target.value)}
+                  <MultiSelectDropdown
+                    label={salesRawColumnLabel(column, language)}
+                    language={language}
+                    options={report?.options?.[column.key] || []}
+                    selected={query.selected[column.key] || []}
+                    onChange={(values) => updateSelected(column.key, values)}
+                    allLabel={t("all")}
+                    maxVisible={150}
+                    disabled={!report}
                   />
                 </label>
               ))}

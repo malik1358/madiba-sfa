@@ -95,12 +95,19 @@ test("sales raw query keeps known columns and swaps a reversed date range", () =
     from: "2026-12-01",
     to: "2026-01-01",
     groupBy: ["category", "nope", "category"],
-    contains: { customer_name: "  sky  ", secret: "drop", sales_amount: "20" },
+    selected: {
+      customer_name: ["  Skyfront Trading  ", ""],
+      secret: ["drop"],
+      salesman_name: "Thamer",
+    },
   });
   assert.equal(query.from, "2026-01-01");
   assert.equal(query.to, "2026-12-01");
   assert.deepEqual(query.groupBy, ["category"]);
-  assert.deepEqual(query.contains, { customer_name: "sky", sales_amount: "20" });
+  assert.deepEqual(query.selected, {
+    customer_name: ["Skyfront Trading"],
+    salesman_name: ["Thamer"],
+  });
 });
 
 test("empty group-by is one company total; a missing group-by uses the default", () => {
@@ -113,11 +120,11 @@ test("empty group-by is one company total; a missing group-by uses the default",
   assert.equal(report.batchId, "10");
 });
 
-test("slice filters are case-insensitive and totals follow the match", () => {
+test("dropdown picks match any selected value and totals follow the match", () => {
   const report = buildSalesRawExplorer(ROWS, {
     from: "2026-03-01",
     to: "2026-03-31",
-    contains: { customer_name: "SKY" },
+    selected: { customer_name: ["skyfront trading"] },
     groupBy: ["category", "salesman_name"],
   }, { hasProfit: true });
   assert.equal(report.matchedLines, 1);
@@ -129,21 +136,29 @@ test("slice filters are case-insensitive and totals follow the match", () => {
   assert.equal(report.groups[0].salesman_name, "Thamer");
   assert.equal(report.lines[0].transaction_month, "2026-03");
   assert.equal(report.lines[0].voucher_number, "44");
+  assert.deepEqual(report.options.salesman_name, ["Basheer", "Thamer"]);
+  assert.equal(report.options.customer_name.includes("Skyfront Trading"), false);
 });
 
-test("amount text matches the rounded rate and sales figures", () => {
-  const report = buildSalesRawExplorer(ROWS, {
-    contains: { rate: "12.50" },
+test("several ticked values match any of them, and the rate option is the stored number", () => {
+  const either = buildSalesRawExplorer(ROWS, {
+    selected: { salesman_name: ["Thamer", "Basheer"] },
+    groupBy: ["salesman_name"],
+  }, { hasProfit: true });
+  assert.equal(either.matchedLines, 3);
+  const rate = buildSalesRawExplorer(ROWS, {
+    selected: { rate: ["12.5"] },
     groupBy: ["item_code"],
   }, { hasProfit: true });
-  assert.equal(report.matchedLines, 1);
-  assert.equal(report.groups[0].item_code, "B010");
-  assert.equal(report.groups[0].sales_amount, 62.5);
+  assert.equal(rate.matchedLines, 1);
+  assert.equal(rate.groups[0].item_code, "B010");
+  assert.equal(rate.groups[0].sales_amount, 62.5);
+  assert.deepEqual(rate.options.rate, ["10", "12.5"]);
 });
 
 test("blank dimensions stay blank and profit is omitted when the column is absent", () => {
   const report = buildSalesRawExplorer(ROWS, {
-    contains: { item_code: "B010" },
+    selected: { item_code: ["B010"] },
     groupBy: ["abc_class", "first_purchase_date"],
   }, { hasProfit: false });
   assert.equal(report.hasProfit, false);
@@ -154,12 +169,19 @@ test("blank dimensions stay blank and profit is omitted when the column is absen
   assert.equal(report.matchedLines, 1);
 });
 
-test("a profit filter is ignored when profit is not on the batch", () => {
+test("a blank dropdown value matches empty cells, and profit ticks are ignored when profit is absent", () => {
+  const blanks = buildSalesRawExplorer(ROWS, {
+    selected: { abc_class: ["-"] },
+    groupBy: ["item_code"],
+  }, { hasProfit: true });
+  assert.equal(blanks.matchedLines, 1);
+  assert.equal(blanks.groups[0].item_code, "B010");
   const report = buildSalesRawExplorer(ROWS, {
-    contains: { profit_amount: "999" },
+    selected: { profit_amount: ["999"] },
     groupBy: ["category"],
   }, { hasProfit: false });
   assert.equal(report.matchedLines, 3);
+  assert.equal(report.options.profit_amount, undefined);
 });
 
 test("line and group caps keep the newest lines and the largest amounts", () => {

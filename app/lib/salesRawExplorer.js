@@ -70,16 +70,10 @@ export function salesRawGroupValue(row, key) {
   return String(value).trim();
 }
 
-export function salesRawSearchText(row, key) {
-  if (key === "transaction_month") return salesRawMonth(row?.transaction_date);
-  if (key === "transaction_date" || key === "first_purchase_date") return asDate(row?.[key]);
-  const value = row?.[key];
-  if (value == null || value === "") return "";
-  if (typeof value === "number" && Number.isFinite(value)) {
-    const rounded = round4(value);
-    return `${rounded} ${rounded.toFixed(2)} ${rounded.toFixed(4)}`;
-  }
-  return String(value).trim();
+/** Dropdown value. Blank cells use "-" so they can be ticked. */
+export function salesRawFilterValue(row, key) {
+  const value = salesRawGroupValue(row, key);
+  return value === "" ? "-" : value;
 }
 
 export function salesRawAvgRate(salesAmount, quantity) {
@@ -88,15 +82,26 @@ export function salesRawAvgRate(salesAmount, quantity) {
   return (Number(salesAmount) || 0) / quantityNumber;
 }
 
-function cleanContains(input) {
+const MAX_SELECTED_VALUES = 4000;
+
+function cleanSelected(input) {
   const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-  const contains = {};
+  const selected = {};
   for (const [key, raw] of Object.entries(source)) {
     if (!FILTERABLE.has(key)) continue;
-    const value = String(raw ?? "").trim().slice(0, 80);
-    if (value) contains[key] = value;
+    const list = Array.isArray(raw) ? raw : [raw];
+    const values = [];
+    const seen = new Set();
+    for (const item of list) {
+      const text = String(item ?? "").trim().slice(0, 160);
+      if (!text || text.toLowerCase() === "all" || seen.has(text)) continue;
+      seen.add(text);
+      values.push(text);
+      if (values.length >= MAX_SELECTED_VALUES) break;
+    }
+    if (values.length) selected[key] = values;
   }
-  return contains;
+  return selected;
 }
 
 export function normalizeSalesRawQuery(input = {}) {
@@ -129,23 +134,32 @@ export function normalizeSalesRawQuery(input = {}) {
   return {
     from,
     to,
-    contains: cleanContains(source.contains),
+    selected: cleanSelected(source.selected),
     groupBy,
   };
 }
 
-function rowMatches(row, filters) {
+function dateMatches(row, filters) {
   const date = asDate(row?.transaction_date);
-  if (filters.from || filters.to) {
-    if (!date) return false;
-    if (filters.from && date < filters.from) return false;
-    if (filters.to && date > filters.to) return false;
-  }
-  for (const [key, needle] of Object.entries(filters.contains)) {
-    const haystack = salesRawSearchText(row, key).toUpperCase();
-    if (!haystack.includes(String(needle).toUpperCase())) return false;
+  if (!(filters.from || filters.to)) return true;
+  if (!date) return false;
+  if (filters.from && date < filters.from) return false;
+  if (filters.to && date > filters.to) return false;
+  return true;
+}
+
+function selectionMatches(row, selectedSets) {
+  for (const [key, values] of selectedSets) {
+    if (!values.has(salesRawFilterValue(row, key))) return false;
   }
   return true;
+}
+
+function sortOptionValues(values) {
+  return [...values].sort((left, right) => left.localeCompare(right, undefined, {
+    numeric: true,
+    sensitivity: "base",
+  }));
 }
 
 function blankMeasures(hasProfit) {
@@ -192,16 +206,26 @@ function compareLines(left, right) {
 export function buildSalesRawExplorer(rows = [], request = {}, options = {}) {
   const hasProfit = Boolean(options.hasProfit);
   const filters = normalizeSalesRawQuery(request);
-  if (!hasProfit) delete filters.contains.profit_amount;
+  if (!hasProfit) delete filters.selected.profit_amount;
 
   const lineLimit = Number.isFinite(options.lineLimit) ? options.lineLimit : SALES_RAW_LINE_LIMIT;
   const groupLimit = Number.isFinite(options.groupLimit) ? options.groupLimit : SALES_RAW_GROUP_LIMIT;
   const totals = blankMeasures(hasProfit);
   const grouped = new Map();
   const lines = [];
+  const optionSets = new Map();
+  for (const column of SALES_RAW_COLUMNS) {
+    if (!column.filter || (column.optional && !hasProfit)) continue;
+    optionSets.set(column.key, new Set());
+  }
+  const selectedSets = Object.entries(filters.selected).map(([key, values]) => [key, new Set(values)]);
 
   for (const row of rows || []) {
-    if (!rowMatches(row, filters)) continue;
+    if (!dateMatches(row, filters)) continue;
+    for (const [key, bucket] of optionSets) {
+      bucket.add(salesRawFilterValue(row, key));
+    }
+    if (!selectionMatches(row, selectedSets)) continue;
     const quantity = Number(row?.quantity) || 0;
     const salesAmount = Number(row?.sales_amount) || 0;
     const profitAmount = hasProfit ? (Number(row?.profit_amount) || 0) : 0;
@@ -250,8 +274,11 @@ export function buildSalesRawExplorer(rows = [], request = {}, options = {}) {
     filters: {
       from: filters.from,
       to: filters.to,
-      contains: filters.contains,
+      selected: filters.selected,
     },
+    options: Object.fromEntries(
+      [...optionSets].map(([key, bucket]) => [key, sortOptionValues(bucket)]),
+    ),
     totals,
     groupCount,
     groupsTruncated,

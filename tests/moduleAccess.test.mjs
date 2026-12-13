@@ -10,7 +10,9 @@ import {
   filterAccessibleModulesByQuery,
   canDeleteReceiptRegisterEntry,
   canDeleteSettlementTransaction,
+  COLLECTOR_VISIBLE_MODULE_KEYS,
   isCollectionOnlyAccess,
+  isCollectorBossAccess,
   isSalesmanVisitPlanSalesmanAccessApproved,
   listAccessibleModules,
   listAccessibleNavGroups,
@@ -488,6 +490,48 @@ test("collector visit plan is on the collections menu for the collector and mana
   assert.equal(localizedModuleLabel("collectorVisitPlan", "en"), "Collector Visit Plan");
   assert.equal(moduleLabelForPath("/management/collector-visit-plan", "ar"), "خطة زيارات المحصل");
   const collections = listAccessibleNavGroups(buildModuleAccess({ role: "collector", salesmanCode: "CL01", collectionOnlyMetadata: true }))
+    .find((group) => group.key === "collections");
+  assert.equal(collections.items.some((item) => item.moduleKey === "collectorVisitPlan"), true);
+});
+
+test("collector visit plan stays on for collectors even when Role Access turns it off", () => {
+  const matrix = buildDefaultRoleModuleMatrix();
+  matrix.collector.collectorVisitPlan = false;
+  const access = buildModuleAccess({
+    role: "collector",
+    salesmanCode: "SM001",
+    collectionOnlyMetadata: true,
+    roleModuleMatrix: matrix,
+  });
+  assert.equal(access.canAccess("collectorVisitPlan"), true);
+});
+
+test("Sohail (collector boss SM005) sees the same Collections screens as the collector", () => {
+  assert.equal(isCollectorBossAccess({ salesmanCode: "SM005" }), true);
+  assert.equal(isCollectorBossAccess({ salesmanCode: "PARVEZ" }), false);
+  const sohail = buildModuleAccess({ role: "salesman", salesmanCode: "SM005" });
+  assert.equal(sohail.collectorBoss, true);
+  for (const moduleKey of COLLECTOR_VISIBLE_MODULE_KEYS) {
+    assert.equal(sohail.canAccess(moduleKey), true, `Sohail should access ${moduleKey}`);
+  }
+  assert.equal(sohail.canAccess("myDay"), true);
+  assert.equal(sohail.canAccess("potentialSalesTargets"), true);
+  assert.equal(sohail.canAccess("collectionRemarkImport"), false);
+
+  const matrix = buildDefaultRoleModuleMatrix();
+  for (const moduleKey of COLLECTOR_VISIBLE_MODULE_KEYS) {
+    matrix.salesman[moduleKey] = false;
+  }
+  const sohailWithMatrix = buildModuleAccess({
+    role: "salesman",
+    salesmanCode: "SM005",
+    roleModuleMatrix: matrix,
+  });
+  for (const moduleKey of COLLECTOR_VISIBLE_MODULE_KEYS) {
+    assert.equal(sohailWithMatrix.canAccess(moduleKey), true, `matrix cannot hide ${moduleKey} from Sohail`);
+  }
+
+  const collections = listAccessibleNavGroups(sohail)
     .find((group) => group.key === "collections");
   assert.equal(collections.items.some((item) => item.moduleKey === "collectorVisitPlan"), true);
 });

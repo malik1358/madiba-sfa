@@ -105,7 +105,8 @@ Module access summary from `buildModuleAccess` (Y = true for that role group; co
 | management | Y | Y | | Y | Y | |
 | myDay, customerAudit, newOrder, visitWithoutOrder, pendingOrders, newCustomer, myPerformance, mySalesInvoices, paymentSettlement, outstandingCompare | Y | Y | Y | | Y | Y |
 | paymentCollections | Y | Y | Y | Y | Y | |
-| collectionReport, receiptsNotInTally, userActivity, workingHours | Y | Y | | Y | Y | |
+| collectorVisitPlan | Y | Y | Y† | Y | Y | |
+| collectionReport, receiptsNotInTally, userActivity, workingHours | Y | Y | Y† | Y | Y | |
 | dailyVisitReport | Y | Y | Y | Y | Y | |
 | monthlyAttendance | Y | Y | Y | Y | Y | |
 | businessDashboard, outstandingNoGps, potentialBadDebts, legalTransfers | Y | Y | | | Y | |
@@ -120,6 +121,7 @@ Module access summary from `buildModuleAccess` (Y = true for that role group; co
 | stockTake | Y / flag | flag | flag | flag | flag | flag |
 
 \*Visit plan for non-admin field roles requires the env flag above. “flag” means `stock_take_access` on the profile.
+†Only the collector’s boss salesman code (`SM005` Sohail via `COLLECTOR_BOSS_SALESMAN_CODES`), not every salesman. Role Access cannot hide these from that boss or hide `collectorVisitPlan` from collectors.
 
 Pinned home shortcuts: `PINNED_MODULE_KEYS` in the same file.
 

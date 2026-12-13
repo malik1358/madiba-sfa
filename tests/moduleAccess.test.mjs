@@ -110,6 +110,19 @@ test("ordered not in sales is open to management report roles and listed in ware
   assert.equal(warehouse.items.some((item) => item.moduleKey === "orderedNotInSales"), true);
 });
 
+test("local repeat order is open to management report roles and listed in warehouse", () => {
+  assert.equal(buildModuleAccess({ role: "admin" }).canAccess("localRepeatOrder"), true);
+  assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("localRepeatOrder"), true);
+  assert.equal(buildModuleAccess({ role: "manager" }).canAccess("localRepeatOrder"), true);
+  assert.equal(buildModuleAccess({ role: "invoice-maker" }).canAccess("localRepeatOrder"), true);
+  assert.equal(buildModuleAccess({ role: "salesman", salesmanCode: "SM001" }).canAccess("localRepeatOrder"), false);
+  assert.equal(moduleLabelForPath("/management/local-repeat-order", "en"), "Repeat Order (Local)");
+  assert.equal(localizedModuleLabel("localRepeatOrder", "ar"), "طلب تكرار (محلي)");
+  const warehouse = listAccessibleNavGroups(buildModuleAccess({ role: "invoice-maker" }))
+    .find((group) => group.key === "warehouse");
+  assert.equal(warehouse.items.some((item) => item.moduleKey === "localRepeatOrder"), true);
+});
+
 test("sales raw explorer is a management report in Sales Reports", () => {
   assert.equal(buildModuleAccess({ role: "admin" }).canAccess("salesRaw"), true);
   assert.equal(buildModuleAccess({ role: "report-user" }).canAccess("salesRaw"), true);
@@ -450,6 +463,7 @@ test("invoice makers can view every management report without setup access", () 
       "itemMasterAnalysis",
       "customerMap",
       "orderedNotInSales",
+      "localRepeatOrder",
       "invoiceUploadTiming",
       "interCityStockTransfer",
       "eodStock",

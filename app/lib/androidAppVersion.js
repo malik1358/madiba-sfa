@@ -13,7 +13,6 @@ const NATIVE_GPS_MESSAGE_AR = "إصدار MADIBA SFA الحالي قديم. اض
 
 async function hasNativeGpsTrackerPlugin() {
   try {
-    await import("@capacitor/core").catch(() => null);
     const Capacitor = typeof window !== "undefined" ? window.Capacitor : null;
     if (!Capacitor) return false;
     const platform = String(Capacitor.getPlatform?.() || "");

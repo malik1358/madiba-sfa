@@ -1,4 +1,10 @@
-import { listOfflineQueue, removeOfflineQueueItemById } from "./offlineSyncQueue.js";
+import {
+  isSalesOrderQueueItem,
+  listOfflineQueue,
+  removeOfflineQueueItemById,
+} from "./offlineSyncQueue.js";
+
+export { isSalesOrderQueueItem };
 
 export function buildQueuedPendingOrderId(queueId) {
   return `pending:${String(queueId || "").slice(0, 12)}`;
@@ -6,12 +12,6 @@ export function buildQueuedPendingOrderId(queueId) {
 
 export function isQueuedPendingOrderId(orderId) {
   return String(orderId || "").startsWith("pending:");
-}
-
-export function isSalesOrderQueueItem(item) {
-  const type = String(item?.metadata?.type || "").trim().toLowerCase();
-  if (type === "sales_order") return true;
-  return String(item?.url || "").includes("/api/sales-orders");
 }
 
 export function queuedSalesOrderToRow(item) {

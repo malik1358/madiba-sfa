@@ -18,10 +18,15 @@ import {
 } from "../../lib/mobileDataCache";
 import {
   isQueuedPendingOrderId,
+  isSalesOrderQueueItem,
   listQueuedPendingOrders,
   mergeServerAndQueuedOrders,
 } from "../../lib/queuedSalesOrders";
 import { processOfflineQueue } from "../../lib/offlineApi";
+import {
+  isCollectionVisitQueueItem,
+  requeueFailedOfflineItems,
+} from "../../lib/offlineSyncQueue";
 import {
   formatSalesOrderNumber,
   orderNeedsSalesmanNumberRepair,
@@ -109,6 +114,8 @@ const TEXT = {
   cacheOffline: { en: "Offline — showing last saved pending orders.", ar: "غير متصل — عرض آخر الطلبات المحفوظة." },
   onDevice: { en: "On this device", ar: "على هذا الجهاز" },
   syncFailed: { en: "Sync failed", ar: "فشل المزامنة" },
+  sendPendingSync: { en: "Send pending sync", ar: "إرسال المزامنة المعلقة" },
+  sendingPendingSync: { en: "Sending...", ar: "جاري الإرسال..." },
   makeQuotation: { en: "Make Quotation", ar: "إنشاء عرض سعر" },
   refreshQuotation: { en: "Refresh Quotation", ar: "تحديث عرض السعر" },
   makingQuotation: { en: "Making quotation...", ar: "جاري إنشاء عرض السعر..." },
@@ -376,6 +383,7 @@ export default function PendingOrdersPage() {
   const { showPopup } = useAppPopup();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncingQueue, setSyncingQueue] = useState(false);
   const [offlineHint, setOfflineHint] = useState(false);
   const [error, setError] = useState("");
   const [orders, setOrders] = useState([]);
@@ -411,6 +419,53 @@ export default function PendingOrdersPage() {
     start.setHours(0, 0, 0, 0);
     return start.toISOString();
   }, []);
+
+  async function sendPendingSync() {
+    if (syncingQueue) return;
+    setSyncingQueue(true);
+    setError("");
+    try {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setError(language === "ar"
+          ? "الهاتف غير متصل. اتصل بالإنترنت ثم اضغط إرسال المزامنة المعلقة مرة أخرى."
+          : "This phone is offline. Connect, then tap Send pending sync again.");
+        return;
+      }
+      await requeueFailedOfflineItems((item) => (
+        isCollectionVisitQueueItem(item) || isSalesOrderQueueItem(item)
+      ));
+      const token = await getAuthToken();
+      const result = await processOfflineQueue(async () => token);
+      const processed = Number(result?.processed || 0);
+      const failed = Number(result?.failed || 0);
+      const pending = Number(result?.pending || 0);
+      if (processed === 0 && failed === 0 && pending === 0) {
+        await showPopup({
+          variant: "success",
+          message: language === "ar"
+            ? "لا يوجد شيء بانتظار الإرسال على هذا الهاتف."
+            : "Nothing is waiting on this phone.",
+        });
+        return;
+      }
+      if (failed > 0 || pending > 0) {
+        setError(language === "ar"
+          ? `تم إرسال ${processed}. ما زال ${failed || pending} على هذا الهاتف.`
+          : `Sent ${processed}. ${failed || pending} still on this phone.`);
+        return;
+      }
+      await showPopup({
+        variant: "success",
+        message: language === "ar"
+          ? `تم إرسال ${processed} من هذا الهاتف.`
+          : `Sent ${processed} from this phone.`,
+      });
+    } catch (err) {
+      setError(err?.message || "Unable to send pending sync.");
+    } finally {
+      setSyncingQueue(false);
+    }
+  }
 
   async function getAuthToken() {
     const supabase = getSupabaseClient();
@@ -1952,7 +2007,18 @@ export default function PendingOrdersPage() {
                 {isManagementRole(userRole) || isInvoiceMaker ? t("subtitleTeam") : t("subtitleMine")}
               </p>
             </div>
-            <div className="moduleHeaderMeta"><AppLanguageSwitch language={language} setLanguage={setLanguage} /><Link href="/" className="moduleBackLink">{t("dashboard")}</Link></div>
+            <div className="moduleHeaderMeta">
+              <button
+                type="button"
+                className="modulePrimaryButton"
+                onClick={() => { void sendPendingSync(); }}
+                disabled={syncingQueue}
+              >
+                {syncingQueue ? t("sendingPendingSync") : t("sendPendingSync")}
+              </button>
+              <AppLanguageSwitch language={language} setLanguage={setLanguage} />
+              <Link href="/" className="moduleBackLink">{t("dashboard")}</Link>
+            </div>
           </div>
 
           <div className="moduleMetricGrid">

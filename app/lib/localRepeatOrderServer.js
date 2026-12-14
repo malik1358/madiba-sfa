@@ -1,3 +1,5 @@
+import { discontinuedItemCodeSet } from "./discontinuedItems.js";
+import { loadDiscontinuedItemsMaster } from "./discontinuedItemsServer.js";
 import { EOD_STOCK_DATASET_KEY, readEodStockDataset } from "./eodStock.js";
 import {
   LOCAL_REPEAT_ORDER_SALES_SELECT,
@@ -103,15 +105,22 @@ export async function loadLocalRepeatOrderReport(admin, {
   const saleCodes = (saleRows || [])
     .map((row) => normalizeLocalRepeatItemCode(row?.item_code))
     .filter(Boolean);
-  const categoryByCode = await loadMasterCategoriesForItems(
-    admin,
-    [...new Set([...stockCodes, ...saleCodes])],
-  );
+  const [categoryByCode, discontinuedPayload] = await Promise.all([
+    loadMasterCategoriesForItems(
+      admin,
+      [...new Set([...stockCodes, ...saleCodes])],
+    ),
+    loadDiscontinuedItemsMaster(admin).catch(() => ({
+      master: { items: [] },
+    })),
+  ]);
+  const discontinuedCodes = discontinuedItemCodeSet(discontinuedPayload?.master);
 
   return buildLocalRepeatOrderReport({
     stockRows,
     saleRows,
     categoryByCode,
+    discontinuedCodes,
     now,
     stockDate: dataset?.stockDate || "",
     fileName: dataset?.fileName || "",

@@ -33,6 +33,42 @@ test("local candidates are non-A0 and exclude building material", () => {
     itemCode: "NON FOOD DIVISION",
     itemName: "NON FOOD DIVISION",
   }), false);
+  assert.equal(isLocalRepeatOrderCandidate({
+    itemCode: "LP00688",
+    itemName: "Super Hero",
+    category: "Detergent",
+    discontinuedCodes: new Set(["LP00688"]),
+  }), false);
+});
+
+test("discontinued codes are excluded from the city-wise report", () => {
+  const base = {
+    now: new Date("2026-12-13T10:00:00+03:00"),
+    stockRows: [{
+      itemCode: "LP00688",
+      itemName: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+      category: "Detergent",
+      cities: { riyadh: { qty: 0 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+    }],
+    saleRows: Array.from({ length: 40 }, () => ({
+      item_code: "LP00688",
+      item_name: "DETERGENT POWDER SUPER HERO (BLUE) 10KG BAG",
+      category: "Detergent",
+      quantity: 1,
+      sales_amount: 40,
+      transaction_date: "2026-12-10",
+      voucher_type: "RIYADH CASH SALES",
+    })),
+  };
+  const open = buildLocalRepeatOrderReport(base);
+  assert.ok(open.rows.some((row) => row.itemCode === "LP00688"));
+
+  const closed = buildLocalRepeatOrderReport({
+    ...base,
+    discontinuedCodes: new Set(["LP00688"]),
+  });
+  assert.equal(closed.rows.some((row) => row.itemCode === "LP00688"), false);
+  assert.equal(closed.summary.reorderCount, 0);
 });
 
 test("average monthly takes the highest of velocity markers and 12m peak", () => {

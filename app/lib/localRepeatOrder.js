@@ -70,15 +70,17 @@ export function localRepeatSalesCity(row = {}) {
   return normalizeEodCity(row?.voucher_type || row?.voucherType || "");
 }
 
-/** Local catalogue codes only (non-A0). Building material and Tally section titles are out. */
+/** Local catalogue codes only (non-A0). Building material, discontinued, and Tally section titles are out. */
 export function isLocalRepeatOrderCandidate({
   itemCode = "",
   itemName = "",
   category = "",
+  discontinuedCodes = null,
 } = {}) {
   const code = normalizeLocalRepeatItemCode(itemCode);
   if (!code || !isLocalProductItemCode(code)) return false;
   if (isEodStockSectionLabel(code) || isEodStockSectionLabel(itemName)) return false;
+  if (discontinuedCodes instanceof Set && discontinuedCodes.has(code)) return false;
   return !isBuildingMaterialItem({
     item_code: code,
     item_name: itemName,
@@ -196,7 +198,9 @@ function emptySalesBucket(itemCode = "") {
  * Aggregate trailing sales qty windows and peak calendar month per item×city.
  * Key = `${itemCode}|${city}`
  */
-export function aggregateLocalRepeatSalesByCity(saleRows = [], windows = {}) {
+export function aggregateLocalRepeatSalesByCity(saleRows = [], windows = {}, {
+  discontinuedCodes = null,
+} = {}) {
   const {
     toDate = "",
     from7 = "",
@@ -220,7 +224,7 @@ export function aggregateLocalRepeatSalesByCity(saleRows = [], windows = {}) {
     const code = normalizeLocalRepeatItemCode(row?.item_code || row?.itemCode);
     const itemName = String(row?.item_name || row?.itemName || "").trim();
     const category = String(row?.category || "").trim();
-    if (!isLocalRepeatOrderCandidate({ itemCode: code, itemName, category })) return;
+    if (!isLocalRepeatOrderCandidate({ itemCode: code, itemName, category, discontinuedCodes })) return;
     const city = localRepeatSalesCity(row);
     if (!LOCAL_REPEAT_ORDER_CITIES.includes(city)) return;
     const date = salesDateKey(row?.transaction_date || row?.date);
@@ -358,6 +362,7 @@ function buildRowFromParts({
   stock,
   categoryByCode,
   includeOk,
+  discontinuedCodes = null,
 }) {
   const itemName = preferItemDisplayName(
     sales?.itemName || "",
@@ -370,7 +375,12 @@ function buildRowFromParts({
   const category = String(
     sales?.category || stock?.category || categoryFromMap || "",
   ).trim();
-  if (!isLocalRepeatOrderCandidate({ itemCode: code, itemName, category })) return null;
+  if (!isLocalRepeatOrderCandidate({
+    itemCode: code,
+    itemName,
+    category,
+    discontinuedCodes,
+  })) return null;
 
   const stockQty = roundQty(Math.max(0, stock?.stockQty || 0));
   const qty7 = roundQty(Math.max(0, sales?.qty7 || 0));
@@ -423,6 +433,7 @@ export function buildLocalRepeatOrderReport({
   stockRows = [],
   saleRows = [],
   categoryByCode = null,
+  discontinuedCodes = null,
   now = new Date(),
   stockDate = "",
   fileName = "",
@@ -430,7 +441,12 @@ export function buildLocalRepeatOrderReport({
   city = "",
 } = {}) {
   const windows = resolveLocalRepeatOrderWindows({ now });
-  const salesByKey = aggregateLocalRepeatSalesByCity(saleRows, windows);
+  const discontinued = discontinuedCodes instanceof Set
+    ? discontinuedCodes
+    : null;
+  const salesByKey = aggregateLocalRepeatSalesByCity(saleRows, windows, {
+    discontinuedCodes: discontinued,
+  });
   const stockByKey = cityStockByItemFromEodRows(stockRows);
   const keys = new Set([...salesByKey.keys(), ...stockByKey.keys()]);
   const cityFilter = String(city || "").trim().toLowerCase();
@@ -440,6 +456,7 @@ export function buildLocalRepeatOrderReport({
     const [code, rowCity] = String(key).split("|");
     if (!code || !LOCAL_REPEAT_ORDER_CITIES.includes(rowCity)) return;
     if (cityFilter && cityFilter !== rowCity) return;
+    if (discontinued && discontinued.has(normalizeLocalRepeatItemCode(code))) return;
     const built = buildRowFromParts({
       code,
       city: rowCity,
@@ -447,6 +464,7 @@ export function buildLocalRepeatOrderReport({
       stock: stockByKey.get(key),
       categoryByCode,
       includeOk,
+      discontinuedCodes: discontinued,
     });
     if (built) rows.push(built);
   });

@@ -985,6 +985,34 @@ test("customerMatchesCollectionScope lets Soyeb see Abdalla invoices when hasAll
   }), true);
 });
 
+test("riyadh collector queue keeps Mom/Dammam and Jeddah cities off even under Osama", () => {
+  assert.equal(customerMatchesCollectionScope({
+    customer: { customer_code: "1507", city: "DAMMAM" },
+    customerInvoices: [{ salesman: "Osama", pending_amount: 2841 }],
+    hasAllAccess: true,
+    riyadhCollectorBookOnly: true,
+  }), false);
+  assert.equal(customerMatchesCollectionScope({
+    customer: { customer_code: "1460", city: "Jeddah" },
+    customerInvoices: [{ salesman: "Osama", pending_amount: 963 }],
+    hasAllAccess: true,
+    riyadhCollectorBookOnly: true,
+  }), false);
+  assert.equal(customerMatchesCollectionScope({
+    customer: { customer_code: "1110", city: "Riyadh" },
+    customerInvoices: [{ salesman: "Osama", pending_amount: 500 }],
+    hasAllAccess: true,
+    riyadhCollectorBookOnly: true,
+  }), true);
+  // Admin/manager full access still sees Dammam.
+  assert.equal(customerMatchesCollectionScope({
+    customer: { customer_code: "1507", city: "DAMMAM" },
+    customerInvoices: [{ salesman: "Osama", pending_amount: 2841 }],
+    hasAllAccess: true,
+    riyadhCollectorBookOnly: false,
+  }), true);
+});
+
 test("customerMatchesCollectionScope prefers outstanding invoice salesman over customer master", () => {
   const abdulScope = buildSalesmanScopeMatchers([
     { salesman_code: "ABDUL REHMAN", salesman_name: "ABDUL REHMAN" },

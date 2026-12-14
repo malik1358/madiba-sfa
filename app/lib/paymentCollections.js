@@ -19,6 +19,7 @@ import {
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
 import { activeScheduledVisitDate } from "./nextVisitDate.js";
 import { canonicalizeSalesmanDisplayText } from "./salesmanSpellingAliases.js";
+import { collectorVisitBranch } from "./collectorVisitPlan.js";
 
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -89,8 +90,19 @@ export function customerMatchesCollectionScope({
   sharedCustomerCodes = [],
   aggregateRowSalesman = "",
   hasAllAccess = false,
+  riyadhCollectorBookOnly = false,
 } = {}) {
-  if (hasAllAccess) return true;
+  if (hasAllAccess) {
+    // Riyadh collector queue: keep Mom/Dammam and Jeddah cities off (same branch
+    // rule as the collector visit plan), even when the upload salesman is Osama.
+    if (riyadhCollectorBookOnly) {
+      const salesman = pickOutstandingSalesmanName(customerInvoices)
+        || String(aggregateRowSalesman || "").trim()
+        || String(customer?.current_salesman_code || customer?.salesman_name || "").trim();
+      return collectorVisitBranch(salesman, customer?.city || "") === "riyadh";
+    }
+    return true;
+  }
 
   if (customerMatchesSharedCodeSet(customer?.customer_code, sharedCustomerCodes)) {
     return true;

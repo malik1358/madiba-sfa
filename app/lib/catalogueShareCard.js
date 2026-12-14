@@ -202,6 +202,8 @@ export function buildCatalogueShareLines({
   nameArabic = "",
   packingArabic = "",
   unitArabic = "",
+  availableLabel = "",
+  availableLabelArabic = "",
   includePrice = true,
 } = {}) {
   const packingValue = String(packing || "").trim() || "Not available";
@@ -282,6 +284,15 @@ export function buildCatalogueShareLines({
     } else if (schemeDiscount) {
       lines.push(...bilingual("discount", "Scheme", "عرض"));
     }
+  }
+  const stockEnglish = String(availableLabel || "").trim();
+  const stockArabic = String(availableLabelArabic || "").trim();
+  if (stockEnglish || stockArabic) {
+    lines.push(...bilingual(
+      "stock",
+      stockEnglish,
+      stockArabic || stockEnglish,
+    ));
   }
   const city = REGION_LABELS[String(region || "").trim().toLowerCase()] || REGION_LABELS.riyadh;
   const wholesale = pricingType === "retail" ? ["Retail", "التجزئة"] : ["Wholesale", "الجملة"];

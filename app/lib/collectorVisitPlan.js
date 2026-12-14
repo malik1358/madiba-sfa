@@ -1,5 +1,5 @@
 import { haversineDistanceMeters } from "./homeLocation.js";
-import { isExcludedStaleOverdueSalesman } from "./collectionStaleOverdueEmail.js";
+import { isExcludedStaleOverdueSalesman } from "./staleOverdueExcludedSalesmen.js";
 import {
   addKsaCalendarDays,
   getKsaDateString,

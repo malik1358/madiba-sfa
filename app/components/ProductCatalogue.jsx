@@ -544,6 +544,18 @@ export default function ProductCatalogue({
     };
   }
 
+  function stockShareFields(item) {
+    const availableStock = countryEodStockQty(eodStock, item.item_code);
+    if (availableStock == null) {
+      return { availableLabel: "", availableLabelArabic: "" };
+    }
+    return {
+      // Same Available total + R/D/J breakdown as the card; omit over-stock (share has no order qty).
+      availableLabel: formatEodStockAvailableLabel(availableStock, "en", null, eodStock, item.item_code),
+      availableLabelArabic: formatEodStockAvailableLabel(availableStock, "ar", null, eodStock, item.item_code),
+    };
+  }
+
   async function shareLines(item, detail, includePrice, translate = translateSharePhrase) {
     const [nameArabic, packingArabic, unitArabic] = await Promise.all([
       translateCatalogueShareText(item.item_name, translate),
@@ -560,6 +572,7 @@ export default function ProductCatalogue({
       unitArabic,
       includePrice,
       ...pricedShareFields(item, includePrice, detail.packing),
+      ...stockShareFields(item),
       pricingType,
       region: pricingRegion,
     });
@@ -725,6 +738,7 @@ export default function ProductCatalogue({
             unitArabic: catalogueShareTextFromDictionary(detail.sellingUnit, dictionary),
             includePrice,
             ...pricedShareFields(item, includePrice, detail.packing),
+            ...stockShareFields(item),
             pricingType,
             region: pricingRegion,
           });

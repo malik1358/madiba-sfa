@@ -12,7 +12,7 @@ import {
   regionPriceMapFor,
   vatRateForProduct,
 } from "./regionalPricing.js";
-import { sortSalesOrderItemsByPunchOrder } from "./salesOrderItems.js";
+import { sortSalesOrderItemsByItemCode } from "./salesOrderItems.js";
 
 export const TALLY_UNIT_SOURCE_EXCEL = "excel_import";
 export const TALLY_UNIT_SOURCE_INVOICE_PDF = "invoice_pdf";
@@ -573,8 +573,8 @@ export function buildTallyOrderExportRows({
 
   let vatTotal = 0;
   let vatPercent = "";
-  // Keep the salesman's punch/entry order (identity id); do not sort by name.
-  const orderedLines = sortSalesOrderItemsByPunchOrder(lines);
+  // Excel only: sort by item serial / item_code. PDF keeps punch/entry order.
+  const orderedLines = sortSalesOrderItemsByItemCode(lines);
   const itemRows = orderedLines.map((line) => {
     const qty = Number(line.quantity || 0);
     const rate = Number(line.rate || 0);

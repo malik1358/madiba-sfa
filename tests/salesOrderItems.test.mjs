@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   SALES_ORDER_ITEMS_PUNCH_ORDER,
+  sortSalesOrderItemsByItemCode,
   sortSalesOrderItemsByPunchOrder,
 } from "../app/lib/salesOrderItems.js";
 import { buildTallyOrderExportRows } from "../app/lib/tallyItemUnits.js";
@@ -35,7 +36,31 @@ test("sortSalesOrderItemsByPunchOrder keeps input order when ids are missing", (
   );
 });
 
-test("Tally Excel export keeps punch order even when names would sort differently", () => {
+test("sortSalesOrderItemsByItemCode sorts by item serial / item_code", () => {
+  const punched = [
+    { id: 10, item_code: "C", item_name: "Zebra" },
+    { id: 11, item_code: "A", item_name: "Apple" },
+    { id: 12, item_code: "B", item_name: "Mango" },
+  ];
+  assert.deepEqual(
+    sortSalesOrderItemsByItemCode(punched).map((line) => line.item_code),
+    ["A", "B", "C"],
+  );
+});
+
+test("sortSalesOrderItemsByItemCode uses numeric-aware code order", () => {
+  const lines = [
+    { id: 1, item_code: "A10" },
+    { id: 2, item_code: "A2" },
+    { id: 3, item_code: "A005215/1" },
+  ];
+  assert.deepEqual(
+    sortSalesOrderItemsByItemCode(lines).map((line) => line.item_code),
+    ["A2", "A10", "A005215/1"],
+  );
+});
+
+test("Tally Excel export sorts by item code, not punch order", () => {
   const rows = buildTallyOrderExportRows({
     order: { customer_name: "CUST", salesman_name: "ALI" },
     lines: [
@@ -50,6 +75,6 @@ test("Tally Excel export keeps punch order even when names would sort differentl
   const itemRows = rows.filter((row) => row["Item Name"]);
   assert.deepEqual(
     itemRows.map((row) => row["Item Name"]),
-    ["C_Zebra", "A_Apple", "B_Mango"],
+    ["A_Apple", "B_Mango", "C_Zebra"],
   );
 });

@@ -59,6 +59,14 @@ const TEXT = {
   },
   signIn: { en: "Please login again.", ar: "يرجى تسجيل الدخول مرة أخرى." },
   all: { en: "All", ar: "الكل" },
+  discontinue: { en: "Discontinue", ar: "إيقاف" },
+  discontinuing: { en: "Saving...", ar: "جاري الحفظ..." },
+  discontinued: {
+    en: "Marked discontinued. Removed from this report and kept in the Discontinued Items master.",
+    ar: "تم الإيقاف. أُزيل من هذا التقرير وحُفظ في سجل الأصناف المتوقفة.",
+  },
+  master: { en: "Discontinued master", ar: "سجل المتوقف" },
+  actions: { en: "Actions", ar: "إجراءات" },
 };
 
 function formatQty(value) {
@@ -106,6 +114,8 @@ export default function LocalRepeatOrderPage() {
   const [includeOk, setIncludeOk] = useState(false);
   const [activeCity, setActiveCity] = useState("all");
   const [report, setReport] = useState(null);
+  const [busyCode, setBusyCode] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -145,6 +155,52 @@ export default function LocalRepeatOrderPage() {
   useEffect(() => {
     void loadReport();
   }, [loadReport]);
+
+  const discontinueItem = useCallback(async (row) => {
+    const code = String(row?.itemCode || "").trim().toUpperCase();
+    if (!code || busyCode) return;
+    setBusyCode(code);
+    setActionMessage("");
+    setError("");
+    try {
+      const supabase = getSupabaseClient();
+      const session = await resolveAuthSession(supabase);
+      const token = session?.access_token || "";
+      if (!token) {
+        setSignedOut(true);
+        return;
+      }
+      const response = await fetch("/api/admin/discontinued-items", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          itemCode: code,
+          itemName: row?.itemName || "",
+          reason: "Discontinued from Repeat Order (Local)",
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.error || "Unable to discontinue item.");
+      }
+      setReport((current) => {
+        if (!current) return current;
+        const nextRows = (current.rows || []).filter(
+          (entry) => String(entry.itemCode || "").trim().toUpperCase() !== code,
+        );
+        return { ...current, rows: nextRows };
+      });
+      setActionMessage(t("discontinued"));
+      await loadReport();
+    } catch (err) {
+      setError(err.message || "Unable to discontinue item.");
+    } finally {
+      setBusyCode("");
+    }
+  }, [busyCode, loadReport, t]);
 
   const allRows = useMemo(() => (Array.isArray(report?.rows) ? report.rows : []), [report]);
   const rows = useMemo(() => {
@@ -213,6 +269,7 @@ export default function LocalRepeatOrderPage() {
             </div>
             <div className="moduleHeaderMeta">
               <AppLanguageSwitch language={language} setLanguage={setLanguage} />
+              <Link href="/management/discontinued-items" className="moduleBackLink">{t("master")}</Link>
               <Link href="/management" className="moduleBackLink">{t("back")}</Link>
             </div>
           </div>
@@ -264,6 +321,7 @@ export default function LocalRepeatOrderPage() {
                 : ""}
             </p>
             {error ? <p className="moduleHint">{error}</p> : null}
+            {actionMessage ? <p className="moduleHint">{actionMessage}</p> : null}
             {loading ? (
               <div className="moduleLoading">{t("loading")}</div>
             ) : rows.length === 0 ? (
@@ -293,6 +351,7 @@ export default function LocalRepeatOrderPage() {
                       <BiExcelHead label={t("stock")} filterKey="stockQty" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("cover")} filterKey="coverMonths" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
                       <BiExcelHead label={t("suggest")} filterKey="suggestedQty" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} className="moduleBiTotalCol" />
+                      <th>{t("actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -316,6 +375,18 @@ export default function LocalRepeatOrderPage() {
                           {formatCover(row.coverMonths)}
                         </td>
                         <td className="moduleBiTotalCol">{formatQty(row.suggestedQty)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="moduleInlineButton"
+                            disabled={Boolean(busyCode)}
+                            onClick={() => discontinueItem(row)}
+                          >
+                            {busyCode === String(row.itemCode || "").trim().toUpperCase()
+                              ? t("discontinuing")
+                              : t("discontinue")}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -337,6 +408,7 @@ export default function LocalRepeatOrderPage() {
                       <td>{formatQty(totals.stockQty)}</td>
                       <td />
                       <td className="moduleBiTotalCol">{formatQty(totals.suggestedQty)}</td>
+                      <td />
                     </tr>
                   </tfoot>
                 </table>

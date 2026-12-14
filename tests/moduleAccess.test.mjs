@@ -300,6 +300,11 @@ test("admins and managers can configure order quantity controls", () => {
   assert.equal(buildModuleAccess({ role: "admin" }).canAccess("orderQuantityControls"), true);
   assert.equal(buildModuleAccess({ role: "manager" }).canAccess("orderQuantityControls"), true);
   assert.equal(buildModuleAccess({ role: "salesman", salesmanCode: "PARVEZ" }).canAccess("orderQuantityControls"), false);
+  assert.equal(buildModuleAccess({ role: "admin" }).canAccess("discontinuedItems"), true);
+  assert.equal(buildModuleAccess({ role: "manager" }).canAccess("discontinuedItems"), true);
+  assert.equal(buildModuleAccess({ role: "invoice-maker" }).canAccess("discontinuedItems"), true);
+  assert.equal(buildModuleAccess({ role: "salesman", salesmanCode: "PARVEZ" }).canAccess("discontinuedItems"), false);
+  assert.equal(localizedModuleLabel("discontinuedItems", "ar"), "الأصناف المتوقفة");
   assert.equal(
     moduleLabelForPath("/management/order-quantity-controls", "en"),
     "Sales Qty Limits",

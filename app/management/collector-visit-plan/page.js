@@ -51,8 +51,8 @@ const TEXT = {
   notConsideredAbove60: { en: "Above 60", ar: "فوق 60" },
   notConsideredAbove90: { en: "Above 90", ar: "فوق 90" },
   notConsideredHint: {
-    en: "Riyadh customers with aging above 60 or above 90 days who are not on this six-day cycle. 61–90 customers are not given a zone. A morning that is still under 13 visits can add some of them.",
-    ar: "عملاء الرياض فوق 60 أو فوق 90 يوماً غير المدرجين في دورة الستة أيام. عملاء 61–90 لا يُعطون منطقة. الصباح الذي يبقى أقل من 13 زيارة يمكن أن يضيف بعضهم.",
+    en: "Riyadh customers above 60 or above 90 days who are not on any morning this week. Someone added because a morning was short of 13 is not counted here.",
+    ar: "عملاء الرياض فوق 60 أو فوق 90 يوماً غير الموجودين في أي صباح هذا الأسبوع. من أُضيف لأن الصباح كان أقل من 13 لا يُحسب هنا.",
   },
   refresh: { en: "Refresh", ar: "تحديث" },
   loading: { en: "Loading the plan…", ar: "جاري تحميل الخطة…" },

@@ -155,7 +155,8 @@ export default function TableColumnVisibility({
   if (!enabled || !tableId) return null;
   if (labels.length === 0) return null;
 
-  const hiddenSet = new Set(hiddenLabels);
+  const shownHidden = hiddenLabels.filter((label) => labels.includes(label));
+  const hiddenSet = new Set(shownHidden);
   const menu = menuOpen && menuStyle && typeof document !== "undefined"
     ? createPortal(
       (
@@ -203,7 +204,7 @@ export default function TableColumnVisibility({
           </button>
           {menu}
         </div>
-        {hiddenLabels.length > 0 ? (
+        {shownHidden.length > 0 ? (
           <button
             type="button"
             className="moduleButton moduleButtonSecondary moduleTableColumnVisibilityShowAll"
@@ -213,10 +214,10 @@ export default function TableColumnVisibility({
           </button>
         ) : null}
       </div>
-      {hiddenLabels.length > 0 ? (
+      {shownHidden.length > 0 ? (
         <div className="moduleTableColumnVisibilityChips" aria-label={t("hidden")}>
           <span className="moduleTableColumnVisibilityChipsLabel">{t("hidden")}:</span>
-          {hiddenLabels.map((label) => (
+          {shownHidden.map((label) => (
             <button
               key={label}
               type="button"

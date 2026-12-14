@@ -35,7 +35,11 @@ const TEXT = {
   groupBy: { en: "Group by", ar: "تجميع حسب" },
   filters: { en: "Column filters", ar: "تصفية الأعمدة" },
   slice: { en: "Slice", ar: "التجميع" },
-  lines: { en: "Lines", ar: "السطور" },
+  lines: { en: "All columns", ar: "كل الأعمدة" },
+  linesHint: {
+    en: "Every column from the uploaded sales file. Scroll sideways to reach the rest. The slice below only shows the columns you group by.",
+    ar: "كل عمود من ملف المبيعات المرفوع. مرّر أفقياً لبقية الأعمدة. التجميع بالأسفل يعرض الأعمدة التي اخترتها للتجميع فقط.",
+  },
   linesCount: { en: "Lines", ar: "السطور" },
   quantity: { en: "Quantity", ar: "الكمية" },
   avgRate: { en: "Avg rate", ar: "متوسط السعر" },
@@ -241,7 +245,7 @@ function LineTable({ rows, hasProfit, t, language }) {
   if (!rows.length) return <p className="moduleHint">{t("noLines")}</p>;
 
   return (
-    <ExportableTable filename="sales-raw-lines" sheetName="Lines" className="moduleTableWrap moduleBiTableWrap">
+    <ExportableTable filename="sales-raw-lines" tableId="sales-raw-all-columns" sheetName="Lines" className="moduleTableWrap moduleBiTableWrap">
       <table className="moduleTable moduleBiTable moduleSalesRawTable">
         <thead>
           <tr>
@@ -514,6 +518,14 @@ export default function SalesRawPage() {
                 </p>
 
                 <div className="moduleSectionHeader">
+                  <h2>{t("lines")}</h2>
+                  <span>{formatCount(lines.length)}</span>
+                </div>
+                <p className="moduleHint">{t("linesHint")}</p>
+                {report.linesTruncated ? <p className="moduleHint">{t("lineCap")}</p> : null}
+                <LineTable rows={lines} hasProfit={hasProfit} t={t} language={language} />
+
+                <div className="moduleSectionHeader">
                   <h2>{t("slice")}</h2>
                   <span>{formatCount(groups.length)}</span>
                 </div>
@@ -525,13 +537,6 @@ export default function SalesRawPage() {
                   t={t}
                   language={language}
                 />
-
-                <div className="moduleSectionHeader">
-                  <h2>{t("lines")}</h2>
-                  <span>{formatCount(lines.length)}</span>
-                </div>
-                {report.linesTruncated ? <p className="moduleHint">{t("lineCap")}</p> : null}
-                <LineTable rows={lines} hasProfit={hasProfit} t={t} language={language} />
               </>
             ) : null}
           </section>

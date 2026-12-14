@@ -21,6 +21,7 @@ import {
   resolveCollectorVisitPlanRecipients,
   splitCollectorDay,
   summarizeCollectorInvoices,
+  summarizeCollectorPlanCoverage,
 } from "../app/lib/collectorVisitPlan.js";
 
 test("the night email goes to the collector, Malik, Sohail, and Fazlur", () => {
@@ -341,4 +342,23 @@ test("the six-day cycle skips friday and the email shows young invoices too", ()
   assert.match(email.html, /OLD/);
   assert.match(email.html, /NEW/);
   assert.match(email.text, /Dar Rayhana/);
+});
+
+test("coverage counts Riyadh above-60 and above-90 customers left off the cycle", () => {
+  const customers = [
+    { code: "ON90", branch: "riyadh", legal: false, over60: 200, over90: 200 },
+    { code: "OFF90", branch: "riyadh", legal: false, over60: 150, over90: 150 },
+    { code: "ONLY60", branch: "riyadh", legal: false, over60: 80, over90: 0 },
+    { code: "LEGAL", branch: "riyadh", legal: true, over60: 400, over90: 400 },
+    { code: "DAMMAM", branch: "dammam", legal: false, over60: 300, over90: 300 },
+  ];
+  const cycle = {
+    days: [{ date: "2026-12-14", customerCodes: ["ON90"] }],
+  };
+  const coverage = summarizeCollectorPlanCoverage(customers, cycle);
+  assert.equal(coverage.above60, 3);
+  assert.equal(coverage.above90, 2);
+  assert.equal(coverage.planned, 1);
+  assert.equal(coverage.notConsideredAbove90, 1);
+  assert.equal(coverage.notConsideredAbove60, 2);
 });

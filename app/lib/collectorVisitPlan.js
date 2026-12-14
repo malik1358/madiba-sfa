@@ -142,6 +142,40 @@ export function over90FromBuckets(buckets) {
   );
 }
 
+/**
+ * Riyadh non-legal customers with aging above 60 / above 90 who are not on this
+ * six-day cycle. Above-60 includes 61–90 (never zoned) plus any above-90 left out.
+ */
+export function summarizeCollectorPlanCoverage(customers, cycle) {
+  const plannedCodes = new Set(
+    (cycle?.days || []).flatMap((day) => (day.customerCodes || []).map((code) => normalizeCode(code))),
+  );
+  let above60 = 0;
+  let above90 = 0;
+  let notConsideredAbove60 = 0;
+  let notConsideredAbove90 = 0;
+  (customers || []).forEach((customer) => {
+    if (customer?.branch !== "riyadh" || customer?.legal) return;
+    const code = normalizeCode(customer.code);
+    if (!code) return;
+    const has60 = Number(customer.over60) > 0;
+    const has90 = Number(customer.over90) > 0;
+    if (has60) above60 += 1;
+    if (has90) above90 += 1;
+    if (!plannedCodes.has(code)) {
+      if (has60) notConsideredAbove60 += 1;
+      if (has90) notConsideredAbove90 += 1;
+    }
+  });
+  return {
+    above60,
+    above90,
+    planned: plannedCodes.size,
+    notConsideredAbove60,
+    notConsideredAbove90,
+  };
+}
+
 export function applyCollectionToInvoices(invoices, amount) {
   const sorted = [...(invoices || [])].sort((left, right) => (
     String(left?.invoice_date || "").localeCompare(String(right?.invoice_date || ""))

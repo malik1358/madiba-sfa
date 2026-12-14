@@ -347,7 +347,7 @@ export async function loadCollectorVisitPlanView(admin, { now = new Date(), visi
   const date = requested || collectorScreenVisitDate(now);
   const { loaded, cycle, planned } = await assembleCollectorVisitPlan(admin, date, { persistCycle: false, now });
   const selected = planned.find((day) => day.date === date) || planned[0];
-  const coverage = summarizeCollectorPlanCoverage(loaded.customers, cycle);
+  const coverage = summarizeCollectorPlanCoverage(loaded.customers, cycle, planned);
   return {
     success: true,
     visitDate: selected?.date || date,

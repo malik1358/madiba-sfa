@@ -145,13 +145,20 @@ export function over90FromBuckets(buckets) {
 }
 
 /**
- * Riyadh non-legal customers with aging above 60 / above 90 who are not on this
- * six-day cycle. Above-60 includes 61–90 (never zoned) plus any above-90 left out.
+ * Riyadh non-legal customers with aging above 60 / above 90 who are not on any
+ * morning this week. Zone members count as covered, and so does anyone added to
+ * a visit list because a morning was short of 13.
  */
-export function summarizeCollectorPlanCoverage(customers, cycle) {
+export function summarizeCollectorPlanCoverage(customers, cycle, plannedDays) {
   const plannedCodes = new Set(
     (cycle?.days || []).flatMap((day) => (day.customerCodes || []).map((code) => normalizeCode(code))),
   );
+  (plannedDays || []).forEach((day) => {
+    (day?.stops || []).forEach((stop) => {
+      const code = normalizeCode(stop?.code);
+      if (code) plannedCodes.add(code);
+    });
+  });
   let above60 = 0;
   let above90 = 0;
   let notConsideredAbove60 = 0;

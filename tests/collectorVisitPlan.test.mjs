@@ -455,4 +455,10 @@ test("coverage counts Riyadh above-60 and above-90 customers left off the cycle"
   assert.equal(coverage.planned, 1);
   assert.equal(coverage.notConsideredAbove90, 1);
   assert.equal(coverage.notConsideredAbove60, 2);
+  const withVisit = summarizeCollectorPlanCoverage(customers, cycle, [
+    { stops: [{ code: "ONLY60" }] },
+  ]);
+  assert.equal(withVisit.notConsideredAbove60, 1);
+  assert.equal(withVisit.notConsideredAbove90, 1);
+  assert.equal(withVisit.planned, 2);
 });

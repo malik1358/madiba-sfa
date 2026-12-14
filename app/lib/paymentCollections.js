@@ -19,7 +19,21 @@ import {
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
 import { activeScheduledVisitDate } from "./nextVisitDate.js";
 import { canonicalizeSalesmanDisplayText } from "./salesmanSpellingAliases.js";
-import { collectorVisitBranch } from "./collectorVisitPlan.js";
+
+/** Same Eastern / Jeddah places as the collector visit plan (keep this file browser-safe). */
+const COLLECTOR_QUEUE_EASTERN_CITY = /(dammam|khobar|khubar|jubayl|jubail|dhahran|qatif|saih)/i;
+const COLLECTOR_QUEUE_JEDDAH_CITY = /(jeddah|jiddah)/i;
+
+/** Mom/Dammam and Jeddah books stay off the Riyadh collector queue; BM books stay on. */
+export function isOutsideRiyadhCollectorQueue(salesman = "", city = "") {
+  const name = String(salesman || "").toUpperCase();
+  const place = String(city || "");
+  if (COLLECTOR_QUEUE_EASTERN_CITY.test(place) || name.includes("MOINUD")) return true;
+  if (COLLECTOR_QUEUE_JEDDAH_CITY.test(place) || name.includes("BASHEER") || name.includes("FAWZI")) {
+    return true;
+  }
+  return false;
+}
 
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -93,13 +107,13 @@ export function customerMatchesCollectionScope({
   riyadhCollectorBookOnly = false,
 } = {}) {
   if (hasAllAccess) {
-    // Riyadh collector queue: keep Mom/Dammam and Jeddah cities off (same branch
-    // rule as the collector visit plan), even when the upload salesman is Osama.
+    // Riyadh collector queue: keep Mom/Dammam and Jeddah cities off even when
+    // the upload salesman is Osama. Building-material books stay collectable.
     if (riyadhCollectorBookOnly) {
       const salesman = pickOutstandingSalesmanName(customerInvoices)
         || String(aggregateRowSalesman || "").trim()
         || String(customer?.current_salesman_code || customer?.salesman_name || "").trim();
-      return collectorVisitBranch(salesman, customer?.city || "") === "riyadh";
+      return !isOutsideRiyadhCollectorQueue(salesman, customer?.city || "");
     }
     return true;
   }

@@ -179,13 +179,17 @@ test("61-90 alone is off the collector list and an old over-60 cycle is rebuilt"
   };
   assert.equal(cycleNeedsRebuild(oldCycle, "2026-12-13"), true);
   assert.equal(cycleNeedsRebuild({
-    qualification: "over90-min13",
+    qualification: "over90-only-min13",
     days: [{ date: "2026-12-13", customerCodes: ["OLD"] }],
   }, "2026-12-13"), false);
+  assert.equal(cycleNeedsRebuild({
+    qualification: "over90-min13",
+    days: [{ date: "2026-12-13", customerCodes: ["OLD"] }],
+  }, "2026-12-13"), true);
 });
 
-test("a short morning is filled to 13 from younger customers, oldest balance first", () => {
-  const priority = new Map([[
+test("a short morning borrows other above-90 customers, never below 90", () => {
+  const byCode = new Map([[
     "P1",
     {
       code: "P1",
@@ -197,62 +201,45 @@ test("a short morning is filled to 13 from younger customers, oldest balance fir
       lastCollection: "",
     },
   ]]);
-  const fillers = [
-    {
-      code: "RECENT",
-      over90: 0,
-      bucket6190: 900,
-      total: 900,
-      lat: 24.7,
-      lng: 46.7,
-      lastVisit: "2026-12-12",
-      lastCollection: "",
-    },
-  ];
-  for (let index = 0; index < 3; index += 1) {
-    fillers.push({
-      code: `A${index}`,
-      over90: 0,
-      bucket6190: 50,
-      total: 50,
-      lat: 24.7,
-      lng: 46.7,
-      lastVisit: "2026-11-01",
-      lastCollection: "",
-    });
-  }
+  byCode.set("YOUNG", {
+    code: "YOUNG",
+    over90: 0,
+    bucket6190: 900,
+    total: 900,
+    lat: 24.7,
+    lng: 46.7,
+    lastVisit: "",
+    lastCollection: "",
+  });
   for (let index = 0; index < 12; index += 1) {
-    fillers.push({
-      code: `B${index}`,
-      over90: 0,
-      bucket6190: 0,
-      bucket3160: 40,
-      total: 40,
-      lat: 24.701,
-      lng: 46.701,
+    byCode.set(`O${index}`, {
+      code: `O${index}`,
+      over90: 80,
+      total: 80,
+      lat: 24.71 + (index * 0.001),
+      lng: 46.71,
       lastVisit: "2026-10-01",
       lastCollection: "",
     });
   }
   const [day] = planCollectorDays({
     days: [{ date: "2026-12-13", zone: 1, area: "North", customerCodes: ["P1"], farCodes: [] }],
-    customersByCode: priority,
-    fillers,
+    customersByCode: byCode,
   });
   assert.equal(day.stops.length, 13);
   assert.equal(day.stops[0].code, "P1");
-  assert.equal(day.stops.filter((stop) => stop.bucket6190 > 0).length, 3);
-  assert.equal(day.stops.some((stop) => stop.code === "RECENT"), false);
-  assert.equal(day.stops.filter((stop) => stop.added && !(stop.bucket6190 > 0)).length, 9);
+  assert.equal(day.stops.every((stop) => Number(stop.over90) > 0), true);
+  assert.equal(day.stops.some((stop) => stop.code === "YOUNG"), false);
+  assert.equal(day.stops.filter((stop) => stop.added).length, 12);
 });
 
-test("a morning that already has 13 above 90 does not add younger customers", () => {
-  const priority = new Map();
+test("a morning that already has 13 above 90 does not borrow more", () => {
+  const byCode = new Map();
   const codes = [];
   for (let index = 0; index < 15; index += 1) {
     const code = `P${index}`;
     codes.push(code);
-    priority.set(code, {
+    byCode.set(code, {
       code,
       over90: 100,
       total: 100,
@@ -262,22 +249,22 @@ test("a morning that already has 13 above 90 does not add younger customers", ()
       lastCollection: "",
     });
   }
+  byCode.set("EXTRA", {
+    code: "EXTRA",
+    over90: 50,
+    total: 50,
+    lat: 24.7,
+    lng: 46.7,
+    lastVisit: "",
+    lastCollection: "",
+  });
   const [day] = planCollectorDays({
     days: [{ date: "2026-12-13", zone: 1, area: "North", customerCodes: codes, farCodes: [] }],
-    customersByCode: priority,
-    fillers: [{
-      code: "YOUNG",
-      over90: 0,
-      bucket6190: 80,
-      total: 80,
-      lat: 24.7,
-      lng: 46.7,
-      lastVisit: "",
-      lastCollection: "",
-    }],
+    customersByCode: byCode,
   });
   assert.equal(day.stops.length, 15);
   assert.equal(day.stops.some((stop) => stop.added), false);
+  assert.equal(day.stops.some((stop) => stop.code === "EXTRA"), false);
 });
 
 test("the longest wait is visited first, then the higher pay chance", () => {

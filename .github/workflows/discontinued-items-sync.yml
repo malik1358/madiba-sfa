@@ -5,6 +5,15 @@ on:
     # Every 8 hours with price sync cadence (KSA-friendly offsets not required).
     - cron: "15 */8 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/discontinued-items-sync.yml"
+      - "app/lib/discontinuedItems.js"
+      - "app/lib/discontinuedItemsSheetSync.js"
+      - "app/api/cron/discontinued-items-sync/**"
+      - "app/api/admin/discontinued-items/sync/**"
 
 jobs:
   sync:

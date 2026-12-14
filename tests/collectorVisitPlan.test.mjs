@@ -254,6 +254,78 @@ test("above-90 balances below 1000 stay on the list and do not count toward the 
   assert.equal(day.stops.length, 14);
 });
 
+test("a morning still under 13 visits adds above-60 customers and does not fill with a small above-90 balance", () => {
+  const byCode = new Map();
+  byCode.set("SMALL", {
+    code: "SMALL",
+    over90: 400,
+    over60: 400,
+    total: 400,
+    lat: 24.7,
+    lng: 46.7,
+    lastVisit: "",
+    lastCollection: "",
+  });
+  byCode.set("TINY", {
+    code: "TINY",
+    over90: 800,
+    over60: 800,
+    total: 9000,
+    lat: 24.701,
+    lng: 46.701,
+    lastVisit: "",
+    lastCollection: "",
+  });
+  byCode.set("YOUNG", {
+    code: "YOUNG",
+    over90: 0,
+    over60: 0,
+    total: 5000,
+    lat: 24.7,
+    lng: 46.7,
+    lastVisit: "",
+    lastCollection: "",
+  });
+  for (let index = 0; index < 2; index += 1) {
+    byCode.set(`O${index}`, {
+      code: `O${index}`,
+      over90: 1500,
+      over60: 1500,
+      total: 1500,
+      lat: 24.8,
+      lng: 46.8,
+      lastVisit: "2026-10-01",
+      lastCollection: "",
+    });
+  }
+  for (let index = 0; index < 12; index += 1) {
+    byCode.set(`S${index}`, {
+      code: `S${index}`,
+      over90: 0,
+      over60: 200 + index,
+      bucket6190: 200 + index,
+      total: 200 + index,
+      lat: 24.7 + (index * 0.001),
+      lng: 46.7,
+      lastVisit: "2026-10-01",
+      lastCollection: "",
+    });
+  }
+  const [day] = planCollectorDays({
+    days: [{ date: "2026-12-19", zone: 4, area: "Ad Dirah", customerCodes: ["SMALL"], farCodes: [] }],
+    customersByCode: byCode,
+  });
+  const counted = day.stops.filter((stop) => Number(stop.over90) >= 1000);
+  const fills = day.stops.filter((stop) => stop.addedReason === "over60");
+  assert.equal(counted.length, 2);
+  assert.equal(day.stops.length, 13);
+  assert.equal(day.stops[0].code, "SMALL");
+  assert.equal(day.stops.some((stop) => stop.code === "TINY"), false);
+  assert.equal(day.stops.some((stop) => stop.code === "YOUNG"), false);
+  assert.equal(fills.length, 10);
+  assert.ok(fills.every((stop) => !(Number(stop.over90) > 0) && Number(stop.over60) > 0));
+});
+
 test("a morning that already has 13 above-90 balances of SAR 1000 or more does not borrow, and keeps smaller stops", () => {
   const byCode = new Map();
   const codes = [];

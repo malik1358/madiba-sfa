@@ -298,6 +298,8 @@ function slimCollectorStop(stop) {
     lastCollection: stop.lastCollection || "",
     total: Number(stop.total) || 0,
     over90: Number(stop.over90) || 0,
+    over60: Number(stop.over60) || 0,
+    addedReason: stop.addedReason || "",
     invoices: (stop.invoices || []).map((invoice) => ({
       refNo: invoice.refNo || "",
       invoiceDate: invoice.invoiceDate || "",
@@ -310,7 +312,15 @@ function slimCollectorStop(stop) {
 async function assembleCollectorVisitPlan(admin, date, { persistCycle = false, now = new Date() } = {}) {
   const loaded = await loadCollectorCustomers(admin, date);
   const pool = riyadhCollectorPool(loaded.customers);
-  const byCode = new Map(pool.map((customer) => [customer.code, customer]));
+  const byCode = new Map(
+    (loaded.customers || [])
+      .filter((customer) => (
+        customer.branch === "riyadh"
+        && !customer.legal
+        && (Number(customer.over90) > 0 || Number(customer.over60) > 0)
+      ))
+      .map((customer) => [customer.code, customer]),
+  );
   let cycle = await readSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY);
   let rebuilt = false;
   if (cycleNeedsRebuild(cycle, date)) {

@@ -1,0 +1,110 @@
+name: Annual rebate simulate (Rawat Mazaya)
+
+on:
+  workflow_dispatch:
+    inputs:
+      customerCode:
+        description: Customer code
+        required: true
+        default: "1224"
+      year:
+        description: Calendar year to simulate
+        required: true
+        default: "2026"
+  push:
+    branches:
+      - main
+    paths:
+      - "app/api/cron/annual-rebate-simulate/**"
+      - "app/lib/annualRebateScheme.js"
+      - "app/lib/annualRebateSchemeServer.js"
+      - ".github/workflows/annual-rebate-simulate.yml"
+
+permissions: {}
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Simulate 2027 rebate scheme on credit sales
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CUSTOMER_CODE: ${{ github.event.inputs.customerCode || '1224' }}
+          YEAR: ${{ github.event.inputs.year || '2026' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CRON_SECRET}" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+          CRON_SECRET_TRIMMED="$(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          URL="https://madiba-sfa.vercel.app/api/cron/annual-rebate-simulate?customerCode=${CUSTOMER_CODE}&year=${YEAR}"
+          echo "Calling ${URL}"
+          for attempt in $(seq 1 30); do
+            set +e
+            code="$(curl -sS -L --max-time 120 -o response.json -w "%{http_code}" \
+              -H "Authorization: Bearer ${CRON_SECRET_TRIMMED}" \
+              -H "x-cron-secret: ${CRON_SECRET_TRIMMED}" \
+              "$URL")"
+            status=$?
+            set -e
+            echo "attempt=${attempt} curl_status=${status} http=${code}"
+            if [[ "$status" != "0" || "$code" == "000" || "$code" == "404" || "$code" == "502" || "$code" == "503" || "$code" == "504" ]]; then
+              sleep 20
+              continue
+            fi
+            if [[ "$code" != "200" ]]; then
+              head -c 800 response.json || true
+              echo
+              exit 1
+            fi
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const body = JSON.parse(fs.readFileSync("response.json", "utf8"));
+              if (!body.success) {
+                console.error(body.error || "simulate failed");
+                process.exit(1);
+              }
+              const lines = [];
+              lines.push(`# Annual rebate simulate`);
+              lines.push(`Customer **${body.customerCode}** ${body.customerName || ""}`);
+              lines.push(`Year **${body.simulationYear}** (scheme ${body.schemeYear}), credit sales only`);
+              lines.push(`Period ${body.dateFrom} → ${body.dateTo}`);
+              lines.push("");
+              lines.push("| Category | Credit sales (ex-VAT) | Tier | Rate | Rebate |");
+              lines.push("| --- | ---: | ---: | ---: | ---: |");
+              for (const row of body.buckets || []) {
+                lines.push(`| ${row.label} | ${Number(row.creditSales).toLocaleString("en-US", { minimumFractionDigits: 2 })} | ${row.tierTarget || "—"} | ${row.ratePercent}% | ${Number(row.rebate).toLocaleString("en-US", { minimumFractionDigits: 2 })} |`);
+              }
+              lines.push(`| **Total rebate** |  |  |  | **${Number(body.rebateTotal).toLocaleString("en-US", { minimumFractionDigits: 2 })}** |`);
+              lines.push("");
+              lines.push(`Cash sales excluded: ${Number(body.cashSalesExcluded).toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
+              lines.push(`Unmapped credit sales: ${Number(body.unmappedCreditSales).toLocaleString("en-US", { minimumFractionDigits: 2 })} (${body.unmappedLineCount} lines)`);
+              if ((body.unmappedCategories || []).length) {
+                lines.push("");
+                lines.push("### Unmapped categories");
+                for (const row of body.unmappedCategories.slice(0, 20)) {
+                  lines.push(`- ${row.category}: ${Number(row.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })} (${row.lines} lines)`);
+                }
+              }
+              const text = lines.join("\n");
+              console.log(text);
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n");
+              fs.writeFileSync("rebate-result.json", JSON.stringify(body, null, 2));
+            '
+            exit 0
+          done
+          echo "Endpoint not ready after retries"
+          head -c 800 response.json || true
+          exit 1
+
+      - name: Upload rebate JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: annual-rebate-simulate
+          path: |
+            response.json
+            rebate-result.json
+          if-no-files-found: ignore

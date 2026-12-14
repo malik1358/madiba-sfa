@@ -89,7 +89,7 @@ function currentSchemeYear() {
 
 export default function AnnualRebatePage() {
   const { language } = useAppLanguage();
-  const t = useCallback((key) => translate(TEXT, key, language), [language]);
+  const t = translate(language, TEXT);
   const { access, loading: accessLoading } = useModuleAccess();
   const supabaseClient = getSupabaseClient();
   const canAccess = access.canAccess("annualRebate");
@@ -105,21 +105,23 @@ export default function AnnualRebatePage() {
     setError("");
     try {
       const supabase = getSupabaseClient();
-      if (!supabase) throw new Error(t("signIn"));
+      if (!supabase) throw new Error(TEXT.signIn.en);
       const session = await resolveAuthSession(supabase);
-      if (!session?.access_token) throw new Error(t("signIn"));
+      if (!session?.access_token) throw new Error(TEXT.signIn.en);
       const params = new URLSearchParams({
         year: String(year || currentSchemeYear()),
       });
       if (onlyWithRebate) params.set("onlyWithRebate", "1");
-      const payload = await fetchJsonWithTimeout(
+      const { response, payload } = await fetchJsonWithTimeout(
         `/api/annual-rebate?${params.toString()}`,
         {
           headers: { Authorization: `Bearer ${session.access_token}` },
         },
         280000,
       );
-      if (!payload?.success) throw new Error(payload?.error || "Unable to calculate.");
+      if (!response.ok || !payload?.success) {
+        throw new Error(payload?.error || "Unable to calculate.");
+      }
       setReport(payload);
     } catch (err) {
       setReport(null);
@@ -127,7 +129,7 @@ export default function AnnualRebatePage() {
     } finally {
       setLoading(false);
     }
-  }, [onlyWithRebate, t, year]);
+  }, [onlyWithRebate, year]);
 
   useEffect(() => {
     if (accessLoading || !canAccess || !supabaseClient) return undefined;

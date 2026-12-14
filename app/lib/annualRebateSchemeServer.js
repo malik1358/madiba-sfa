@@ -149,13 +149,20 @@ export async function buildOutstandingAnnualRebateReport(admin, {
 
   const salesRows = [];
   const CHUNK = 80;
+  const CONCURRENCY = 4;
+  const slices = [];
   for (let index = 0; index < outstandingCodes.length; index += CHUNK) {
-    const slice = outstandingCodes.slice(index, index + CHUNK);
-    const loaded = await loadAnnualRebateSalesRows(admin, {
-      year,
-      customerCodes: slice,
-    });
-    salesRows.push(...loaded.rows);
+    slices.push(outstandingCodes.slice(index, index + CHUNK));
+  }
+  for (let index = 0; index < slices.length; index += CONCURRENCY) {
+    const batch = slices.slice(index, index + CONCURRENCY);
+    const loadedBatch = await Promise.all(
+      batch.map((customerCodes) => loadAnnualRebateSalesRows(admin, {
+        year,
+        customerCodes,
+      })),
+    );
+    loadedBatch.forEach((loaded) => salesRows.push(...loaded.rows));
   }
 
   const salesByCode = groupSalesRowsByCustomer(salesRows);

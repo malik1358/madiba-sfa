@@ -83,20 +83,14 @@ function isAndroidCapacitorRuntime(Capacitor) {
   return false;
 }
 
-async function getNativeGpsTrackerPlugin() {
-  // Only cache a successful handle. An early null must not stick forever.
+function getNativeGpsTrackerPluginSync() {
+  // Fully synchronous: never dynamic-import @capacitor/core. Production still hit
+  // PLUGIN_LOAD_TIMEOUT on build a27fa0c with NativeGpsTracker already in PluginHeaders
+  // because a brief missing window.Capacitor fell through to a hung network import.
   if (cachedNativeGpsPlugin) return cachedNativeGpsPlugin;
   lastNativePluginLoadError = null;
   try {
-    // Use the WebView-injected global first. Never await a dynamic @capacitor/core
-    // import when window.Capacitor already exists — on slow mobile networks that
-    // chunk fetch hung past PLUGIN_LOAD_TIMEOUT even though PluginHeaders already
-    // listed NativeGpsTracker (Sohail 2026-12-14 22:07 KSA).
-    let Capacitor = getInjectedCapacitor();
-    if (!Capacitor) {
-      await withTimeout(import("@capacitor/core"), 3000, "CAPACITOR_IMPORT_TIMEOUT").catch(() => null);
-      Capacitor = getInjectedCapacitor();
-    }
+    const Capacitor = getInjectedCapacitor();
     if (!Capacitor) {
       lastNativePluginLoadError = "no_window_capacitor";
       return null;
@@ -105,8 +99,7 @@ async function getNativeGpsTrackerPlugin() {
       lastNativePluginLoadError = `not_android_runtime platform=${String(Capacitor.getPlatform?.() || "unknown")}`;
       return null;
     }
-    const registerPlugin = Capacitor.registerPlugin;
-    if (typeof registerPlugin !== "function") {
+    if (typeof Capacitor.registerPlugin !== "function") {
       lastNativePluginLoadError = "no_registerPlugin";
       return null;
     }
@@ -116,7 +109,7 @@ async function getNativeGpsTrackerPlugin() {
     const headers = Array.isArray(Capacitor.PluginHeaders)
       ? Capacitor.PluginHeaders.map((h) => h?.name).filter(Boolean)
       : [];
-    const plugin = registerPlugin.call(Capacitor, "NativeGpsTracker");
+    const plugin = Capacitor.registerPlugin("NativeGpsTracker");
     if (!plugin) {
       lastNativePluginLoadError = `register_returned_null available=${available} headers=${headers.join(",") || "none"}`;
       return null;
@@ -126,9 +119,24 @@ async function getNativeGpsTrackerPlugin() {
     return cachedNativeGpsPlugin;
   } catch (err) {
     lastNativePluginLoadError = String(err?.message || err).slice(0, 120);
-    setNativeGpsStatus(`plugin load error: ${lastNativePluginLoadError.slice(0, 80)}`);
     return null;
   }
+}
+
+async function getNativeGpsTrackerPlugin() {
+  if (cachedNativeGpsPlugin) return cachedNativeGpsPlugin;
+  // Retry briefly if the bridge global is not visible yet — no network imports.
+  for (let attempt = 1; attempt <= 25; attempt += 1) {
+    const plugin = getNativeGpsTrackerPluginSync();
+    if (plugin) return plugin;
+    const reason = String(lastNativePluginLoadError || "");
+    if (reason !== "no_window_capacitor" && !reason.startsWith("not_android_runtime")) {
+      setNativeGpsStatus(`plugin load error: ${reason.slice(0, 80)}`);
+      return null;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return null;
 }
 
 export async function checkNativeBackgroundLocationStatus() {
@@ -247,12 +255,7 @@ async function startNativeAndroidGpsService(userId) {
   }
 
   setNativeGpsStatus("loading native plugin");
-  // Plugin resolve is sync when window.Capacitor exists; keep a short bound only for the rare import fallback.
-  const plugin = await withTimeout(getNativeGpsTrackerPlugin(), 4000, "PLUGIN_LOAD_TIMEOUT").catch((err) => {
-    lastNativePluginLoadError = String(err?.message || err).slice(0, 120);
-    setNativeGpsStatus(`plugin load timeout: ${lastNativePluginLoadError.slice(0, 80)}`);
-    return null;
-  });
+  const plugin = await getNativeGpsTrackerPlugin();
   if (!plugin) {
     const reason = lastNativePluginLoadError || "native plugin missing";
     setNativeGpsStatus(`native plugin missing: ${reason.slice(0, 80)}`);

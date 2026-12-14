@@ -198,13 +198,13 @@ test("61-90 alone is off the collector list and an old over-60 cycle is rebuilt"
   }, "2026-12-13"), true);
 });
 
-test("a short morning borrows other above-90 customers, never below 90", () => {
+test("balances below 1000 stay on the list and do not count toward the 13", () => {
   const byCode = new Map([[
-    "P1",
+    "SMALL",
     {
-      code: "P1",
-      over90: 100,
-      total: 100,
+      code: "SMALL",
+      over90: 400,
+      total: 400,
       lat: 24.7,
       lng: 46.7,
       lastVisit: "",
@@ -214,18 +214,27 @@ test("a short morning borrows other above-90 customers, never below 90", () => {
   byCode.set("YOUNG", {
     code: "YOUNG",
     over90: 0,
-    bucket6190: 900,
-    total: 900,
+    bucket6190: 5000,
+    total: 5000,
     lat: 24.7,
     lng: 46.7,
     lastVisit: "",
     lastCollection: "",
   });
-  for (let index = 0; index < 12; index += 1) {
+  byCode.set("TINY", {
+    code: "TINY",
+    over90: 200,
+    total: 999,
+    lat: 24.701,
+    lng: 46.701,
+    lastVisit: "",
+    lastCollection: "",
+  });
+  for (let index = 0; index < 13; index += 1) {
     byCode.set(`O${index}`, {
       code: `O${index}`,
-      over90: 80,
-      total: 80,
+      over90: 1500,
+      total: 1500,
       lat: 24.71 + (index * 0.001),
       lng: 46.71,
       lastVisit: "2026-10-01",
@@ -233,36 +242,48 @@ test("a short morning borrows other above-90 customers, never below 90", () => {
     });
   }
   const [day] = planCollectorDays({
-    days: [{ date: "2026-12-13", zone: 1, area: "North", customerCodes: ["P1"], farCodes: [] }],
+    days: [{ date: "2026-12-13", zone: 1, area: "North", customerCodes: ["SMALL"], farCodes: [] }],
     customersByCode: byCode,
   });
-  assert.equal(day.stops.length, 13);
-  assert.equal(day.stops[0].code, "P1");
-  assert.equal(day.stops.every((stop) => Number(stop.over90) > 0), true);
+  const counted = day.stops.filter((stop) => Number(stop.total) >= 1000);
+  assert.equal(counted.length, 13);
+  assert.equal(day.stops[0].code, "SMALL");
   assert.equal(day.stops.some((stop) => stop.code === "YOUNG"), false);
-  assert.equal(day.stops.filter((stop) => stop.added).length, 12);
+  assert.equal(day.stops.some((stop) => stop.code === "TINY"), false);
+  assert.equal(day.stops.filter((stop) => stop.added).length, 13);
+  assert.equal(day.stops.length, 14);
 });
 
-test("a morning that already has 13 above 90 does not borrow more", () => {
+test("a morning that already has 13 of SAR 1000 or more does not borrow, and keeps smaller stops", () => {
   const byCode = new Map();
   const codes = [];
-  for (let index = 0; index < 15; index += 1) {
+  for (let index = 0; index < 13; index += 1) {
     const code = `P${index}`;
     codes.push(code);
     byCode.set(code, {
       code,
-      over90: 100,
-      total: 100,
+      over90: 1200,
+      total: 1200,
       lat: 24.7,
       lng: 46.7,
       lastVisit: "",
       lastCollection: "",
     });
   }
+  codes.push("SMALL");
+  byCode.set("SMALL", {
+    code: "SMALL",
+    over90: 300,
+    total: 300,
+    lat: 24.7,
+    lng: 46.7,
+    lastVisit: "",
+    lastCollection: "",
+  });
   byCode.set("EXTRA", {
     code: "EXTRA",
-    over90: 50,
-    total: 50,
+    over90: 2000,
+    total: 2000,
     lat: 24.7,
     lng: 46.7,
     lastVisit: "",
@@ -272,7 +293,8 @@ test("a morning that already has 13 above 90 does not borrow more", () => {
     days: [{ date: "2026-12-13", zone: 1, area: "North", customerCodes: codes, farCodes: [] }],
     customersByCode: byCode,
   });
-  assert.equal(day.stops.length, 15);
+  assert.equal(day.stops.length, 14);
+  assert.equal(day.stops.some((stop) => stop.code === "SMALL"), true);
   assert.equal(day.stops.some((stop) => stop.added), false);
   assert.equal(day.stops.some((stop) => stop.code === "EXTRA"), false);
 });

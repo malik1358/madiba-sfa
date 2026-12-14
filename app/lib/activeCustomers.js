@@ -382,7 +382,7 @@ export function buildActiveCustomersReport(rows = [], options = {}) {
     addDateSales(companySalesByDate, dateKey, netSales);
 
     if (includeDimensions) {
-      const branch = kpiUploadSummaryBranchKey(row.voucher_type, row.voucher_number);
+      const branch = kpiUploadSummaryBranchKey(row.voucher_type, row.voucher_number, row.reference);
       touchActiveDimension(
         dimensionBranches,
         branch,

@@ -10,7 +10,7 @@ import {
 
 export const COLLECTOR_VISIT_PLAN_CYCLE_KEY = "collector_visit_plan_cycle_v1";
 export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_email_last_sent_v1";
-/** Above-90 only. Short mornings borrow other above-90 stops — never below 90. */
+/** Above-90 zones. A morning still under 13 visits then adds 61–90 customers. */
 export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90-only-min13-city";
 export const COLLECTOR_VISIT_MIN_STOPS = 13;
 /** Below this above-90 balance the customer is still visited, but does not count toward the 13. */
@@ -598,28 +598,29 @@ function countedStops(stops, minimum) {
   return (stops || []).filter((stop) => countsTowardCollectorMinimum(stop, minimum)).length;
 }
 
-function takeDueAbove90(stops, candidates, claimed, visitDate, minStops, compare, minimum) {
+function takeDueCustomers(stops, candidates, claimed, visitDate, compare, accept, done) {
   const ranked = (candidates || [])
     .filter((customer) => (
       customer
       && !claimed.has(customer.code)
-      && Number(customer.over90) > 0
-      && countsTowardCollectorMinimum(customer, minimum)
+      && accept(customer)
       && isDueForCollectorVisit(customer, visitDate)
     ))
     .sort(compare);
   ranked.forEach((customer) => {
-    if (countedStops(stops, minimum) >= minStops) return;
+    if (done()) return;
     claimed.add(customer.code);
-    stops.push({ ...customer, added: true });
+    stops.push(customer);
   });
 }
 
 /**
- * Only above-90 customers. Due stops for the day's zone stay even above 13.
- * An above-90 balance below SAR 1,000 does not count toward the 13, even when
- * the total outstanding is higher. A shorter morning borrows the nearest unused
- * customer whose above-90 balance is SAR 1,000 or more.
+ * Due stops for the day's zone stay even above 13. An above-90 balance below
+ * SAR 1,000 does not count toward the 13, even when the total outstanding is
+ * higher. A shorter morning borrows the nearest unused customer whose above-90
+ * balance is SAR 1,000 or more. If the visit list is still under 13, it adds
+ * the nearest due customers who have a 61–90 balance and nothing above 90 days.
+ * Customers at 60 days or below stay off.
  */
 export function planCollectorDays({
   days,
@@ -636,13 +637,40 @@ export function planCollectorDays({
     const split = splitCollectorDay(customersByCode, day.customerCodes, day.date);
     const stops = [...split.stops];
     stops.forEach((stop) => claimed.add(stop.code));
+    const center = centroids[index];
+    const nearest = (left, right) => {
+      const dist = distanceKm(left, center) - distanceKm(right, center);
+      if (Math.abs(dist) > 0.05) return dist;
+      return compareCollectorStops(day.date)(left, right);
+    };
     if (countedStops(stops, minOutstanding) < minStops) {
-      const center = centroids[index];
-      takeDueAbove90(stops, above90Pool, claimed, day.date, minStops, (left, right) => {
-        const dist = distanceKm(left, center) - distanceKm(right, center);
-        if (Math.abs(dist) > 0.05) return dist;
-        return compareCollectorStops(day.date)(left, right);
-      }, minOutstanding);
+      takeDueCustomers(
+        stops,
+        above90Pool,
+        claimed,
+        day.date,
+        nearest,
+        (customer) => Number(customer.over90) > 0 && countsTowardCollectorMinimum(customer, minOutstanding),
+        () => countedStops(stops, minOutstanding) >= minStops,
+      );
+      for (let stopIndex = split.stops.length; stopIndex < stops.length; stopIndex += 1) {
+        stops[stopIndex] = { ...stops[stopIndex], added: true, addedReason: "over90" };
+      }
+    }
+    if (stops.length < minStops) {
+      const beforeOver60 = stops.length;
+      takeDueCustomers(
+        stops,
+        [...(customersByCode?.values?.() || [])],
+        claimed,
+        day.date,
+        nearest,
+        (customer) => Number(customer.over60) > 0 && !(Number(customer.over90) > 0),
+        () => stops.length >= minStops,
+      );
+      for (let stopIndex = beforeOver60; stopIndex < stops.length; stopIndex += 1) {
+        stops[stopIndex] = { ...stops[stopIndex], added: true, addedReason: "over60" };
+      }
     }
     return {
       ...day,
@@ -732,8 +760,9 @@ export function buildCollectorVisitPlanEmail({
         · Last collection: ${escapeHtml(waitLabel(stop.lastCollection, visitDate))}<br>
         Outstanding <strong>SAR ${money(stop.total)}</strong>,
         of which above 90 days <strong>SAR ${money(stop.over90)}</strong>
-        (91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
-        ${stop.added ? "<br>Above 90 days of at least SAR 1,000, brought from another area so this morning has 13 such visits." : ""}
+        (61–90 ${money(stop.bucket6190)}, 91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
+        ${stop.addedReason === "over60" ? "<br>Above 60 days (61–90), added because this morning still had fewer than 13 visits." : ""}
+        ${stop.addedReason === "over90" || (stop.added && stop.addedReason !== "over60") ? "<br>Above 90 days of at least SAR 1,000, brought from another area so this morning has 13 such visits." : ""}
       </p>
       <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
         <thead>
@@ -760,7 +789,7 @@ export function buildCollectorVisitPlanEmail({
     : "";
   const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
     <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
-    <p>Only customers above 90 days. The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, even if the total outstanding is higher, but it does not count toward the 13. Nearby zones are used until there are 13 of SAR 1,000 or more above 90 days. Nobody below 90 days is listed. People seen or collected in the last 7 days wait. The longest wait is first.</p>
+    <p>The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, even if the total outstanding is higher, but it does not count toward the 13. Nearby zones are used until there are 13 of SAR 1,000 or more above 90 days. If the list is still under 13 visits, customers above 60 days (61–90, nothing above 90) are added until it reaches 13. Customers at 60 days or below stay off. People seen or collected in the last 7 days wait. The longest wait is first.</p>
     <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
       <thead>
@@ -783,7 +812,8 @@ export function buildCollectorVisitPlanEmail({
       const invoices = (stop.invoices || []).map((invoice) => (
         `  ${invoice.refNo || "—"} ${invoice.invoiceDate || ""} ${invoice.overdueDays} days SAR ${money(invoice.pending)}`
       )).join("\n");
-      return `${index + 1}. ${stop.code} ${stop.name || ""} | SAR ${money(stop.total)} | above 90 SAR ${money(stop.over90)}\n${invoices}`;
+      const fill = stop.addedReason === "over60" ? " | above 60 days, added because this morning was under 13" : "";
+      return `${index + 1}. ${stop.code} ${stop.name || ""} | SAR ${money(stop.total)} | above 90 SAR ${money(stop.over90)}${fill}\n${invoices}`;
     }),
     heldLines.length ? `Not tomorrow:\n${heldLines.join("\n")}` : "",
   ].filter(Boolean).join("\n\n");

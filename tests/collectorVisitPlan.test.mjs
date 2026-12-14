@@ -87,6 +87,10 @@ test("riyadh branch keeps field salesmen and drops building material, Dammam, an
   assert.equal(collectorVisitBranch("BASHEER KARUVAL", "Jeddah"), "jeddah");
   assert.equal(collectorVisitBranch("ZIA", "Riyadh"), "building-material");
   assert.equal(collectorVisitBranch("AHMED HADIA", "Riyadh"), "building-material");
+  // Mom/Moinudin Dammam (and Jeddah) cities stay off even when Tally salesman is Osama.
+  assert.equal(collectorVisitBranch("Osama", "DAMMAM"), "dammam");
+  assert.equal(collectorVisitBranch("Osama", "Jeddah"), "jeddah");
+  assert.equal(collectorVisitBranch("ST106  Mr George", "Khobar"), "dammam");
 });
 
 test("six zones stay near 20 customers and keep a cluster together", () => {
@@ -179,9 +183,13 @@ test("61-90 alone is off the collector list and an old over-60 cycle is rebuilt"
   };
   assert.equal(cycleNeedsRebuild(oldCycle, "2026-12-13"), true);
   assert.equal(cycleNeedsRebuild({
-    qualification: "over90-only-min13",
+    qualification: "over90-only-min13-city",
     days: [{ date: "2026-12-13", customerCodes: ["OLD"] }],
   }, "2026-12-13"), false);
+  assert.equal(cycleNeedsRebuild({
+    qualification: "over90-only-min13",
+    days: [{ date: "2026-12-13", customerCodes: ["OLD"] }],
+  }, "2026-12-13"), true);
   assert.equal(cycleNeedsRebuild({
     qualification: "over90-min13",
     days: [{ date: "2026-12-13", customerCodes: ["OLD"] }],

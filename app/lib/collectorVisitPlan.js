@@ -11,7 +11,7 @@ import {
 export const COLLECTOR_VISIT_PLAN_CYCLE_KEY = "collector_visit_plan_cycle_v1";
 export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_email_last_sent_v1";
 /** Above-90 only. Short mornings borrow other above-90 stops — never below 90. */
-export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90-only-min13";
+export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90-only-min13-city";
 export const COLLECTOR_VISIT_MIN_STOPS = 13;
 export const COLLECTOR_VISIT_ZONE_COUNT = 6;
 export const COLLECTOR_VISIT_GAP_DAYS = 8;
@@ -25,6 +25,7 @@ export const COLLECTOR_VISIT_PLAN_COPY_TO = [
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const EASTERN_CITY = /(dammam|khobar|khubar|jubayl|jubail|dhahran|qatif|saih)/i;
+const JEDDAH_CITY = /(jeddah|jiddah)/i;
 
 function round2(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
@@ -77,15 +78,19 @@ export function ksaDateDiffDays(later, earlier) {
 /** Riyadh field book. Building material, Dammam, and Jeddah stay off this plan. */
 export function collectorVisitBranch(salesman, city = "") {
   const name = String(salesman || "").toUpperCase();
+  const place = String(city || "");
   if (isExcludedStaleOverdueSalesman({
     salesman_name: salesman,
     current_salesman_code: salesman,
   })) {
     return "building-material";
   }
+  // City wins over salesman: Mom/Moinudin Dammam accounts booked under Osama (etc.)
+  // must not enter the Riyadh collector plan (e.g. Noon Top, Wow five).
+  if (EASTERN_CITY.test(place)) return "dammam";
+  if (JEDDAH_CITY.test(place)) return "jeddah";
   if (name.includes("MOINUD")) return "dammam";
   if (name.includes("BASHEER") || name.includes("FAWZI")) return "jeddah";
-  if (name.includes("JUNAID") && EASTERN_CITY.test(String(city || ""))) return "dammam";
   return "riyadh";
 }
 

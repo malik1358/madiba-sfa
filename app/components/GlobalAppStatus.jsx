@@ -24,6 +24,7 @@ import {
   countUnresolvedOfflineQueue,
   isCollectionVisitQueueItem,
   processOfflineQueue,
+  isSalesOrderQueueItem,
   requeueFailedOfflineItems,
 } from "../lib/offlineSyncQueue";
 import { resolveAuthSession } from "../lib/authSession";
@@ -96,7 +97,9 @@ export default function GlobalAppStatus({ environment, buildId, buildTime = "" }
 
     async function onOnline() {
       try {
-        await requeueFailedOfflineItems(isCollectionVisitQueueItem);
+        await requeueFailedOfflineItems((item) => (
+          isCollectionVisitQueueItem(item) || isSalesOrderQueueItem(item)
+        ));
         const supabase = getSupabaseClient();
         if (supabase) {
           const session = await resolveAuthSession(supabase, 4000);

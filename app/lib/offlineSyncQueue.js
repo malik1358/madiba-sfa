@@ -167,6 +167,17 @@ export function isCollectionVisitQueueItem(item) {
   return String(item?.url || "").includes("/api/payment-collections");
 }
 
+export function isSalesOrderQueueItem(item) {
+  const type = String(item?.metadata?.type || "").trim().toLowerCase();
+  if (type === "sales_order") return true;
+  return String(item?.url || "").includes("/api/sales-orders");
+}
+
+/** Collection visits and sales orders stay pending until the phone uploads them. */
+export function shouldKeepRetryingQueueItem(item) {
+  return isCollectionVisitQueueItem(item) || isSalesOrderQueueItem(item);
+}
+
 /** Pending + failed — used so abandoned collection syncs stay visible. */
 export async function countUnresolvedOfflineQueue() {
   const [pending, failed] = await Promise.all([
@@ -294,6 +305,8 @@ async function fetchWithSyncTimeout(url, options = {}, timeoutMs = SYNC_UPLOAD_T
 }
 
 export async function processOfflineQueue(getAccessToken, options = {}) {
+  await requeueFailedOfflineItems(shouldKeepRetryingQueueItem);
+
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return { processed: 0, failed: 0, pending: await countPendingOfflineQueue() };
   }
@@ -368,10 +381,10 @@ export async function processOfflineQueue(getAccessToken, options = {}) {
     } catch (error) {
       failed += 1;
       const attempts = Number(item.attempts || 0) + 1;
-      // Never abandon collection visits: WhatsApp can already show the save while
-      // a flaky upload keeps failing. Marking "failed" hid them from the pending
-      // badge so the 10k Funds Received looked like it disappeared.
-      const keepRetrying = isCollectionVisitQueueItem(item);
+      // Never abandon collection visits or sales orders. The PDF/WhatsApp can
+      // already show the save while the upload is still only on the phone.
+      // Marking "failed" stopped retries, and salesmen have no other copy.
+      const keepRetrying = shouldKeepRetryingQueueItem(item);
       await markQueueItem(item, {
         attempts,
         lastError: String(error?.message || error || "Sync failed"),

@@ -74,7 +74,7 @@ One-off production delete (2026-11-16): removed 9 receipt-register rows from `re
 
 `sales_raw` columns in the baseline: `reference`, `voucher_number`, `voucher_type`, `transaction_date`, `customer_code`, `customer_name`, `salesman_code`, `salesman_name`, `item_code`, `item_name`, `category`, `local_import`, `quantity`, `rate`, `sales_amount`, `first_purchase_date`, `abc_class`, `source_data` jsonb.
 
-**Not in migrations:** `sql/add_sales_profit_amount.sql` adds `profit_amount numeric not null default 0` and recreates `active_sales` to expose it. BI profit depends on this script. Cost and margin percent are intentionally not stored.
+**Not in migrations:** `sql/add_sales_profit_amount.sql` adds `profit_amount numeric not null default 0` and recreates `active_sales` to expose it. BI profit depends on this script. Sales import writes `source_data` as `{ godown, other_reference, output_amount, margin_percent }` for columns that have no field of their own. Cost, GP %, and Profit % are not stored. Year and month on Sales Raw are derived from `transaction_date`.
 
 `sales_transactions` is a separate normalized table (`transaction_key` unique, `is_credit_note`). Check the caller before using it; most BI reads `active_sales`.
 

@@ -8,6 +8,7 @@ import {
   isImportableMappedSalesRow,
   isSalesImportNoiseText,
   parseImportNumber,
+  salesUploadExtraData,
   summarizeProfitImport,
 } from "../app/lib/salesImportHeaders.js";
 
@@ -22,6 +23,25 @@ test("findProfitAmount reads common GP headers that are not an exact GP label", 
   assert.equal(findProfitAmount({ "Gross  Profit": 12 }), 12);
   assert.equal(findProfitAmount({ GrossProfit: 9 }), 9);
   assert.equal(findProfitAmount({ "Profit/Loss": 7 }), 7);
+});
+
+test("sales upload keeps godown, other reference, output, and margin percent", () => {
+  const extra = salesUploadExtraData({
+    Godown: "RIYADH W/H 1",
+    "Other Reference": "Junaid",
+    Output: 12.5,
+    "Margin %": 0.065,
+    Margin: 40,
+    Cost: 90,
+    "GP %": 12,
+  });
+  assert.deepEqual(extra, {
+    godown: "RIYADH W/H 1",
+    other_reference: "Junaid",
+    output_amount: 12.5,
+    margin_percent: 0.065,
+  });
+  assert.equal(salesUploadExtraData({ Cost: 10, "Profit %": 4 }), null);
 });
 
 test("findProfitAmount skips percent columns and can use Margin amount", () => {

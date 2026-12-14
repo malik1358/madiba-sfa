@@ -8106,8 +8106,12 @@ button.moduleBiDashKpi:focus-visible {
   min-width: 980px;
 }
 
+.moduleSalesRawPage .moduleShell {
+  max-width: none;
+}
+
 .moduleSalesRawTable {
-  min-width: 2400px;
+  min-width: 3600px;
 }
 
 .moduleBiNameLink {

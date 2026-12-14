@@ -123,6 +123,30 @@ export function findProfitAmount(row = {}) {
   return key ? row[key] : null;
 }
 
+function hasImportCell(value) {
+  return !(value === undefined || value === null || asText(value) === "");
+}
+
+/**
+ * Uploaded columns that are not already their own sales_raw fields.
+ * Cost, cost price, purchase cost, landed cost, COGS, GP %, and Profit %
+ * stay out. Margin amount is profit_amount, not this object.
+ */
+export function salesUploadExtraData(row = {}) {
+  const extra = {};
+  const otherReference = asText(findImportValue(row, ["Other Reference"]));
+  const godown = asText(findImportValue(row, ["Godown"]));
+  const marginPercent = findImportValue(row, ["Margin %", "Margin Percent", "Margin Percentage"]);
+  const output = findImportValue(row, ["Output"]);
+
+  if (otherReference) extra.other_reference = otherReference;
+  if (godown) extra.godown = godown;
+  if (hasImportCell(marginPercent)) extra.margin_percent = parseImportNumber(marginPercent);
+  if (hasImportCell(output)) extra.output_amount = parseImportNumber(output);
+
+  return Object.keys(extra).length ? extra : null;
+}
+
 export function summarizeProfitImport(sourceRows = [], mappedRows = []) {
   const first = sourceRows[0] || {};
   const profitColumn = detectProfitColumn(first);

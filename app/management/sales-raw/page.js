@@ -40,7 +40,8 @@ const TEXT = {
   quantity: { en: "Quantity", ar: "الكمية" },
   avgRate: { en: "Avg rate", ar: "متوسط السعر" },
   sales: { en: "Sales amount", ar: "مبلغ المبيعات" },
-  profit: { en: "Profit", ar: "الربح" },
+  profit: { en: "Margin", ar: "الهامش" },
+  output: { en: "Output", ar: "المخرج" },
   total: { en: "Total", ar: "الإجمالي" },
   all: { en: "All", ar: "الكل" },
   batch: { en: "Batch", ar: "الدفعة" },
@@ -124,7 +125,7 @@ function SliceTable({ rows, groupBy, hasProfit, t, language }) {
   );
   const filterKeys = useMemo(() => {
     const keys = columns.map((column) => column.key);
-    keys.push("line_count", "quantity", "avg_rate", "sales_amount");
+    keys.push("line_count", "quantity", "avg_rate", "sales_amount", "output_amount");
     if (hasProfit) keys.push("profit_amount");
     return keys;
   }, [columns, hasProfit]);
@@ -133,6 +134,7 @@ function SliceTable({ rows, groupBy, hasProfit, t, language }) {
     if (key === "quantity") return formatQty(row.quantity);
     if (key === "sales_amount") return formatAmount(row.sales_amount);
     if (key === "profit_amount") return formatAmount(row.profit_amount);
+    if (key === "output_amount") return formatAmount(row.output_amount);
     if (key === "avg_rate") {
       const rate = salesRawAvgRate(row.sales_amount, row.quantity);
       return rate == null ? "-" : formatAmount(rate);
@@ -144,6 +146,7 @@ function SliceTable({ rows, groupBy, hasProfit, t, language }) {
   const quantity = sumOf(visibleRows, "quantity");
   const sales = sumOf(visibleRows, "sales_amount");
   const profit = sumOf(visibleRows, "profit_amount");
+  const output = sumOf(visibleRows, "output_amount");
   const avgRate = salesRawAvgRate(sales, quantity);
 
   if (!rows.length) return <p className="moduleHint">{t("noSlice")}</p>;
@@ -171,6 +174,7 @@ function SliceTable({ rows, groupBy, hasProfit, t, language }) {
             {hasProfit ? (
               <BiExcelHead label={t("profit")} filterKey="profit_amount" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
             ) : null}
+            <BiExcelHead label={t("output")} filterKey="output_amount" options={options} filters={filters} onChange={setFilter} allLabel={t("all")} />
           </tr>
         </thead>
         <tbody>
@@ -184,6 +188,7 @@ function SliceTable({ rows, groupBy, hasProfit, t, language }) {
               <td>{valueOf(row, "avg_rate")}</td>
               <td className="moduleBiTotalCol">{formatAmount(row.sales_amount)}</td>
               {hasProfit ? <td>{formatAmount(row.profit_amount)}</td> : null}
+              <td>{formatAmount(row.output_amount)}</td>
             </tr>
           ))}
         </tbody>
@@ -202,6 +207,7 @@ function SliceTable({ rows, groupBy, hasProfit, t, language }) {
             <td>{avgRate == null ? "-" : formatAmount(avgRate)}</td>
             <td className="moduleBiTotalCol">{formatAmount(sales)}</td>
             {hasProfit ? <td>{formatAmount(profit)}</td> : null}
+            <td>{formatAmount(output)}</td>
           </tr>
         </tfoot>
       </table>
@@ -230,6 +236,7 @@ function LineTable({ rows, hasProfit, t, language }) {
   const quantity = sumOf(visibleRows, "quantity");
   const sales = sumOf(visibleRows, "sales_amount");
   const profit = sumOf(visibleRows, "profit_amount");
+  const output = sumOf(visibleRows, "output_amount");
 
   if (!rows.length) return <p className="moduleHint">{t("noLines")}</p>;
 
@@ -272,6 +279,7 @@ function LineTable({ rows, hasProfit, t, language }) {
                 return <td key={column.key} className="moduleBiTotalCol">{formatAmount(sales)}</td>;
               }
               if (column.key === "profit_amount") return <td key={column.key}>{formatAmount(profit)}</td>;
+              if (column.key === "output_amount") return <td key={column.key}>{formatAmount(output)}</td>;
               return <td key={column.key} />;
             })}
           </tr>
@@ -412,7 +420,7 @@ export default function SalesRawPage() {
 
   return (
     <MorningAttendanceGate requireMorningAttendance={false}>
-      <main className="modulePage" dir={dir}>
+      <main className="modulePage moduleSalesRawPage" dir={dir}>
         <div className="moduleShell">
           <div className="moduleHeader">
             <div>
@@ -501,6 +509,7 @@ export default function SalesRawPage() {
                   {" · "}
                   {t("quantity")}: {formatQty(report.totals?.quantity)}
                   {hasProfit ? ` · ${t("profit")}: ${formatAmount(report.totals?.profit_amount)}` : ""}
+                  {` · ${t("output")}: ${formatAmount(report.totals?.output_amount)}`}
                   {report.scannedAt ? ` · ${t("readAt")}: ${formatKsaDateTime(report.scannedAt)}` : ""}
                 </p>
 

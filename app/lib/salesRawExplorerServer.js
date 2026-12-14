@@ -26,6 +26,7 @@ const SELECT_WITH_PROFIT = [
   "profit_amount",
   "first_purchase_date",
   "abc_class",
+  "source_data",
   "created_at",
 ].join(",");
 

@@ -22,6 +22,7 @@ import {
   findProfitAmount,
   isImportableMappedSalesRow,
   parseImportNumber,
+  salesUploadExtraData,
   summarizeProfitImport,
 } from "../../lib/salesImportHeaders.js";
 import {
@@ -465,11 +466,14 @@ export async function POST(request) {
 
        IMPORTANT SECURITY RULE:
        --------------------------------------------------------
-       We store only the GP / profit amount for Business Intelligence.
+       We store the GP / profit amount (the Excel "Margin" column)
+       for Business Intelligence.
+
+       Godown, Other Reference, Output, and Margin % are kept in
+       source_data so Sales Raw can show every uploaded column.
 
        We deliberately DO NOT import:
 
-       - Margin %
        - GP %
        - Cost
        - Cost Price
@@ -478,9 +482,7 @@ export async function POST(request) {
        - COGS
        - Profit %
 
-       We also DO NOT store the complete original Excel row.
-
-       The SFA only receives operational sales information.
+       We do not store the rest of the original Excel row.
        ======================================================== */
 
     const mappedRows = rows
@@ -772,16 +774,12 @@ export async function POST(request) {
           ),
 
           /*
-            SECURITY:
-
-            Do NOT save the complete Excel row.
-
-            This prevents Margin / GP / Cost or any other
-            confidential ERP columns from being hidden
-            inside JSON.
+            Only the uploaded columns that do not already have
+            their own fields. Cost and the other percent columns
+            are not copied in.
           */
 
-          source_data: null,
+          source_data: salesUploadExtraData(row),
         };
       })
 

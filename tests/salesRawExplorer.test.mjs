@@ -5,7 +5,9 @@ import {
   buildSalesRawExplorer,
   normalizeSalesRawQuery,
   salesRawAvgRate,
+  salesRawMarginPercent,
   salesRawMonth,
+  salesRawYear,
 } from "../app/lib/salesRawExplorer.js";
 
 const ROWS = [
@@ -86,8 +88,36 @@ const ROWS = [
 test("sales raw month and average rate", () => {
   assert.equal(salesRawMonth("2026-03-20"), "2026-03");
   assert.equal(salesRawMonth(""), "");
+  assert.equal(salesRawYear("2026-03-20"), "2026");
+  assert.equal(salesRawYear(""), "");
+  assert.equal(salesRawMarginPercent(0.065), "6.50%");
+  assert.equal(salesRawMarginPercent(null), "");
   assert.equal(salesRawAvgRate(20, 2), 10);
   assert.equal(salesRawAvgRate(20, 0), null);
+});
+
+test("uploaded godown, margin percent, and output come from source_data", () => {
+  const report = buildSalesRawExplorer([
+    {
+      ...ROWS[2],
+      source_data: {
+        godown: "DAMMAM W/H 1",
+        other_reference: "Zia",
+        margin_percent: 0.1852,
+        output_amount: 6.62,
+        cost: 99,
+      },
+    },
+  ], { groupBy: ["godown"] }, { hasProfit: true });
+  assert.equal(report.lines[0].godown, "DAMMAM W/H 1");
+  assert.equal(report.lines[0].other_reference, "Zia");
+  assert.equal(report.lines[0].margin_percent, "18.52%");
+  assert.equal(report.lines[0].output_amount, 6.62);
+  assert.equal(report.lines[0].transaction_year, "2026");
+  assert.equal(report.groups[0].godown, "DAMMAM W/H 1");
+  assert.equal(report.totals.output_amount, 6.62);
+  assert.equal(Object.hasOwn(report.lines[0], "source_data"), false);
+  assert.deepEqual(report.options.godown, ["DAMMAM W/H 1"]);
 });
 
 test("sales raw query keeps known columns and swaps a reversed date range", () => {

@@ -1,33 +1,38 @@
 /**
  * Slice-and-dice over the live sales batch (`active_sales` = `sales_raw`
  * for `active_sales_batch_id`). Archived batches are not included.
- * `source_data` is not a column here: sales import stores it as null so
- * cost and margin fields from the Excel file are not kept.
+ * Extra uploaded columns (godown, other reference, output, margin %) live
+ * in `source_data`. Cost and the other percent columns are not stored.
  */
 
 export const SALES_RAW_LINE_LIMIT = 2000;
 export const SALES_RAW_GROUP_LIMIT = 5000;
 
 export const SALES_RAW_COLUMNS = [
-  { key: "transaction_date", en: "Date", ar: "التاريخ", group: true, line: true, filter: true },
-  { key: "transaction_month", en: "Month", ar: "الشهر", group: true, line: true, filter: true, derived: true },
-  { key: "voucher_type", en: "Voucher type", ar: "نوع السند", group: true, line: true, filter: true },
   { key: "voucher_number", en: "Voucher", ar: "السند", group: true, line: true, filter: true },
   { key: "reference", en: "Reference", ar: "المرجع", group: true, line: true, filter: true },
+  { key: "transaction_date", en: "Date", ar: "التاريخ", group: true, line: true, filter: true },
+  { key: "voucher_type", en: "Voucher type", ar: "نوع السند", group: true, line: true, filter: true },
   { key: "customer_code", en: "Customer code", ar: "رمز العميل", group: true, line: true, filter: true },
   { key: "customer_name", en: "Customer", ar: "العميل", group: true, line: true, filter: true },
-  { key: "salesman_code", en: "Salesman code", ar: "رمز المندوب", group: true, line: true, filter: true },
+  { key: "other_reference", en: "Other reference", ar: "مرجع آخر", group: true, line: true, filter: true },
   { key: "salesman_name", en: "Salesman", ar: "المندوب", group: true, line: true, filter: true },
+  { key: "salesman_code", en: "Salesman code", ar: "رمز المندوب", group: true, line: true, filter: true },
   { key: "item_code", en: "Item code", ar: "رمز الصنف", group: true, line: true, filter: true },
   { key: "item_name", en: "Item", ar: "الصنف", group: true, line: true, filter: true },
   { key: "category", en: "Category", ar: "الفئة", group: true, line: true, filter: true },
   { key: "local_import", en: "Local / Import", ar: "محلي / مستورد", group: true, line: true, filter: true },
-  { key: "abc_class", en: "ABC", ar: "تصنيف ABC", group: true, line: true, filter: true },
+  { key: "godown", en: "Godown", ar: "المستودع", group: true, line: true, filter: true },
   { key: "quantity", en: "Quantity", ar: "الكمية", group: false, line: true, filter: true, measure: true },
-  { key: "rate", en: "Rate", ar: "السعر", group: true, line: true, filter: true, numeric: true },
   { key: "sales_amount", en: "Sales amount", ar: "مبلغ المبيعات", group: false, line: true, filter: true, measure: true, total: true },
-  { key: "profit_amount", en: "Profit", ar: "الربح", group: false, line: true, filter: true, measure: true, optional: true },
+  { key: "rate", en: "Rate", ar: "السعر", group: true, line: true, filter: true, numeric: true },
+  { key: "transaction_year", en: "Year", ar: "السنة", group: true, line: true, filter: true, derived: true },
+  { key: "transaction_month", en: "Month", ar: "الشهر", group: true, line: true, filter: true, derived: true },
+  { key: "profit_amount", en: "Margin", ar: "الهامش", group: false, line: true, filter: true, measure: true, optional: true },
+  { key: "margin_percent", en: "Margin %", ar: "نسبة الهامش", group: true, line: true, filter: true, percent: true },
   { key: "first_purchase_date", en: "First purchase", ar: "أول شراء", group: true, line: true, filter: true },
+  { key: "output_amount", en: "Output", ar: "المخرج", group: false, line: true, filter: true, measure: true },
+  { key: "abc_class", en: "ABC", ar: "تصنيف ABC", group: true, line: true, filter: true },
   { key: "source_row_number", en: "Source row", ar: "سطر المصدر", group: true, line: true, filter: true },
   { key: "import_batch_id", en: "Batch", ar: "الدفعة", group: true, line: true, filter: true },
   { key: "created_at", en: "Imported at", ar: "وقت الاستيراد", group: true, line: true, filter: true },
@@ -54,6 +59,38 @@ export function salesRawMonth(value) {
   return date ? date.slice(0, 7) : "";
 }
 
+export function salesRawYear(value) {
+  const date = asDate(value);
+  return date ? date.slice(0, 4) : "";
+}
+
+/** Excel stores margin % as a ratio (0.065 = 6.50%). */
+export function salesRawMarginPercent(value) {
+  if (value == null || value === "") return "";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "";
+  return `${(number * 100).toFixed(2)}%`;
+}
+
+function uploadExtra(row) {
+  const extra = row?.source_data;
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
+  return extra;
+}
+
+function withUploadColumns(row) {
+  const extra = uploadExtra(row);
+  const margin = row?.margin_percent ?? extra.margin_percent;
+  const output = row?.output_amount ?? extra.output_amount;
+  return {
+    ...row,
+    other_reference: row?.other_reference ?? extra.other_reference ?? "",
+    godown: row?.godown ?? extra.godown ?? "",
+    margin_percent: margin == null || margin === "" ? null : Number(margin),
+    output_amount: output == null || output === "" ? 0 : Number(output) || 0,
+  };
+}
+
 function round4(value) {
   const number = Number(value) || 0;
   return Math.round((number + Number.EPSILON) * 10000) / 10000;
@@ -61,6 +98,8 @@ function round4(value) {
 
 export function salesRawGroupValue(row, key) {
   if (key === "transaction_month") return salesRawMonth(row?.transaction_date);
+  if (key === "transaction_year") return salesRawYear(row?.transaction_date);
+  if (key === "margin_percent") return salesRawMarginPercent(row?.margin_percent);
   if (key === "transaction_date" || key === "first_purchase_date") return asDate(row?.[key]);
   const value = row?.[key];
   if (value == null || value === "") return "";
@@ -163,21 +202,23 @@ function sortOptionValues(values) {
 }
 
 function blankMeasures(hasProfit) {
-  const measures = { line_count: 0, quantity: 0, sales_amount: 0 };
+  const measures = { line_count: 0, quantity: 0, sales_amount: 0, output_amount: 0 };
   if (hasProfit) measures.profit_amount = 0;
   return measures;
 }
 
-function addMeasures(bucket, quantity, salesAmount, profitAmount, hasProfit) {
+function addMeasures(bucket, quantity, salesAmount, profitAmount, outputAmount, hasProfit) {
   bucket.line_count += 1;
   bucket.quantity += quantity;
   bucket.sales_amount += salesAmount;
+  bucket.output_amount += outputAmount;
   if (hasProfit) bucket.profit_amount += profitAmount;
 }
 
 function finishMeasures(bucket, hasProfit) {
   bucket.quantity = round4(bucket.quantity);
   bucket.sales_amount = round4(bucket.sales_amount);
+  bucket.output_amount = round4(bucket.output_amount);
   if (hasProfit) bucket.profit_amount = round4(bucket.profit_amount);
   return bucket;
 }
@@ -186,6 +227,10 @@ function lineRecord(row, hasProfit) {
   const line = {};
   for (const column of SALES_RAW_COLUMNS) {
     if (column.optional && !hasProfit) continue;
+    if (column.percent) {
+      line[column.key] = salesRawGroupValue(row, column.key);
+      continue;
+    }
     if (column.measure || column.numeric) {
       line[column.key] = round4(row?.[column.key]);
       continue;
@@ -220,7 +265,8 @@ export function buildSalesRawExplorer(rows = [], request = {}, options = {}) {
   }
   const selectedSets = Object.entries(filters.selected).map(([key, values]) => [key, new Set(values)]);
 
-  for (const row of rows || []) {
+  for (const sourceRow of rows || []) {
+    const row = withUploadColumns(sourceRow);
     if (!dateMatches(row, filters)) continue;
     for (const [key, bucket] of optionSets) {
       bucket.add(salesRawFilterValue(row, key));
@@ -229,7 +275,8 @@ export function buildSalesRawExplorer(rows = [], request = {}, options = {}) {
     const quantity = Number(row?.quantity) || 0;
     const salesAmount = Number(row?.sales_amount) || 0;
     const profitAmount = hasProfit ? (Number(row?.profit_amount) || 0) : 0;
-    addMeasures(totals, quantity, salesAmount, profitAmount, hasProfit);
+    const outputAmount = Number(row?.output_amount) || 0;
+    addMeasures(totals, quantity, salesAmount, profitAmount, outputAmount, hasProfit);
 
     const keyParts = filters.groupBy.map((key) => salesRawGroupValue(row, key));
     const mapKey = keyParts.join("\u0001");
@@ -241,7 +288,7 @@ export function buildSalesRawExplorer(rows = [], request = {}, options = {}) {
       });
       grouped.set(mapKey, bucket);
     }
-    addMeasures(bucket, quantity, salesAmount, profitAmount, hasProfit);
+    addMeasures(bucket, quantity, salesAmount, profitAmount, outputAmount, hasProfit);
     lines.push(lineRecord(row, hasProfit));
   }
 

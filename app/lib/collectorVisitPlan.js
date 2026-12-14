@@ -13,7 +13,7 @@ export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_em
 /** Above-90 only. Short mornings borrow other above-90 stops — never below 90. */
 export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90-only-min13-city";
 export const COLLECTOR_VISIT_MIN_STOPS = 13;
-/** Below this outstanding the customer is still visited, but does not count toward the 13. */
+/** Below this above-90 balance the customer is still visited, but does not count toward the 13. */
 export const COLLECTOR_VISIT_MIN_OUTSTANDING = 1000;
 export const COLLECTOR_VISIT_ZONE_COUNT = 6;
 export const COLLECTOR_VISIT_GAP_DAYS = 8;
@@ -591,7 +591,7 @@ function centroidOfCodes(codes, customersByCode) {
 }
 
 export function countsTowardCollectorMinimum(customer, minimum = COLLECTOR_VISIT_MIN_OUTSTANDING) {
-  return Number(customer?.total) >= minimum;
+  return Number(customer?.over90) >= minimum;
 }
 
 function countedStops(stops, minimum) {
@@ -616,10 +616,10 @@ function takeDueAbove90(stops, candidates, claimed, visitDate, minStops, compare
 }
 
 /**
- * Only above-90 customers. Due stops for the day's zone stay even above 13,
- * including balances below SAR 1,000. Those small balances do not count toward
- * the 13. A shorter morning borrows the nearest unused above-90 customer of
- * SAR 1,000 or more from another zone — never anyone below 90 days.
+ * Only above-90 customers. Due stops for the day's zone stay even above 13.
+ * An above-90 balance below SAR 1,000 does not count toward the 13, even when
+ * the total outstanding is higher. A shorter morning borrows the nearest unused
+ * customer whose above-90 balance is SAR 1,000 or more.
  */
 export function planCollectorDays({
   days,
@@ -733,7 +733,7 @@ export function buildCollectorVisitPlanEmail({
         Outstanding <strong>SAR ${money(stop.total)}</strong>,
         of which above 90 days <strong>SAR ${money(stop.over90)}</strong>
         (91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
-        ${stop.added ? "<br>Above 90 days and at least SAR 1,000, brought from another area so this morning has 13 visits of SAR 1,000 or more." : ""}
+        ${stop.added ? "<br>Above 90 days of at least SAR 1,000, brought from another area so this morning has 13 such visits." : ""}
       </p>
       <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
         <thead>
@@ -760,7 +760,7 @@ export function buildCollectorVisitPlanEmail({
     : "";
   const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
     <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
-    <p>Only customers above 90 days. Balances below SAR 1,000 are still visited, but they do not count toward the 13. If fewer than 13 due customers have SAR 1,000 or more, other above-90 customers of SAR 1,000 or more are brought from nearby zones until there are 13 of those. Nobody below 90 days is listed. People seen or collected in the last 7 days wait. The longest wait is first.</p>
+    <p>Only customers above 90 days. The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, even if the total outstanding is higher, but it does not count toward the 13. Nearby zones are used until there are 13 of SAR 1,000 or more above 90 days. Nobody below 90 days is listed. People seen or collected in the last 7 days wait. The longest wait is first.</p>
     <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
       <thead>

@@ -198,7 +198,7 @@ test("61-90 alone is off the collector list and an old over-60 cycle is rebuilt"
   }, "2026-12-13"), true);
 });
 
-test("balances below 1000 stay on the list and do not count toward the 13", () => {
+test("above-90 balances below 1000 stay on the list and do not count toward the 13", () => {
   const byCode = new Map([[
     "SMALL",
     {
@@ -223,8 +223,8 @@ test("balances below 1000 stay on the list and do not count toward the 13", () =
   });
   byCode.set("TINY", {
     code: "TINY",
-    over90: 200,
-    total: 999,
+    over90: 800,
+    total: 9000,
     lat: 24.701,
     lng: 46.701,
     lastVisit: "",
@@ -245,7 +245,7 @@ test("balances below 1000 stay on the list and do not count toward the 13", () =
     days: [{ date: "2026-12-13", zone: 1, area: "North", customerCodes: ["SMALL"], farCodes: [] }],
     customersByCode: byCode,
   });
-  const counted = day.stops.filter((stop) => Number(stop.total) >= 1000);
+  const counted = day.stops.filter((stop) => Number(stop.over90) >= 1000);
   assert.equal(counted.length, 13);
   assert.equal(day.stops[0].code, "SMALL");
   assert.equal(day.stops.some((stop) => stop.code === "YOUNG"), false);
@@ -254,7 +254,7 @@ test("balances below 1000 stay on the list and do not count toward the 13", () =
   assert.equal(day.stops.length, 14);
 });
 
-test("a morning that already has 13 of SAR 1000 or more does not borrow, and keeps smaller stops", () => {
+test("a morning that already has 13 above-90 balances of SAR 1000 or more does not borrow, and keeps smaller stops", () => {
   const byCode = new Map();
   const codes = [];
   for (let index = 0; index < 13; index += 1) {

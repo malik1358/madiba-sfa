@@ -19,8 +19,8 @@ const TEXT = {
     ar: "زيارات الرياض لهذا اليوم، وباقي أيام العمل في هذا الأسبوع.",
   },
   hint: {
-    en: "Same list as the 10 PM email. Only customers above 90 days. If fewer than 13 are due in that area, other above-90 customers from nearby zones are brought in until the morning reaches 13. Nobody below 90 days is listed. Someone visited or collected in the last 7 days stays off the list. Opening this page does not send the email.",
-    ar: "نفس قائمة بريد العاشرة مساءً. العملاء فوق 90 يوماً فقط. إذا كان المستحق في المنطقة أقل من 13، يُجلب عملاء آخرون فوق 90 يوماً من مناطق قريبة حتى تصل الزيارات إلى 13. لا يُدرج أحد دون 90 يوماً. من تمت زيارته أو تحصيله خلال آخر 7 أيام يبقى خارج القائمة. فتح هذه الصفحة لا يرسل البريد.",
+    en: "Same list as the 10 PM email. Only customers above 90 days. Balances below SAR 1,000 are still visited, but they do not count toward the 13. If fewer than 13 due customers have SAR 1,000 or more, other above-90 customers of SAR 1,000 or more are brought from nearby zones. Nobody below 90 days is listed. Someone visited or collected in the last 7 days stays off the list. Opening this page does not send the email.",
+    ar: "نفس قائمة بريد العاشرة مساءً. العملاء فوق 90 يوماً فقط. الرصيد الأقل من 1000 ريال يُزار ولا يُحسب ضمن الـ 13. إذا كان من عليهم 1000 ريال أو أكثر أقل من 13، يُجلب عملاء آخرون فوق 90 يوماً ورصيدهم 1000 أو أكثر من مناطق قريبة. لا يُدرج أحد دون 90 يوماً. من تمت زيارته أو تحصيله خلال آخر 7 أيام يبقى خارج القائمة. فتح هذه الصفحة لا يرسل البريد.",
   },
   week: { en: "This week", ar: "هذا الأسبوع" },
   stops: { en: "To visit", ar: "للزيارة" },

@@ -549,6 +549,9 @@ export async function getSalesScope(admin, userId) {
     scopeProfiles,
     identitySearchPatterns: [profile.salesman_code],
     hasAllAccess,
+    // Pure collectors (not admin/manager): Riyadh book only — Mom/Dammam & Jeddah stay off.
+    riyadhCollectorBookOnly: !isManagementRole(userRole)
+      && (userRole === "collector" || collectionOnlyAccess || isCollectorCode),
     userRole,
     userId,
     canSeeAllSchedulers,
@@ -999,6 +1002,7 @@ export async function fetchOutstandingAndCollectionRecords(admin, scope) {
       sharedCustomerCodes: scope.sharedCustomerCodes || [],
       aggregateRowSalesman: aggregateRowSalesmanByCode.get(customer.customer_code) || "",
       hasAllAccess: scope.hasAllAccess,
+      riyadhCollectorBookOnly: Boolean(scope.riyadhCollectorBookOnly),
     })) {
       return;
     }

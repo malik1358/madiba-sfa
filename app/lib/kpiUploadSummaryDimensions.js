@@ -4,6 +4,8 @@
  *
  * Branch comes from the voucher type city (RIYADH W/S CREDIT) and, when that
  * text has no city, from the voucher-number prefix (RNFD, DNFD, JNFD).
+ * The series from before those city letters (NFD/ and a plain number such as
+ * 2214) is Riyadh W/S credit. A numeric credit note follows its reference.
  */
 import { normalizeEodCity } from "./eodStock.js";
 import { normalizeSalesmanCode } from "./performanceKpis.js";
@@ -46,13 +48,60 @@ export function emptyBranchBuckets() {
   };
 }
 
-export function kpiUploadSummaryBranchKey(voucherType = "", voucherNumber = "") {
-  const fromType = normalizeEodCity(voucherType);
-  if (fromType) return fromType;
-  const raw = String(voucherNumber || "").trim().toUpperCase();
+function seriesTokens(value = "") {
+  return String(value || "")
+    .toUpperCase()
+    .split(/[\s,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function normalizeSeriesToken(token = "") {
+  const raw = String(token || "").trim().toUpperCase();
+  if (!raw) return "";
+  return raw
+    .replace(/^([A-Z]+)-(\d)/, "$1/$2")
+    .replace(/^NFD(\d)/, "NFD/$1");
+}
+
+/** City prefix only. A bare number is not a prefix. */
+function branchKeyFromPrefixedToken(token = "") {
+  const raw = normalizeSeriesToken(token);
+  if (!raw) return "";
   if (raw.startsWith("JNFD/") || raw.startsWith("JC/") || raw.startsWith("JED")) return "jeddah";
   if (raw.startsWith("DNFD/") || raw.startsWith("DC/")) return "dammam";
   if (raw.startsWith("RNFD/") || raw.startsWith("RC/") || raw.startsWith("RS/")) return "riyadh";
+  if (raw.startsWith("NFD/")) return "riyadh";
+  return "";
+}
+
+/**
+ * City from a voucher number or a credit-note reference.
+ * Plain numbers count as Riyadh only when `plainNumeric` is set, so a numeric
+ * credit note can still follow a Jeddah or Dammam reference.
+ */
+function branchKeyFromSeriesText(value = "", { plainNumeric = false } = {}) {
+  const tokens = seriesTokens(value);
+  let sawPlainNumber = false;
+  for (const token of tokens) {
+    const key = branchKeyFromPrefixedToken(token);
+    if (key) return key;
+    if (/^\d+$/.test(token)) sawPlainNumber = true;
+  }
+  if (plainNumeric && sawPlainNumber) return "riyadh";
+  return "";
+}
+
+export function kpiUploadSummaryBranchKey(voucherType = "", voucherNumber = "", reference = "") {
+  const fromType = normalizeEodCity(voucherType);
+  if (fromType) return fromType;
+  const fromNumber = branchKeyFromSeriesText(voucherNumber);
+  if (fromNumber) return fromNumber;
+  const refText = String(reference || "").trim();
+  if (refText) {
+    return branchKeyFromSeriesText(reference, { plainNumeric: true }) || "other";
+  }
+  if (branchKeyFromSeriesText(voucherNumber, { plainNumeric: true })) return "riyadh";
   return "other";
 }
 
@@ -112,6 +161,14 @@ function factMonth(fact) {
 
 function factVoucherType(fact) {
   return fact?.voucher_type || fact?.vt || "";
+}
+
+function factBranchKey(fact) {
+  return kpiUploadSummaryBranchKey(
+    factVoucherType(fact),
+    fact?.voucher_number || fact?.vn || "",
+    fact?.reference || fact?.ref || "",
+  );
 }
 
 function factSalesAmount(fact) {
@@ -175,7 +232,7 @@ export function sumSalesBranchBucketsFromFacts(facts = [], {
     if (!salesmanInRoster(factSalesmanCode(fact), roster)) return;
     const amount = factSalesAmount(fact);
     if (!Number.isFinite(amount) || amount === 0) return;
-    buckets = addBranchAmount(buckets, kpiUploadSummaryBranchKey(factVoucherType(fact)), amount);
+    buckets = addBranchAmount(buckets, factBranchKey(fact), amount);
   });
   return roundBranchBuckets(buckets);
 }
@@ -193,7 +250,7 @@ export function sumCreditBranchBucketsFromFacts(facts = [], {
     if (!salesmanInRoster(factSalesmanCode(fact), roster)) return;
     const amount = factCreditAmount(fact);
     if (!Number.isFinite(amount) || amount === 0) return;
-    buckets = addBranchAmount(buckets, kpiUploadSummaryBranchKey(factVoucherType(fact)), amount);
+    buckets = addBranchAmount(buckets, factBranchKey(fact), amount);
   });
   return roundBranchBuckets(buckets);
 }
@@ -222,7 +279,7 @@ export function buildCustomerBranchMixFromFacts(facts = [], {
     const amount = factSalesAmount(fact);
     if (!Number.isFinite(amount) || amount === 0) return;
     const customer = factCustomer(fact);
-    const branch = kpiUploadSummaryBranchKey(factVoucherType(fact));
+    const branch = factBranchKey(fact);
     touch(byAll, customer, branch, amount);
     if (monthKey && factMonth(fact) === monthKey) touch(byMonth, customer, branch, amount);
   });

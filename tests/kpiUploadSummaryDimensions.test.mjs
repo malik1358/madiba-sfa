@@ -23,7 +23,15 @@ test("branch key uses voucher city, then voucher-number prefix", () => {
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "JNFD/022"), "jeddah");
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "DNFD/10"), "dammam");
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "RNFD/774"), "riyadh");
-  assert.equal(kpiUploadSummaryBranchKey("Sales", "2214"), "other");
+  assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "NFD/2306"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("Sales", "2214"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "884", "JNFD/022"), "jeddah");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "884", "DNFD/10"), "dammam");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "884", "NFD2258"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "608", "RNFD-524"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "842", "54,55"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "824", "ABA122"), "other");
+  assert.equal(kpiUploadSummaryBranchKey("SALES", "ABA122"), "other");
 });
 
 test("branch buckets scale to the parent total and keep city shares", () => {

@@ -8114,6 +8114,11 @@ button.moduleBiDashKpi:focus-visible {
   min-width: 3600px;
 }
 
+.moduleSalesRawPage .moduleBiTable th.moduleBiTotalCol,
+.moduleSalesRawPage .moduleBiTable td.moduleBiTotalCol {
+  position: static;
+}
+
 .moduleBiNameLink {
   color: #0e7490;
   font-weight: 800;

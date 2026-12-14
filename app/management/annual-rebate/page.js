@@ -90,7 +90,9 @@ function currentSchemeYear() {
 export default function AnnualRebatePage() {
   const { language } = useAppLanguage();
   const t = useCallback((key) => translate(TEXT, key, language), [language]);
-  const { loading: accessLoading, canAccess, isSupabaseConfigured } = useModuleAccess("annualRebate");
+  const { access, loading: accessLoading } = useModuleAccess();
+  const supabaseClient = getSupabaseClient();
+  const canAccess = access.canAccess("annualRebate");
 
   const [year, setYear] = useState(String(currentSchemeYear()));
   const [onlyWithRebate, setOnlyWithRebate] = useState(false);
@@ -103,6 +105,7 @@ export default function AnnualRebatePage() {
     setError("");
     try {
       const supabase = getSupabaseClient();
+      if (!supabase) throw new Error(t("signIn"));
       const session = await resolveAuthSession(supabase);
       if (!session?.access_token) throw new Error(t("signIn"));
       const params = new URLSearchParams({
@@ -127,10 +130,10 @@ export default function AnnualRebatePage() {
   }, [onlyWithRebate, t, year]);
 
   useEffect(() => {
-    if (accessLoading || !canAccess || !isSupabaseConfigured) return undefined;
+    if (accessLoading || !canAccess || !supabaseClient) return undefined;
     loadReport();
     return undefined;
-  }, [accessLoading, canAccess, isSupabaseConfigured, loadReport]);
+  }, [accessLoading, canAccess, loadReport, supabaseClient]);
 
   const rows = report?.rows || [];
   const valueOf = useCallback((row, key) => {
@@ -160,8 +163,13 @@ export default function AnnualRebatePage() {
     });
   }, [report?.totals, rows.length, visibleRows]);
 
-  if (!isSupabaseConfigured) {
-    return <SupabaseUnavailable />;
+  if (!supabaseClient) {
+    return (
+      <SupabaseUnavailable
+        title="Annual Rebate unavailable"
+        message="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to calculate annual rebates."
+      />
+    );
   }
 
   if (accessLoading) {

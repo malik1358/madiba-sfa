@@ -1004,6 +1004,13 @@ test("riyadh collector queue keeps Mom/Dammam and Jeddah cities off even under O
     hasAllAccess: true,
     riyadhCollectorBookOnly: true,
   }), true);
+  // Building material stays on the collector queue (city Riyadh).
+  assert.equal(customerMatchesCollectionScope({
+    customer: { customer_code: "Z1", city: "Riyadh" },
+    customerInvoices: [{ salesman: "Zia", pending_amount: 100 }],
+    hasAllAccess: true,
+    riyadhCollectorBookOnly: true,
+  }), true);
   // Admin/manager full access still sees Dammam.
   assert.equal(customerMatchesCollectionScope({
     customer: { customer_code: "1507", city: "DAMMAM" },

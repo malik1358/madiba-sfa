@@ -95,8 +95,11 @@ export function resolveAnnualRebateRate(bucketKey, amount, scheme = ANNUAL_REBAT
 
 /**
  * Map a sales line into a 2027 rebate bucket.
- * Category wins first (Cosmetic / Paper / Gloves|Lighter); remaining Local-origin
- * lines fall into Local items. Everything else is excluded.
+ * Business aliases (KSA books):
+ * - Cosmetic ← Cosmetics / Personal Care / Stationery / Fragrance
+ * - Paper ← Paper / Office Supplies / POS Supplies
+ * - Gloves and lighter ← Gloves / Lighter / Sundry
+ * - Local items ← remaining local_import = Local
  */
 export function classifyAnnualRebateBucket(row = {}) {
   const category = canonicalizeCategoryLabel(row?.category || row?.item_category || "");
@@ -110,18 +113,31 @@ export function classifyAnnualRebateBucket(row = {}) {
     || categoryKey === "cosmetic"
     || categoryKey === "personal care"
     || categoryKey === "body care"
+    || categoryKey === "stationery"
+    || categoryKey === "fragrance"
     || /\bcosmetics?\b/.test(itemText)
+    || /\bstationer/.test(categoryKey)
+    || /\bfragrance\b/.test(categoryKey)
   ) {
     return "cosmetic";
   }
 
-  if (categoryKey === "paper" || /\bpaper\b/.test(categoryKey)) {
+  if (
+    categoryKey === "paper"
+    || categoryKey === "office supplies"
+    || categoryKey === "pos supplies"
+    || /\bpaper\b/.test(categoryKey)
+    || /\boffice\s*supplies\b/.test(categoryKey)
+    || /\bpos\s*supplies\b/.test(categoryKey)
+  ) {
     return "paper";
   }
 
   if (
-    categoryKey.includes("glove")
+    categoryKey === "sundry"
+    || categoryKey.includes("glove")
     || categoryKey.includes("lighter")
+    || /\bsundry\b/.test(categoryKey)
     || /\bgloves?\b/.test(itemText)
     || /\blighters?\b/.test(itemText)
   ) {

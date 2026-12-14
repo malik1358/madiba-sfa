@@ -29,11 +29,16 @@ test("2027 paper / gloves / local rates climb 0.25% → 1%", () => {
 test("classify maps Cosmetics / Paper / Gloves / Local separately", () => {
   assert.equal(classifyAnnualRebateBucket({ category: "Cosmetics" }), "cosmetic");
   assert.equal(classifyAnnualRebateBucket({ category: "Personal Care" }), "cosmetic");
+  assert.equal(classifyAnnualRebateBucket({ category: "Stationery" }), "cosmetic");
+  assert.equal(classifyAnnualRebateBucket({ category: "Fragrance" }), "cosmetic");
   assert.equal(classifyAnnualRebateBucket({ category: "Paper" }), "paper");
+  assert.equal(classifyAnnualRebateBucket({ category: "Office Supplies" }), "paper");
+  assert.equal(classifyAnnualRebateBucket({ category: "POS Supplies" }), "paper");
   assert.equal(classifyAnnualRebateBucket({ category: "Gloves" }), "glovesAndLighter");
   assert.equal(classifyAnnualRebateBucket({ category: "Lighter" }), "glovesAndLighter");
+  assert.equal(classifyAnnualRebateBucket({ category: "Sundry" }), "glovesAndLighter");
   assert.equal(
-    classifyAnnualRebateBucket({ category: "Sundry", local_import: "Local" }),
+    classifyAnnualRebateBucket({ category: "Electronics", local_import: "Local" }),
     "localItems",
   );
   assert.equal(
@@ -92,10 +97,15 @@ test("simulate applies per-category targets on credit sales only", () => {
     },
     {
       category: "Sundry",
-      local_import: "Local",
       voucher_type: "RIYADH W/S CREDIT",
       voucher_number: "RNFD/4",
       sales_amount: 400000,
+    },
+    {
+      category: "Stationery",
+      voucher_type: "RIYADH W/S CREDIT",
+      voucher_number: "RNFD/5",
+      sales_amount: 50000,
     },
     {
       category: "Cosmetics",
@@ -113,18 +123,18 @@ test("simulate applies per-category targets on credit sales only", () => {
   });
 
   const byKey = Object.fromEntries(result.buckets.map((row) => [row.key, row]));
-  assert.equal(byKey.cosmetic.creditSales, 240000);
+  // Cosmetics 250k − CN 10k + Stationery 50k = 290k → 2%
+  assert.equal(byKey.cosmetic.creditSales, 290000);
   assert.equal(byKey.cosmetic.rate, 0.02);
-  assert.equal(byKey.cosmetic.rebate, 4800);
+  assert.equal(byKey.cosmetic.rebate, 5800);
   assert.equal(byKey.paper.creditSales, 150000);
   assert.equal(byKey.paper.rate, 0.0025);
   assert.equal(byKey.paper.rebate, 375);
-  assert.equal(byKey.glovesAndLighter.creditSales, 90000);
-  assert.equal(byKey.glovesAndLighter.rate, 0);
-  assert.equal(byKey.glovesAndLighter.rebate, 0);
-  assert.equal(byKey.localItems.creditSales, 400000);
-  assert.equal(byKey.localItems.rate, 0.01);
-  assert.equal(byKey.localItems.rebate, 4000);
-  assert.equal(result.rebateTotal, 9175);
+  // Gloves 90k + Sundry 400k = 490k → 1%
+  assert.equal(byKey.glovesAndLighter.creditSales, 490000);
+  assert.equal(byKey.glovesAndLighter.rate, 0.01);
+  assert.equal(byKey.glovesAndLighter.rebate, 4900);
+  assert.equal(byKey.localItems.creditSales, 0);
+  assert.equal(result.rebateTotal, 11075);
   assert.ok(result.cashSalesExcluded >= 500000);
 });

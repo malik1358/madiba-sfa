@@ -274,7 +274,7 @@ Published customer rebate table (targets SAR, separate per category). Cron simul
 | Local items | 0.25% | 0.50% | 0.75% | 1.00% |
 
 - Applies to **credit sales only** (cash voucher types and RC/DC/JC excluded). Credit notes net the category.
-- Amounts are `active_sales.sales_amount` (ex-VAT). Category mapping: Cosmetics / Personal Care → Cosmetic; Paper → Paper; Gloves / Lighter → Gloves and lighter; remaining `local_import = Local` → Local items. Unmapped credit lines are reported but earn no rebate.
+- Amounts are `active_sales.sales_amount` (ex-VAT). Category mapping: Cosmetics / Personal Care / **Stationery** / **Fragrance** → Cosmetic; Paper / **Office Supplies** / **POS Supplies** → Paper; Gloves / Lighter / **Sundry** → Gloves and lighter; remaining `local_import = Local` → Local items. Unmapped credit lines are reported but earn no rebate.
 - Simulation for RAWAAT MAZAYA (`1224`) on calendar 2026 uses the 2027 rate table as a what-if.
 
 ## Salesman incentive scheme

@@ -84,9 +84,10 @@ function isAndroidCapacitorRuntime(Capacitor) {
 }
 
 function getNativeGpsTrackerPluginSync() {
-  // Fully synchronous: never dynamic-import @capacitor/core. Production still hit
-  // PLUGIN_LOAD_TIMEOUT on build a27fa0c with NativeGpsTracker already in PluginHeaders
-  // because a brief missing window.Capacitor fell through to a hung network import.
+  // Fully synchronous: never dynamic-import @capacitor/core and never setTimeout.
+  // Production on build 3235c6a issued the token at 23:46:27 KSA then sat on
+  // "loading native plugin" with no further diag — a setTimeout retry after a brief
+  // missing window.Capacitor can stall forever under Android WebView timer throttling.
   if (cachedNativeGpsPlugin) return cachedNativeGpsPlugin;
   lastNativePluginLoadError = null;
   try {
@@ -99,19 +100,22 @@ function getNativeGpsTrackerPluginSync() {
       lastNativePluginLoadError = `not_android_runtime platform=${String(Capacitor.getPlatform?.() || "unknown")}`;
       return null;
     }
+    const existing = Capacitor.Plugins?.NativeGpsTracker;
+    if (existing) {
+      cachedNativeGpsPlugin = existing;
+      lastNativePluginLoadError = null;
+      return cachedNativeGpsPlugin;
+    }
     if (typeof Capacitor.registerPlugin !== "function") {
       lastNativePluginLoadError = "no_registerPlugin";
       return null;
     }
-    const available = typeof Capacitor.isPluginAvailable === "function"
-      ? Capacitor.isPluginAvailable("NativeGpsTracker")
-      : null;
-    const headers = Array.isArray(Capacitor.PluginHeaders)
-      ? Capacitor.PluginHeaders.map((h) => h?.name).filter(Boolean)
-      : [];
     const plugin = Capacitor.registerPlugin("NativeGpsTracker");
     if (!plugin) {
-      lastNativePluginLoadError = `register_returned_null available=${available} headers=${headers.join(",") || "none"}`;
+      const headers = Array.isArray(Capacitor.PluginHeaders)
+        ? Capacitor.PluginHeaders.map((h) => h?.name).filter(Boolean)
+        : [];
+      lastNativePluginLoadError = `register_returned_null headers=${headers.join(",") || "none"}`;
       return null;
     }
     cachedNativeGpsPlugin = plugin;
@@ -123,10 +127,21 @@ function getNativeGpsTrackerPluginSync() {
   }
 }
 
+function yieldForBridge() {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+      return;
+    }
+    // Microtask only — never setTimeout (can stall forever in Android WebViews).
+    Promise.resolve().then(resolve);
+  });
+}
+
 async function getNativeGpsTrackerPlugin() {
   if (cachedNativeGpsPlugin) return cachedNativeGpsPlugin;
-  // Retry briefly if the bridge global is not visible yet — no network imports.
-  for (let attempt = 1; attempt <= 25; attempt += 1) {
+  // A few animation-frame yields if the bridge global is not visible yet.
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
     const plugin = getNativeGpsTrackerPluginSync();
     if (plugin) return plugin;
     const reason = String(lastNativePluginLoadError || "");
@@ -134,7 +149,8 @@ async function getNativeGpsTrackerPlugin() {
       setNativeGpsStatus(`plugin load error: ${reason.slice(0, 80)}`);
       return null;
     }
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    setNativeGpsStatus(`waiting for Capacitor bridge (try ${attempt})`);
+    await yieldForBridge();
   }
   return null;
 }

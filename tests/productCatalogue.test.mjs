@@ -577,6 +577,9 @@ test("catalogue UI keeps photos and packing on the device", () => {
   assert.match(source, /Share on WhatsApp/);
   assert.match(source, /buildCatalogueShareFiles/);
   assert.match(source, /translateCatalogueShareText/);
+  assert.match(source, /stockShareFields/);
+  assert.match(source, /availableLabel/);
+  assert.match(source, /formatEodStockAvailableLabel/);
   assert.match(source, /Without price/);
   assert.match(source, /catalogueItemsWithPhotos/);
   assert.match(source, /catalogueFrontPhoto/);
@@ -619,13 +622,20 @@ test("catalogue carousel advances and share lines put price and packing on the i
     paymentType: "credit",
     pricingType: "wholesale",
     region: "riyadh",
+    availableLabel: "Available: 36 · R:30 D:6 J:0",
+    availableLabelArabic: "المتاح: 36 · R:30 D:6 J:0",
   });
   const text = lines.map((line) => line.text).join("\n");
   const arabic = lines.filter((line) => line.dir === "rtl").map((line) => line.text).join("\n");
   assert.match(text, /Packing: 100 PCS \/ CTN/);
   assert.match(arabic, /التعبئة: 100 قطع \/ كرتون/);
   assert.match(arabic, /وحدة البيع: كرتون/);
-  assert.equal(catalogueShareLatinWords(arabic).length, 0);
+  // City codes R/D/J stay Latin on the Arabic stock line (same as the on-screen Available label).
+  assert.match(arabic, /المتاح: 36 · R:30 D:6 J:0/);
+  assert.equal(
+    catalogueShareLatinWords(arabic.replace(/المتاح: 36 · R:30 D:6 J:0/, "")).length,
+    0,
+  );
   assert.match(text, /12\.50 SAR/);
   assert.match(text, /12\.50 ر\.س/);
   assert.match(text, /0\.13 SAR per Pcs/);
@@ -638,6 +648,8 @@ test("catalogue carousel advances and share lines put price and packing on the i
   assert.match(text, /Volume ≥ 5,000\.00: 4%/);
   assert.match(text, /Volume ≥ 10,000\.00: 5%/);
   assert.match(text, /خصم الكمية ≥ 2,000\.00: 2%/);
+  assert.match(text, /Available: 36 · R:30 D:6 J:0/);
+  assert.match(text, /المتاح: 36 · R:30 D:6 J:0/);
   assert.match(text, /Wholesale · Riyadh · Ex VAT/);
   assert.match(text, /الجملة · الرياض · قبل الضريبة/);
   const withoutPrice = buildCatalogueShareLines({
@@ -650,8 +662,11 @@ test("catalogue carousel advances and share lines put price and packing on the i
     cashDiscountRate: 0.08,
     volumeSlabs: [{ threshold: 2000, rate: 0.02 }],
     includePrice: false,
+    availableLabel: "Available: 36 · R:30 D:6 J:0",
+    availableLabelArabic: "المتاح: 36 · R:30 D:6 J:0",
   }).map((line) => line.text).join("\n");
   assert.match(withoutPrice, /Packing: 100 PCS \/ CTN/);
+  assert.match(withoutPrice, /Available: 36 · R:30 D:6 J:0/);
   assert.doesNotMatch(withoutPrice, /12\.50|0\.13|SAR|Price unavailable|السعر|Cash discount|Volume ≥|per Pcs/);
   const withoutBase = buildCatalogueShareLines({
     name: "Vinyl Gloves",
@@ -662,6 +677,7 @@ test("catalogue carousel advances and share lines put price and packing on the i
   }).map((line) => line.text).join("\n");
   assert.match(withoutBase, /12\.50 SAR/);
   assert.doesNotMatch(withoutBase, /per /);
+  assert.doesNotMatch(withoutBase, /Available:|المتاح:/);
   const wrapped = wrapShareText("Packing: BOX ".repeat(12), 80, (value) => value.length * 8);
   assert.ok(wrapped.length > 1);
   assert.equal(wrapped.join(" "), "Packing: BOX ".repeat(12).trim());
@@ -729,6 +745,8 @@ test("share image paints packing and price onto the photo instead of a separate 
       baseUnitAmount: "0.13",
       baseUnitLabel: "Pcs",
       region: "dammam",
+      availableLabel: "Available: 36 · R:30 D:6 J:0",
+      availableLabelArabic: "المتاح: 36 · R:30 D:6 J:0",
     }),
     loadPhoto: async () => new Blob(["photo"]),
     fileCode: "G1",
@@ -745,6 +763,8 @@ test("share image paints packing and price onto the photo instead of a separate 
   assert.ok(texts.includes("12.50 ر.س"));
   assert.ok(texts.includes("0.13 SAR per Pcs"));
   assert.ok(texts.includes("0.13 ر.س لكل قطع"));
+  assert.ok(texts.includes("Available: 36 · R:30 D:6 J:0"));
+  assert.ok(texts.includes("المتاح: 36 · R:30 D:6 J:0"));
   assert.ok(texts.includes("Wholesale · Dammam · Ex VAT"));
   assert.ok(texts.includes("الجملة · الدمام · قبل الضريبة"));
   assert.ok(canvas.height > 600);

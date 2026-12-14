@@ -12,6 +12,7 @@ const ROLE_SIZE = {
   basePrice: 32,
   was: 28,
   discount: 28,
+  stock: 30,
   meta: 26,
 };
 const FONT_FAMILY = '"Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, sans-serif';

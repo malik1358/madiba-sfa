@@ -193,7 +193,7 @@ Schemes and quantity limits are settings, not tables:
 
 - `order_schemes`
 - `order_quantity_controls`
-- `discontinued_items` (`price_catalog_cache.cache_key`; `price_map.master.items[]` with `itemCode`, `itemName`, `reason`, `discontinuedAt`, `discontinuedBy`, `active`)
+- `discontinued_items` (`price_catalog_cache.cache_key`; `price_map.master.items[]` with `itemCode`, `itemName`, `reason`, `discontinuedAt`, `discontinuedBy`, `active`). Sheet sync sets `discontinuedBy=item-master-sheet` from Import Item Master Discontinue=Yes.
 
 ## Stock take
 

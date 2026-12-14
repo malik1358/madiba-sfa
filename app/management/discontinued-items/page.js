@@ -28,6 +28,12 @@ const TEXT = {
   adding: { en: "Saving...", ar: "جاري الحفظ..." },
   restore: { en: "Restore", ar: "استعادة" },
   refresh: { en: "Refresh", ar: "تحديث" },
+  syncSheet: { en: "Sync from item master sheet", ar: "مزامنة من ورقة الأصناف" },
+  syncing: { en: "Syncing sheet...", ar: "جاري المزامنة..." },
+  synced: {
+    en: "Synced Discontinue=Yes from the import item master sheet into this master.",
+    ar: "تمت مزامنة الأصناف المتوقفة من ورقة الأصناف إلى هذا السجل.",
+  },
   code: { en: "Item code", ar: "رمز الصنف" },
   item: { en: "Item", ar: "الصنف" },
   reason: { en: "Reason", ar: "السبب" },
@@ -81,6 +87,7 @@ export default function DiscontinuedItemsPage() {
   const t = translate(language, TEXT);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [items, setItems] = useState([]);
@@ -168,6 +175,42 @@ export default function DiscontinuedItemsPage() {
     }
   }
 
+  async function syncFromSheet() {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setSyncing(true);
+    setError("");
+    setMessage("");
+    try {
+      const session = await resolveAuthSession(supabase);
+      if (!session?.access_token) throw new Error("Please login again.");
+      const { response, payload } = await fetchJsonWithTimeout(
+        "/api/admin/discontinued-items/sync",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        },
+        120000,
+      );
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.error || "Unable to sync from the item master sheet.");
+      }
+      setItems(Array.isArray(payload.items) ? payload.items : []);
+      const summary = payload.summary || {};
+      setMessage(
+        `${t("synced")} (${summary.sheetYesCount || 0} from sheet · ${summary.totalCount || 0} total).`,
+      );
+    } catch (err) {
+      setError(err.message || "Unable to sync from the item master sheet.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function restoreItem(itemCode) {
     const supabase = getSupabaseClient();
     if (!supabase) return;
@@ -241,6 +284,14 @@ export default function DiscontinuedItemsPage() {
               <span>{visibleRows.length}</span>
               <button type="button" className="moduleInlineButton" onClick={loadMaster}>
                 {t("refresh")}
+              </button>
+              <button
+                type="button"
+                className="moduleInlineButton"
+                disabled={syncing || saving}
+                onClick={syncFromSheet}
+              >
+                {syncing ? t("syncing") : t("syncSheet")}
               </button>
             </div>
 

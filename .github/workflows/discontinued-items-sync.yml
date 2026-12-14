@@ -1,0 +1,61 @@
+name: Discontinued Items Sync
+
+on:
+  schedule:
+    # Every 8 hours with price sync cadence (KSA-friendly offsets not required).
+    - cron: "15 */8 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync discontinued items from import item master sheet
+        env:
+          DISCONTINUED_ITEMS_SYNC_URL: ${{ secrets.DISCONTINUED_ITEMS_SYNC_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          DEFAULT_URL='https://madiba-sfa.vercel.app/api/cron/discontinued-items-sync'
+          URL_TRIMMED="$(printf '%s' "$DISCONTINUED_ITEMS_SYNC_URL" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          URL_EFFECTIVE="$URL_TRIMMED"
+
+          if [[ -z "$URL_EFFECTIVE" ]]; then
+            echo "DISCONTINUED_ITEMS_SYNC_URL secret is missing; falling back to default endpoint."
+            URL_EFFECTIVE="$DEFAULT_URL"
+          elif [[ ! "$URL_EFFECTIVE" =~ /api/(cron/discontinued-items-sync|admin/discontinued-items/sync)([/?].*)?$ ]]; then
+            echo "DISCONTINUED_ITEMS_SYNC_URL secret does not point to a discontinue sync endpoint; falling back to default."
+            URL_EFFECTIVE="$DEFAULT_URL"
+          fi
+
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+
+          CRON_SECRET_TRIMMED="$(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+
+          post_sync() {
+            local target_url="$1"
+            curl -sS -L --post301 --post302 --post303 -o response.json -w "%{http_code}" -X POST "$target_url" \
+              -H "Authorization: Bearer $CRON_SECRET_TRIMMED" \
+              -H "x-cron-secret: $CRON_SECRET_TRIMMED" \
+              -H "Content-Type: application/json" \
+              --data '{}'
+          }
+
+          status_code="$(post_sync "$URL_EFFECTIVE")"
+
+          if [[ ("$status_code" -lt 200 || "$status_code" -ge 300) && "$URL_EFFECTIVE" != "$DEFAULT_URL" ]]; then
+            echo "Primary DISCONTINUED_ITEMS_SYNC_URL failed with HTTP $status_code; retrying default endpoint."
+            URL_EFFECTIVE="$DEFAULT_URL"
+            status_code="$(post_sync "$URL_EFFECTIVE")"
+          fi
+
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            echo "Discontinued items sync failed with HTTP $status_code"
+            cat response.json
+            exit 1
+          fi
+
+          echo "Discontinued items sync succeeded with HTTP $status_code"
+          cat response.json

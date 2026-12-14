@@ -276,6 +276,7 @@ Published customer rebate table (targets SAR, separate per category). Cron simul
 
 - Applies to **credit sales only** (cash voucher types and RC/DC/JC excluded). Credit notes net the category.
 - Amounts are `active_sales.sales_amount` (ex-VAT). Category mapping: Cosmetics / Personal Care / **Stationery** / **Fragrance** → Cosmetic; Paper / **Office Supplies** / **POS Supplies** → Paper; Gloves / Lighter / **Sundry** → Gloves and lighter; remaining `local_import = Local` → Local items. Unmapped credit lines are reported but earn no rebate.
+- Management screen: `/management/annual-rebate` (module `annualRebate`, Receivables & Debt). Admin / manager / invoice-maker. `GET /api/annual-rebate` joins `outstanding_customerwise_dataset_v1` with per-customer credit sales for the selected calendar year and returns outstanding, category sales, and the simulated rebate so collections can offer the annual incentive against open balances. Optional `onlyWithRebate=1`. Single-customer detail: `?customerCode=1224`. Cron simulator remains `/api/cron/annual-rebate-simulate` (CRON_SECRET). Pure join: `annualRebateReport.js`; loaders: `annualRebateSchemeServer.js`.
 - Simulation for RAWAAT MAZAYA (`1224`) on calendar 2026 uses the 2027 rate table as a what-if.
 
 ## Salesman incentive scheme

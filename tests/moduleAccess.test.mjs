@@ -456,6 +456,7 @@ test("invoice makers can view every management report without setup access", () 
       "activeCustomers",
       "myPerformance",
       "salesmanIncentive",
+      "annualRebate",
       "dailyVisitReport",
       "userActivity",
       "workingHours",
@@ -650,6 +651,7 @@ test("reports nav group is subdivided into themed report groups", () => {
   ]);
   assert.deepEqual(groupModules.receivablesReports, [
     "expectedCollection",
+    "annualRebate",
     "ledgerInvoices",
     "collectionStaleOverdue",
     "potentialBadDebts",

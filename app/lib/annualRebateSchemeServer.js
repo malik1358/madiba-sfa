@@ -1,11 +1,17 @@
+import {
+  OUTSTANDING_DATASET_KEY,
+  buildOutstandingRow,
+  normalizeCode,
+} from "./outstanding.js";
 import { buildCustomerHistoryCodeCandidates } from "./customerHistoryLookup.js";
 import { simulateAnnualRebateScheme } from "./annualRebateScheme.js";
+import {
+  aggregateOutstandingBalances,
+  buildOutstandingAnnualRebateRows,
+  groupSalesRowsByCustomer,
+} from "./annualRebateReport.js";
 
 const PAGE_SIZE = 1000;
-
-function normalizeCode(value) {
-  return String(value || "").trim().toUpperCase().replace(/\s+/g, " ");
-}
 
 function yearBounds(year) {
   const y = Number(year);
@@ -16,6 +22,23 @@ function yearBounds(year) {
     from: `${y}-01-01`,
     to: `${y}-12-31`,
   };
+}
+
+async function readSettingJson(admin, key) {
+  const { data, error } = await admin
+    .from("system_settings")
+    .select("setting_value")
+    .eq("setting_key", key)
+    .maybeSingle();
+  if (error) throw new Error(error.message || `Unable to read ${key}.`);
+  const raw = data?.setting_value;
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "object") return raw;
+  try {
+    return JSON.parse(String(raw));
+  } catch {
+    return null;
+  }
 }
 
 async function loadCustomerDisplay(admin, codes = []) {
@@ -36,17 +59,22 @@ async function loadCustomerDisplay(admin, codes = []) {
 }
 
 /**
- * Page all active_sales lines for the customer code candidates in [from, to].
+ * Page active_sales lines for optional customer code candidates in [from, to].
  */
 export async function loadAnnualRebateSalesRows(admin, {
   customerCode = "",
   year = 2026,
+  customerCodes = null,
 } = {}) {
-  const code = normalizeCode(customerCode);
-  if (!code) throw new Error("customerCode is required.");
   const { from, to } = yearBounds(year);
-  const candidates = buildCustomerHistoryCodeCandidates(code);
-  const codeSet = [...new Set([code, ...candidates.map(normalizeCode)].filter(Boolean))];
+  let codeSet = null;
+  if (Array.isArray(customerCodes) && customerCodes.length) {
+    codeSet = [...new Set(customerCodes.map(normalizeCode).filter(Boolean))];
+  } else if (String(customerCode || "").trim()) {
+    const code = normalizeCode(customerCode);
+    const candidates = buildCustomerHistoryCodeCandidates(code);
+    codeSet = [...new Set([code, ...candidates.map(normalizeCode)].filter(Boolean))];
+  }
 
   const rows = [];
   let fromIdx = 0;
@@ -63,9 +91,9 @@ export async function loadAnnualRebateSalesRows(admin, {
       .order("id", { ascending: true })
       .range(fromIdx, toIdx);
 
-    if (codeSet.length === 1) {
+    if (codeSet?.length === 1) {
       query = query.eq("customer_code", codeSet[0]);
-    } else {
+    } else if (codeSet?.length) {
       query = query.in("customer_code", codeSet);
     }
 
@@ -75,7 +103,7 @@ export async function loadAnnualRebateSalesRows(admin, {
     rows.push(...page);
     if (page.length < PAGE_SIZE) break;
     fromIdx += PAGE_SIZE;
-    if (fromIdx > 200000) break;
+    if (fromIdx > 500000) break;
   }
 
   return { rows, from, to, codeSet };
@@ -86,7 +114,7 @@ export async function simulateCustomerAnnualRebate(admin, {
   year = 2026,
 } = {}) {
   const { rows, from, to, codeSet } = await loadAnnualRebateSalesRows(admin, { customerCode, year });
-  const display = await loadCustomerDisplay(admin, codeSet);
+  const display = await loadCustomerDisplay(admin, codeSet || [customerCode]);
   const fallbackName = String(rows[0]?.customer_name || "").trim();
   const result = simulateAnnualRebateScheme({
     rows,
@@ -99,8 +127,56 @@ export async function simulateCustomerAnnualRebate(admin, {
     ...result,
     dateFrom: from,
     dateTo: to,
-    codeCandidates: codeSet,
+    codeCandidates: codeSet || [normalizeCode(customerCode)],
     lineCount: rows.length,
     asOf: new Date().toISOString(),
   };
 }
+
+/**
+ * Outstanding customers + their annual rebate for a calendar year (credit sales only).
+ * Loads sales for outstanding account codes in chunks so the report stays focused
+ * on collection offers.
+ */
+export async function buildOutstandingAnnualRebateReport(admin, {
+  year = 2026,
+  onlyWithRebate = false,
+} = {}) {
+  const dataset = await readSettingJson(admin, OUTSTANDING_DATASET_KEY);
+  const outstandingByCode = aggregateOutstandingBalances(dataset || {});
+  const outstandingCodes = [...outstandingByCode.keys()];
+  const { from, to } = yearBounds(year);
+
+  const salesRows = [];
+  const CHUNK = 80;
+  for (let index = 0; index < outstandingCodes.length; index += CHUNK) {
+    const slice = outstandingCodes.slice(index, index + CHUNK);
+    const loaded = await loadAnnualRebateSalesRows(admin, {
+      year,
+      customerCodes: slice,
+    });
+    salesRows.push(...loaded.rows);
+  }
+
+  const salesByCode = groupSalesRowsByCustomer(salesRows);
+  const report = buildOutstandingAnnualRebateRows({
+    outstandingByCode,
+    salesByCode,
+    year: Number(year),
+    onlyWithOutstanding: true,
+    onlyWithRebate: Boolean(onlyWithRebate),
+  });
+
+  const uploadedAt = dataset?.uploadedAt || dataset?.uploaded_at || dataset?.asOf || "";
+  return {
+    ...report,
+    dateFrom: from,
+    dateTo: to,
+    outstandingUploadedAt: uploadedAt,
+    outstandingCustomerCount: outstandingCodes.length,
+    salesLineCount: salesRows.length,
+    asOf: new Date().toISOString(),
+  };
+}
+
+export { buildOutstandingRow };

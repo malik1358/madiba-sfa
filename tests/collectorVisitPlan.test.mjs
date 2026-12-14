@@ -23,11 +23,12 @@ import {
   summarizeCollectorInvoices,
 } from "../app/lib/collectorVisitPlan.js";
 
-test("the night email goes to the collector, Sohail, and Fazlur", () => {
+test("the night email goes to the collector, Malik, Sohail, and Fazlur", () => {
   assert.deepEqual(
     resolveCollectorVisitPlanRecipients({}, "ahmed.hadia@noorshukran.com"),
     [
       "ahmed.hadia@noorshukran.com",
+      "malik@pinasz.com",
       "sohail.budhiya@noorshukran.com",
       "fazlur.rahiman@noorshukran.com",
     ],

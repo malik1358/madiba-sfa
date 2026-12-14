@@ -18,6 +18,7 @@ export const COLLECTOR_VISIT_GAP_DAYS = 8;
 export const COLLECTOR_VISIT_FAR_ZONE_KM = 40;
 export const DEFAULT_COLLECTOR_VISIT_PLAN_EMAIL_TO = "ahmed.hadia@noorshukran.com";
 export const COLLECTOR_VISIT_PLAN_COPY_TO = [
+  "malik@pinasz.com",
   "sohail.budhiya@noorshukran.com",
   "fazlur.rahiman@noorshukran.com",
 ];

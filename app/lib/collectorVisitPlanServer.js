@@ -273,15 +273,6 @@ export function riyadhCollectorPool(customers) {
   ));
 }
 
-export function riyadhCollectorFillers(customers) {
-  return (customers || []).filter((customer) => (
-    customer.branch === "riyadh"
-    && !(customer.over90 > 0)
-    && customer.total > 0
-    && !customer.legal
-  ));
-}
-
 function markFarStops(planned) {
   (planned || []).forEach((day) => {
     const farCodes = new Set(day?.farCodes || []);
@@ -334,7 +325,6 @@ async function assembleCollectorVisitPlan(admin, date, { persistCycle = false, n
   const planned = planCollectorDays({
     days: cycle.days || [],
     customersByCode: byCode,
-    fillers: riyadhCollectorFillers(loaded.customers),
   });
   markFarStops(planned);
   return { loaded, pool, cycle, planned, rebuilt };

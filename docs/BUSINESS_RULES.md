@@ -262,6 +262,21 @@ Implemented in `app/lib/paymentBehavior.js` and shown on Payment Settlement and 
 - Tolerance for amount matches is 0.02. That window only decides two figures are the same amount (exact Payment↔Purchase pair, Outstanding Compare). Settlement does not discard a receipt, payment, or credit note because it is SAR 0.02 or smaller. Every posted amount above float dust is applied: a Payment goes to an open Purchase first, then to an open sales invoice already dated on or before the payment.
 - Customer Audit and New Order payment-behavior summaries also show receipt amount collected in the last 10 days (date-windowed by receipt date).
 
+## 2027 Annual Rebate Scheme (customer)
+
+Published customer rebate table (targets SAR, separate per category). Cron simulator: `/api/cron/annual-rebate-simulate` (CRON_SECRET). Pure rules: `annualRebateScheme.js`.
+
+| Category | 100,000 | 200,000 | 300,000 | 400,000 |
+| --- | ---: | ---: | ---: | ---: |
+| Cosmetic | 1.00% | 2.00% | 3.00% | 4.00% |
+| Paper | 0.25% | 0.50% | 0.75% | 1.00% |
+| Gloves and lighter | 0.25% | 0.50% | 0.75% | 1.00% |
+| Local items | 0.25% | 0.50% | 0.75% | 1.00% |
+
+- Applies to **credit sales only** (cash voucher types and RC/DC/JC excluded). Credit notes net the category.
+- Amounts are `active_sales.sales_amount` (ex-VAT). Category mapping: Cosmetics / Personal Care → Cosmetic; Paper → Paper; Gloves / Lighter → Gloves and lighter; remaining `local_import = Local` → Local items. Unmapped credit lines are reported but earn no rebate.
+- Simulation for RAWAAT MAZAYA (`1224`) on calendar 2026 uses the 2027 rate table as a what-if.
+
 ## Salesman incentive scheme
 
 Implemented in `app/lib/salesmanIncentive.js` (pure) and `app/lib/salesmanIncentiveServer.js` (loaders). Screen: `/management/salesman-incentive`, API `/api/salesman-incentive`. Tests: `tests/salesmanIncentive.test.mjs`.

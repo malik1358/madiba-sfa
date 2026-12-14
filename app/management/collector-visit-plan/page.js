@@ -46,6 +46,13 @@ const TEXT = {
   added: { en: "Above 90 from another area", ar: "فوق 90 من منطقة أخرى" },
   priority: { en: "Above 90", ar: "فوق 90 يوماً" },
   total: { en: "Total", ar: "الإجمالي" },
+  notConsidered: { en: "Not considered", ar: "غير مدرج" },
+  notConsideredAbove60: { en: "Above 60", ar: "فوق 60" },
+  notConsideredAbove90: { en: "Above 90", ar: "فوق 90" },
+  notConsideredHint: {
+    en: "Riyadh customers with aging above 60 or above 90 days who are not on this six-day cycle. Above 60 includes 61–90 (never zoned) plus any above-90 left out of the current cycle.",
+    ar: "عملاء الرياض فوق 60 أو فوق 90 يوماً غير المدرجين في دورة الستة أيام. فوق 60 يشمل 61–90 (لا يُوزَّعون) وأي فوق 90 خارج الدورة الحالية.",
+  },
   refresh: { en: "Refresh", ar: "تحديث" },
   loading: { en: "Loading the plan…", ar: "جاري تحميل الخطة…" },
   empty: { en: "No stops for this morning.", ar: "لا زيارات لهذا الصباح." },
@@ -86,7 +93,7 @@ export default function CollectorVisitPlanPage() {
   const { language, dir, setLanguage } = useAppLanguage();
   const t = translate(language, TEXT);
   const supabaseClient = getSupabaseClient();
-  const { access, loading: accessLoading, signedIn } = useModuleAccess();
+  const { loading: accessLoading, signedIn } = useModuleAccess();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [plan, setPlan] = useState(null);
@@ -122,15 +129,17 @@ export default function CollectorVisitPlanPage() {
 
   useEffect(() => {
     if (accessLoading) return;
-    if (access.canAccess("collectorVisitPlan") || signedIn) {
-      // Always ask the API when signed in — server matches Sohail by user id/email/name
-      // even when a stale client cache still thinks the module is off.
+    // Depend on signedIn only — not the whole `access` object. Auth token refresh
+    // rebuilds module access and was re-fetching the plan in a loop (page keeps flashing).
+    if (signedIn) {
       void loadPlan();
       return;
     }
-    setLoading(false);
-    setError(signedIn === false ? "SIGN_IN" : "DENIED");
-  }, [access, accessLoading, loadPlan, signedIn]);
+    if (signedIn === false) {
+      setLoading(false);
+      setError("SIGN_IN");
+    }
+  }, [accessLoading, loadPlan, signedIn]);
 
   const week = plan?.week || [];
   const selected = week.find((day) => day.date === selectedDate) || week[0] || null;
@@ -185,6 +194,11 @@ export default function CollectorVisitPlanPage() {
   }, []);
   const invoiceFilters = useBiExcelFilters(invoiceRows, INVOICE_KEYS, invoiceValue);
 
+  const weekTotals = useMemo(() => weekFilters.visibleRows.reduce((totals, row) => ({
+    count: totals.count + 1,
+    above90: totals.above90 + Number(row.above90 || row.assigned || 0),
+    toVisit: totals.toVisit + Number(row.toVisit || row.due || 0),
+  }), { count: 0, above90: 0, toVisit: 0 }), [weekFilters.visibleRows]);
   const stopTotals = useMemo(() => stopFilters.visibleRows.reduce((totals, row) => ({
     count: totals.count + 1,
     outstanding: totals.outstanding + Number(row.total || 0),
@@ -246,36 +260,57 @@ export default function CollectorVisitPlanPage() {
               {error && !denied && !signedOut ? <div className="moduleHint">{error}</div> : null}
 
               {showPlan && weekRows.length > 0 ? (
-                <ExportableTable filename="collector-visit-plan-week" sheetName="Week" className="moduleTableWrap">
-                  <table className="moduleTable moduleBiTable">
-                    <thead>
-                      <tr>
-                        <BiExcelHead label={t("date")} filterKey="date" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
-                        <BiExcelHead label={t("area")} filterKey="area" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
-                        <BiExcelHead label={t("zone")} filterKey="zone" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
-                        <BiExcelHead label={t("above90")} filterKey="above90" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
-                        <BiExcelHead label={t("toVisit")} filterKey="toVisit" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} className="moduleBiTotalCol" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {weekFilters.visibleRows.map((day) => (
-                        <tr
-                          key={day.date}
-                          onClick={() => setSelectedDate(day.date)}
-                          style={{ cursor: "pointer" }}
-                        >
-                          <td data-label={t("date")} className={day.date === selected?.date ? "moduleBiMonthCell--current" : ""}>
-                            {day.dateLabel}
-                          </td>
-                          <td data-label={t("area")}>{day.area || "—"}</td>
-                          <td data-label={t("zone")}>{day.zone ?? "—"}</td>
-                          <td data-label={t("above90")}>{day.assigned}</td>
-                          <td data-label={t("toVisit")} className="moduleBiTotalCol">{day.due}</td>
+                <>
+                  <ExportableTable filename="collector-visit-plan-week" sheetName="Week" className="moduleTableWrap">
+                    <table className="moduleTable moduleBiTable">
+                      <thead>
+                        <tr>
+                          <BiExcelHead label={t("date")} filterKey="date" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
+                          <BiExcelHead label={t("area")} filterKey="area" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
+                          <BiExcelHead label={t("zone")} filterKey="zone" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} />
+                          <BiExcelHead label={t("above90")} filterKey="above90" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} className="moduleBiTotalCol" />
+                          <BiExcelHead label={t("toVisit")} filterKey="toVisit" options={weekFilters.options} filters={weekFilters.filters} onChange={weekFilters.setFilter} className="moduleBiTotalCol" />
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </ExportableTable>
+                      </thead>
+                      <tbody>
+                        {weekFilters.visibleRows.map((day) => (
+                          <tr
+                            key={day.date}
+                            onClick={() => setSelectedDate(day.date)}
+                            style={{ cursor: "pointer" }}
+                          >
+                            <td data-label={t("date")} className={day.date === selected?.date ? "moduleBiMonthCell--current" : ""}>
+                              {day.dateLabel}
+                            </td>
+                            <td data-label={t("area")}>{day.area || "—"}</td>
+                            <td data-label={t("zone")}>{day.zone ?? "—"}</td>
+                            <td data-label={t("above90")} className="moduleBiTotalCol">{day.assigned}</td>
+                            <td data-label={t("toVisit")} className="moduleBiTotalCol">{day.due}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="modulePendingOrdersTotalRow">
+                          <td colSpan={3}><strong>{t("total")} · {weekTotals.count}</strong></td>
+                          <td className="moduleBiTotalCol"><strong>{weekTotals.above90}</strong></td>
+                          <td className="moduleBiTotalCol"><strong>{weekTotals.toVisit}</strong></td>
+                        </tr>
+                        <tr className="modulePendingOrdersTotalRow">
+                          <td data-label={t("notConsidered")}><strong>{t("notConsidered")}</strong></td>
+                          <td data-label={t("notConsideredAbove60")}>
+                            {t("notConsideredAbove60")}: {Number(plan?.notConsideredAbove60 || 0)}
+                          </td>
+                          <td data-label={t("notConsideredAbove90")}>
+                            {t("notConsideredAbove90")}: {Number(plan?.notConsideredAbove90 || 0)}
+                          </td>
+                          <td className="moduleBiTotalCol"><strong>{Number(plan?.notConsideredAbove90 || 0)}</strong></td>
+                          <td className="moduleBiTotalCol">—</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </ExportableTable>
+                  <p className="moduleHint" style={{ marginTop: "8px" }}>{t("notConsideredHint")}</p>
+                </>
               ) : null}
 
               {showPlan ? (

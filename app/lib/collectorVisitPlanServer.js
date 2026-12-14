@@ -23,6 +23,7 @@ import {
   resolveCollectorNightRun,
   resolveCollectorVisitPlanRecipients,
   summarizeCollectorInvoices,
+  summarizeCollectorPlanCoverage,
 } from "./collectorVisitPlan.js";
 
 const RECEIPT_REGISTER_KEY = "receipt_register_dataset_v1";
@@ -334,8 +335,9 @@ export async function loadCollectorVisitPlanView(admin, { now = new Date(), visi
   const today = getKsaDateString(now);
   const requested = String(visitDate || "").trim();
   const date = requested || collectorScreenVisitDate(now);
-  const { loaded, planned } = await assembleCollectorVisitPlan(admin, date, { persistCycle: false, now });
+  const { loaded, cycle, planned } = await assembleCollectorVisitPlan(admin, date, { persistCycle: false, now });
   const selected = planned.find((day) => day.date === date) || planned[0];
+  const coverage = summarizeCollectorPlanCoverage(loaded.customers, cycle);
   return {
     success: true,
     visitDate: selected?.date || date,
@@ -343,6 +345,10 @@ export async function loadCollectorVisitPlanView(admin, { now = new Date(), visi
     outstandingAsOf: loaded.uploadDate,
     area: selected?.area || "",
     zone: selected?.zone ?? null,
+    notConsideredAbove60: coverage.notConsideredAbove60,
+    notConsideredAbove90: coverage.notConsideredAbove90,
+    riyadhAbove60: coverage.above60,
+    riyadhAbove90: coverage.above90,
     week: planned.map((day) => ({
       date: day.date,
       area: day.area || "",

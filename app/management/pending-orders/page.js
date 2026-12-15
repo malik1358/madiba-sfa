@@ -58,6 +58,7 @@ import { SALES_ORDER_ITEMS_PUNCH_ORDER } from "../../lib/salesOrderItems";
 import { loadPricePayload } from "../../lib/pricePayload";
 import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
 import { PENDING_ORDER_STATUSES } from "../../lib/pendingOrdersQuery";
+import { resolveOrderSavedAtIso } from "../../lib/salesOrderSavedAt";
 import { formatKsaDateTime } from "../../lib/workdayActivity";
 import { canManageOrderInvoice, isInvoiceMakerRole } from "../../lib/moduleAccess";
 import {
@@ -146,6 +147,7 @@ const EMPTY_FILTERS = {
   invoiceStatus: [],
   uploadedAt: [],
   timeToMake: [],
+  saved: [],
   created: [],
   lastUpdated: [],
   age: [],
@@ -216,8 +218,9 @@ function pendingOrderFilterValues(order, meta, approvalRequired = null, outstand
       pendingOrderTimeToMakeSeconds(order, meta, Date.now(), invoiceStatus),
     ),
     created: displayOrDash(formatDateTime(order.created_at)),
+    saved: displayOrDash(formatDateTime(resolveOrderSavedAtIso(order))),
     lastUpdated: displayOrDash(formatDateTime(order.updated_at)),
-    age: String(daysOld(order.updated_at || order.created_at)),
+    age: String(daysOld(resolveOrderSavedAtIso(order) || order.updated_at || order.created_at)),
     orderValue: formatMoneyInclVat(orderValueInclVat(order)),
     invoiceValue: formatMoneyInclVat(invoiceMadeInclVat(meta)),
     currentOutstanding: formatCurrentOutstanding(outstandingAmount),
@@ -249,7 +252,8 @@ const HEADING_FILTERS = [
   { key: "invoiceStatus", label: "Invoice Status" },
   { key: "uploadedAt", label: "Uploaded At" },
   { key: "timeToMake", label: "Time to Make" },
-  { key: "created", label: "Order created" },
+  { key: "saved", label: "Order saved" },
+  { key: "created", label: "Draft started" },
   { key: "lastUpdated", label: "Last Updated" },
   { key: "age", label: "Age (days)" },
   { key: "orderValue", label: "Order value (incl. VAT)" },
@@ -1417,8 +1421,11 @@ export default function PendingOrdersPage() {
         creditApprovalRemark: creditApprovalByOrder?.[order.id]?.remark || "",
       });
 
+      // Keep saved line rates from submit/save. Live outstanding/history still
+      // refresh for credit control; Date on the PDF uses submitted_at / save time.
       const { snapshot: liveSnapshot, analytics } = await resolveLiveOrderPdfSnapshot(snapshot, {
         accessToken: token,
+        skipPricing: true,
       }, {
         processQueue: token
           ? () => processOfflineQueue(async () => token)
@@ -1695,7 +1702,7 @@ export default function PendingOrdersPage() {
         pricingRegion: snapshot.pricingRegion,
         paymentType: snapshot.paymentType,
         exportDate: new Date(),
-        orderDate: order.created_at || order.submitted_at,
+        orderDate: resolveOrderSavedAtIso(order),
         voucherNumber,
       });
 
@@ -1819,9 +1826,10 @@ export default function PendingOrdersPage() {
           Date.now(),
           invoiceStatusText(invoiceMetaByOrder?.[order.id], order),
         )),
-        "Order created": formatDateTime(order.created_at),
+        "Order saved": formatDateTime(resolveOrderSavedAtIso(order)),
+        "Draft started": formatDateTime(order.created_at),
         "Last Updated": formatDateTime(order.updated_at),
-        "Age (days)": daysOld(order.updated_at || order.created_at),
+        "Age (days)": daysOld(resolveOrderSavedAtIso(order) || order.updated_at || order.created_at),
         "Order value (incl. VAT)": formatMoneyInclVat(orderValueInclVat(order)),
         "Invoice made (incl. VAT)": formatMoneyInclVat(invoiceMadeInclVat(invoiceMetaByOrder?.[order.id])),
         "Current outstanding": firstCustomerRow
@@ -2074,7 +2082,7 @@ export default function PendingOrdersPage() {
                 </thead>
                 <tbody>
                   {filteredOrders.map((order) => {
-                    const age = daysOld(order.updated_at || order.created_at);
+                    const age = daysOld(resolveOrderSavedAtIso(order) || order.updated_at || order.created_at);
                     const meta = invoiceMetaByOrder?.[order.id] || null;
                     const approvalRequired = creditApprovalRequiredFlag(creditApprovalByOrder, order.id);
                     const pendingApproval = shouldShowPendingApprovalActions(
@@ -2094,6 +2102,7 @@ export default function PendingOrdersPage() {
                           <td>{invoiceStatusText(meta, order, approvalRequired)}</td>
                           <td>{formatDateTime(meta?.invoiceUploadedAt)}</td>
                           <td><TimeToMakeClock order={order} meta={meta} approvalRequired={approvalRequired} /></td>
+                          <td>{formatDateTime(resolveOrderSavedAtIso(order))}</td>
                           <td>{formatDateTime(order.created_at)}</td>
                           <td>{formatDateTime(order.updated_at)}</td>
                           <td>{age}</td>
@@ -2254,7 +2263,7 @@ export default function PendingOrdersPage() {
                                   <span>
                                     {loadingLines
                                       ? "Loading..."
-                                      : `${orderLines.length} line(s) | Created ${formatDateTime(order.created_at)}`}
+                                      : `${orderLines.length} line(s) | Saved ${formatDateTime(resolveOrderSavedAtIso(order))}`}
                                   </span>
                                 </div>
 
@@ -2304,7 +2313,8 @@ export default function PendingOrdersPage() {
                                 ) : null}
 
                                 <div className="moduleHint" style={{ marginTop: "10px" }}>
-                                  <strong>Order created:</strong> {formatDateTime(order.created_at)}
+                                  <strong>Order saved:</strong> {formatDateTime(resolveOrderSavedAtIso(order))}
+                                  <span> | <strong>Draft started:</strong> {formatDateTime(order.created_at)}</span>
                                   <span> | <strong>Invoice status:</strong> {invoiceStatusText(meta, order, approvalRequired)}</span>
                                   {formatQuotationValidUntilLabel(meta, language) ? (
                                     <span> | <strong>Quotation:</strong> {formatQuotationValidUntilLabel(meta, language)}</span>

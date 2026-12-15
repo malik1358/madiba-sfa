@@ -561,7 +561,14 @@ export function buildTallyOrderExportRows({
     channel,
   });
   const voucherDate = formatTallyDate(exportDate);
-  const orderDateText = formatTallyDate(orderDate || order?.created_at || order?.submitted_at || exportDate);
+  // Prefer submitted/save time over draft created_at (same rule as order PDF Date).
+  const orderDateText = formatTallyDate(
+    orderDate
+    || order?.submitted_at
+    || order?.updated_at
+    || order?.created_at
+    || exportDate,
+  );
   const partyName = resolveTallyCustomerLedgerName(order);
   const orderNo = String(orderNumber || order?.order_number || order?.id || "").trim();
   const voucherNo = String(

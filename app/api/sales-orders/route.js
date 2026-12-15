@@ -762,7 +762,7 @@ export async function GET(request) {
 
       const { data, error } = await admin
         .from("sales_orders")
-        .select("id,order_number,status,customer_code,customer_name,created_by,salesman_code,updated_at")
+        .select("id,order_number,status,customer_code,customer_name,created_by,salesman_code,created_at,updated_at,submitted_at")
         .eq("id", numericId)
         .maybeSingle();
       if (error) throw error;
@@ -771,7 +771,7 @@ export async function GET(request) {
       const sinceIso = new Date(Date.now() - RECENT_ORDER_LOOKUP_MS).toISOString();
       const { data, error } = await admin
         .from("sales_orders")
-        .select("id,order_number,status,customer_code,customer_name,created_by,salesman_code,updated_at")
+        .select("id,order_number,status,customer_code,customer_name,created_by,salesman_code,created_at,updated_at,submitted_at")
         .eq("customer_code", customerCode)
         .eq("created_by", user.id)
         .gte("updated_at", sinceIso)
@@ -1011,7 +1011,9 @@ export async function POST(request) {
         .eq("id", orderId);
       if (totalsError) throw totalsError;
 
+      const previousPricingMeta = await readOrderPricingMeta(admin, orderId);
       await writeOrderPricingMeta(admin, orderId, {
+        ...(previousPricingMeta || {}),
         paymentType: pricingContext.paymentType,
         pricingRegion: pricedCatalog.region,
         pricingType: pricingContext.pricingType,
@@ -1136,7 +1138,11 @@ export async function POST(request) {
     const requestedPricingType = normalizePricingType(body?.pricingType);
     const lines = Array.isArray(body?.lines) ? body.lines : [];
     const location = body?.location || null;
+    // GPS activity may keep the device capture time. Order save/submit stamps
+    // use server time on submit so a long-lived draft cannot keep its start date.
     const capturedAt = String(body?.capturedAt || new Date().toISOString());
+    const serverNowIso = new Date().toISOString();
+    const orderStampIso = action === "submit" ? serverNowIso : capturedAt;
     const capturePlatform = normalizeGpsCapturePlatform(body?.platform);
     const loadedOrderStatus = String(body?.loadedOrderStatus || "DRAFT").trim().toUpperCase();
     const requestedOrderId = body?.orderId ? Number(body.orderId) : null;
@@ -1292,15 +1298,18 @@ export async function POST(request) {
       salesmanCode,
       salesmanName,
       lines: pricedLines,
-      capturedAt,
+      capturedAt: orderStampIso,
       clientOrderNumber,
     });
     const historyCustomerCode = persistedCustomerCode || customerCode;
+    // persistDraftOrder echoes the stamp it wrote (orderStampIso on submit).
+    const savedAtIso = nowIso || orderStampIso;
 
     await writeOrderPricingMeta(admin, orderId, {
       paymentType: requestedPaymentType,
       pricingRegion: pricedCatalog.region,
       pricingType: requestedPricingType,
+      savedAtIso,
     });
 
     const isNewOrder = !requestedOrderId;
@@ -1314,7 +1323,7 @@ export async function POST(request) {
       previousStatus: loadedOrderStatus || "DRAFT",
       nextStatus: loadedOrderStatus || "DRAFT",
       changes: changeSet,
-      changedAt: nowIso,
+      changedAt: savedAtIso,
       paymentType: requestedPaymentType,
       pricingRegion: pricedCatalog.region,
       pricingType: requestedPricingType,
@@ -1342,8 +1351,8 @@ export async function POST(request) {
         .from("sales_orders")
         .update({
           status: "SUBMITTED",
-          submitted_at: nowIso,
-          updated_at: nowIso,
+          submitted_at: savedAtIso,
+          updated_at: savedAtIso,
         })
         .eq("id", orderId);
 
@@ -1357,7 +1366,7 @@ export async function POST(request) {
         previousStatus: loadedOrderStatus || "DRAFT",
         nextStatus: "SUBMITTED",
         changes: [],
-        changedAt: nowIso,
+        changedAt: savedAtIso,
         paymentType: requestedPaymentType,
         pricingRegion: pricedCatalog.region,
         pricingType: requestedPricingType,

@@ -260,6 +260,26 @@ test("buildOrderPdfSnapshotFromSavedOrder matches the new-order snapshot shape",
   assert.equal(snapshot.lines[0].item_code, "A004075");
 });
 
+test("buildOrderPdfSnapshotFromSavedOrder uses submitted_at over draft created_at for Date", () => {
+  const snapshot = buildOrderPdfSnapshotFromSavedOrder({
+    order: {
+      id: 900,
+      order_number: "ABD24",
+      status: "SUBMITTED",
+      customer_code: "1416",
+      customer_name: "Zuhour Al Madina Trading Company",
+      salesman_code: "ABDUL REHMAN",
+      created_at: "2026-11-10T08:03:00.000Z",
+      updated_at: "2026-12-15T07:20:00.000Z",
+      submitted_at: "2026-12-15T07:20:00.000Z",
+    },
+    lines: [{ item_code: "A004424", item_name: "BATTERY", quantity: 25, rate: 137, line_value: 3425 }],
+    history: [{ action: "SUBMITTED_ORDER", changedAt: "2026-12-15T07:20:00.000Z" }],
+  });
+
+  assert.equal(snapshot.savedAtIso, "2026-12-15T07:20:00.000Z");
+});
+
 test("renderOrderPdfDocument shows the order-maker salesman name", () => {
   const doc = createMockDoc();
   renderOrderPdfDocument(doc, {

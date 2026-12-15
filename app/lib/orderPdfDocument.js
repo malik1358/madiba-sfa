@@ -53,6 +53,7 @@ import {
 } from "./prospects.js";
 import { installArabicPdfText, registerArabicPdfFont } from "./pdfArabicText.js";
 import { formatKsaDateTime, getKsaDateString } from "./workdayActivity.js";
+import { resolveOrderSavedAtIso } from "./salesOrderSavedAt.js";
 
 export const ORDER_PDF_OUTSTANDING_API = "/api/outstanding";
 export const ORDER_PDF_CUSTOMER_HISTORY_API = "/api/customer-history";
@@ -357,7 +358,8 @@ export function buildOrderPdfSnapshotFromSavedOrder({
     orderId: order?.id,
     orderNumber,
     statusLabel: order?.status || "-",
-    savedAtIso: order?.updated_at || order?.created_at || new Date().toISOString(),
+    // Prefer submit/save time — never fall back to draft created_at first.
+    savedAtIso: resolveOrderSavedAtIso(order),
     customerCode: order?.customer_code || "",
     customerName: order?.customer_name || "",
     salesmanCode: order?.salesman_code || "",

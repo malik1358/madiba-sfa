@@ -8,12 +8,25 @@ import {
   shouldRunTimeToMakeClock,
 } from "../app/lib/pendingOrderTimeToMake.js";
 
-test("pending time runs from order created until now when invoice status is unset", () => {
+test("pending time runs from order save/submit until now when invoice status is unset", () => {
   const created = "2026-09-10T08:00:00.000Z";
   const now = Date.parse("2026-09-10T10:15:07.000Z");
   assert.equal(shouldRunTimeToMakeClock("-"), true);
   assert.equal(pendingOrderTimeToMakeSeconds({ created_at: created }, null, now, "-"), 2 * 3600 + 15 * 60 + 7);
   assert.equal(isPendingOrderTimeFrozen(null, "-"), false);
+});
+
+test("pending time uses submitted_at when a draft was started earlier", () => {
+  const now = Date.parse("2026-12-15T08:20:00.000Z");
+  assert.equal(
+    pendingOrderTimeToMakeSeconds({
+      status: "SUBMITTED",
+      created_at: "2026-11-10T08:03:00.000Z",
+      submitted_at: "2026-12-15T07:20:00.000Z",
+      updated_at: "2026-12-15T07:20:00.000Z",
+    }, null, now, "Pending for invoice creation"),
+    3600,
+  );
 });
 
 test("pending time keeps running while Pending for invoice creation", () => {

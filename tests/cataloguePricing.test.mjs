@@ -20,11 +20,12 @@ function sheetFixture() {
   header[79] = "Wholesale Price Riyadh";
   header[83] = "Wholesale Price Dammam";
   header[87] = "Wholesale Price Jeddah";
-  header[89] = "Sales Value > 2000 SAR";
-  header[90] = "Sales Value > 5000 SAR";
-  header[91] = "Sales Value > 10000 SAR";
-  header[92] = "Cash Discount";
-  header[93] = "Product Category";
+  header[89] = "Jeddah retail";
+  header[90] = "Sales Value > 2000 SAR";
+  header[91] = "Sales Value > 5000 SAR";
+  header[92] = "Sales Value > 10000 SAR";
+  header[93] = "Cash Discount";
+  header[95] = "Product Category";
   row[1] = "A1000";
   row[2] = "Office pen";
   row[79] = "100";
@@ -32,15 +33,16 @@ function sheetFixture() {
   row[83] = "110";
   row[85] = "135";
   row[87] = "140";
-  row[89] = "2%";
-  row[90] = "4%";
-  row[91] = "6%";
-  row[92] = "8%";
-  row[93] = "Office";
+  row[89] = "155";
+  row[90] = "2%";
+  row[91] = "4%";
+  row[92] = "6%";
+  row[93] = "8%";
+  row[95] = "Office";
   return [header, row];
 }
 
-test("provided Apps Script keeps wholesale behavior and exports ex-VAT retail CD/CH/CJ", () => {
+test("provided Apps Script keeps wholesale behavior and exports ex-VAT retail CD/CH/CL", () => {
   const values = sheetFixture();
   const context = vm.createContext({
     SpreadsheetApp: { getActiveSpreadsheet: () => ({
@@ -50,8 +52,10 @@ test("provided Apps Script keeps wholesale behavior and exports ex-VAT retail CD
   });
   vm.runInContext(fs.readFileSync(new URL("../scripts/google-apps-script/price-feed.gs", import.meta.url), "utf8"), context);
   const payload = context.doGet();
+  assert.equal(payload.feedVersion, "2026-12-15-jeddah-retail-cl");
+  assert.equal(payload.columnLetters.jeddahRetail, "CL");
   assert.deepEqual(payload.regionPriceMaps, { riyadh: { A1000: 100 }, dammam: { A1000: 110 }, jeddah: { A1000: 140 } });
-  assert.deepEqual(payload.retailRegionPriceMaps, { riyadh: { A1000: 120 }, dammam: { A1000: 135 }, jeddah: { A1000: 140 } });
+  assert.deepEqual(payload.retailRegionPriceMaps, { riyadh: { A1000: 120 }, dammam: { A1000: 135 }, jeddah: { A1000: 155 } });
   assert.equal(payload.cashDiscountMap.A1000, "8%");
   assert.deepEqual(payload.valueDiscountMap.A1000, { "2000": "2%", "5000": "4%", "10000": "6%" });
   assert.deepEqual(parsePricePayload(payload).valueDiscountMap.A1000, { "2000": 0.02, "5000": 0.04, "10000": 0.06 });
@@ -63,14 +67,14 @@ test("retail city maps never fall back to wholesale or another city's price", ()
   const catalog = parsePricePayload(sheetFixture());
   assert.equal(orderPriceMapFor(catalog, "riyadh", "retail").A1000, 120);
   assert.equal(orderPriceMapFor(catalog, "dammam", "retail").A1000, 135);
-  assert.equal(orderPriceMapFor(catalog, "jeddah", "retail").A1000, 140);
+  assert.equal(orderPriceMapFor(catalog, "jeddah", "retail").A1000, 155);
   assert.equal(orderPriceMapFor(catalog, "riyadh", "wholesale").A1000, 100);
   assert.deepEqual(orderPriceMapFor({ priceMap: { A: 100 }, retailRegionPriceMaps: { riyadh: { A: 120 } } }, "dammam", "retail"), {});
   const retail = resolveCatalogForOrder(catalog, { selectedRegion: "jeddah", currentUserRegions: ["riyadh", "dammam"], pricingType: "retail" });
   assert.equal(retail.region, "jeddah", "explicit city selection is honoured outside linked cities");
   const [line] = priceOrderLines([{ item_code: "A1000", quantity: 2, rate: 1 }], retail);
-  assert.equal(line.rate, 140, "server ignores supplied price and uses selected city retail");
-  assert.equal(line.lineTotalInclVat, 322);
+  assert.equal(line.rate, 155, "server ignores supplied price and uses selected city retail");
+  assert.equal(line.lineTotalInclVat, 356.5);
   assert.throws(() => priceOrderLines([{ item_code: "MISSING", quantity: 1, rate: 100 }], retail), /Retail price unavailable/);
 });
 

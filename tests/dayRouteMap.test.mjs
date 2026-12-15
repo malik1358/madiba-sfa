@@ -8,7 +8,10 @@ import {
   buildIdleBubbles,
   buildNamedRouteStops,
   buildWorkdayRouteStops,
+  findNearestCustomerWithinMeters,
   idleBubbleRadius,
+  idlePlaceForGap,
+  IDLE_NEAR_CUSTOMER_METERS,
   longestIdlePlace,
   resolveDayRouteWorkingHours,
 } from "../app/lib/dayRouteMap.js";
@@ -45,7 +48,7 @@ test("Google place URL includes a labeled pin query", () => {
   assert.match(url, /Enjaz/);
 });
 
-test("longest idle place uses GPS inside the gap and names the next customer", () => {
+test("longest idle place uses GPS inside the gap and names the customer within 500 m", () => {
   const points = buildDayRoutePoints(
     [
       {
@@ -55,6 +58,8 @@ test("longest idle place uses GPS inside the gap and names the next customer", (
         customerCode: "1497",
         entryLatitude: 24.71,
         entryLongitude: 46.67,
+        customerLatitude: 24.71,
+        customerLongitude: 46.67,
         area: "Al Malaz District",
       },
       {
@@ -71,6 +76,8 @@ test("longest idle place uses GPS inside the gap and names the next customer", (
         customerCode: "1107C",
         entryLatitude: 24.62,
         entryLongitude: 46.78,
+        customerLatitude: 24.62,
+        customerLongitude: 46.78,
         area: "Al Mashael District",
       },
     ],
@@ -81,8 +88,15 @@ test("longest idle place uses GPS inside the gap and names the next customer", (
     { fromAt: "2026-09-01T08:19:00.000Z", toAt: "2026-09-01T12:39:00.000Z", minutes: 200 },
   ]);
   assert.equal(idle.minutes, 200);
+  assert.equal(idle.customerName, "Dawood Ahmed");
   assert.match(idle.label, /Dawood Ahmed/);
   assert.match(idle.mapsUrl, /24\.62/);
+  assert.ok(idle.distanceMeters != null && idle.distanceMeters <= IDLE_NEAR_CUSTOMER_METERS);
+
+  const bubbles = buildIdleBubbles(points, [
+    { fromAt: "2026-09-01T08:19:00.000Z", toAt: "2026-09-01T12:39:00.000Z", minutes: 200 },
+  ]);
+  assert.equal(bubbles[0].customerName, "Dawood Ahmed");
 
   const stops = buildNamedRouteStops(points, [
     { fromAt: "2026-09-01T08:19:00.000Z", toAt: "2026-09-01T12:39:00.000Z", minutes: 200 },
@@ -95,6 +109,98 @@ test("longest idle place uses GPS inside the gap and names the next customer", (
   ]);
   assert.equal(workdayStops.some((stop) => stop.label.includes("Enjaz Gateway")), false);
   assert.equal(workdayStops.some((stop) => stop.kind === "idle"), true);
+});
+
+test("idle bubble keeps area when no day-route customer is within 500 m", () => {
+  const gap = { fromAt: "2026-09-01T08:19:00.000Z", toAt: "2026-09-01T12:39:00.000Z", minutes: 200 };
+  const points = buildDayRoutePoints(
+    [
+      {
+        savedAt: "2026-09-01T08:19:00.000Z",
+        transactionType: "COLLECTION_VISIT",
+        customerName: "Enjaz Gateway",
+        customerCode: "1497",
+        entryLatitude: 24.71,
+        entryLongitude: 46.67,
+        customerLatitude: 24.71,
+        customerLongitude: 46.67,
+        area: "Al Malaz District",
+      },
+      {
+        savedAt: "2026-09-01T10:00:00.000Z",
+        transactionType: "GPS_PING",
+        entryLatitude: 21.486051,
+        entryLongitude: 39.189883,
+        area: "Al-Balad",
+      },
+      {
+        savedAt: "2026-09-01T12:39:00.000Z",
+        transactionType: "ORDER_SUBMITTED",
+        customerName: "Far Prospect",
+        customerCode: "PROSPECT-OFF-1",
+        entryLatitude: 21.5,
+        entryLongitude: 39.2,
+        customerLatitude: 21.5,
+        customerLongitude: 39.2,
+        area: "Al-Balad",
+      },
+    ],
+    [gap],
+  );
+
+  const idle = idlePlaceForGap(points, gap);
+  assert.equal(idle.customerName, "");
+  assert.equal(idle.area, "Al-Balad");
+  assert.match(idle.label, /Al-Balad/);
+  assert.equal(idle.distanceMeters, null);
+  assert.equal(findNearestCustomerWithinMeters(points, idle), null);
+});
+
+test("idle bubble prefers the closest customer within 500 m over chronological next stop", () => {
+  const gap = { fromAt: "2026-09-01T08:00:00.000Z", toAt: "2026-09-01T10:00:00.000Z", minutes: 120 };
+  // ~200 m north of idle pin
+  const nearbyLat = 21.486051 + 0.0018;
+  const nearbyLng = 39.189883;
+  const points = buildDayRoutePoints(
+    [
+      {
+        savedAt: "2026-09-01T07:50:00.000Z",
+        transactionType: "VISIT_REPORT",
+        customerName: "Nearby Shop",
+        customerCode: "C1",
+        entryLatitude: nearbyLat,
+        entryLongitude: nearbyLng,
+        customerLatitude: nearbyLat,
+        customerLongitude: nearbyLng,
+        area: "Al-Balad",
+      },
+      {
+        savedAt: "2026-09-01T09:00:00.000Z",
+        transactionType: "GPS_PING",
+        entryLatitude: 21.486051,
+        entryLongitude: 39.189883,
+        area: "Al-Balad",
+      },
+      {
+        savedAt: "2026-09-01T10:00:00.000Z",
+        transactionType: "PROSPECT_FOLLOW_UP",
+        customerName: "Later Prospect",
+        customerCode: "PROSPECT-OFF-FC25E729B93F40B7",
+        entryLatitude: 21.5,
+        entryLongitude: 39.21,
+        customerLatitude: 21.5,
+        customerLongitude: 39.21,
+        area: "Al-Balad",
+      },
+    ],
+    [gap],
+  );
+
+  const idle = idlePlaceForGap(points, gap);
+  assert.equal(idle.customerName, "Nearby Shop");
+  assert.match(idle.label, /Nearby Shop/);
+  assert.ok(!idle.label.includes("Later Prospect"));
+  assert.ok(idle.distanceMeters <= IDLE_NEAR_CUSTOMER_METERS);
 });
 
 test("workday route stops keep only the first Login and last Logout", () => {

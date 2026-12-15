@@ -73,7 +73,7 @@ export default function DayRouteMap({
               const content = (
                 <>
                   <strong>{formatIdleDuration(bubble.minutes)}</strong>
-                  <span>{bubble.area || bubble.customerName || "No activity logged"}</span>
+                  <span>{bubble.customerName || bubble.area || "No activity logged"}</span>
                 </>
               );
               return bubble.mapsUrl ? (

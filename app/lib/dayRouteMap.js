@@ -1,11 +1,14 @@
 import { isAcceptedCustomerGpsUpdate } from "./acceptedCustomerGpsUpdate.js";
-import { hasGpsCoordinates } from "./geo.js";
+import { CUSTOMER_LOCATION_DISTANCE_THRESHOLD_KM } from "./customerLocation.js";
+import { hasGpsCoordinates, haversineDistanceKm } from "./geo.js";
 import { formatIdleDuration, formatNarrativeTime } from "./collectionDaySummary.js";
 import { formatKsaTime, formatWorkingHours, getKsaDateTimeParts } from "./workdayActivity.js";
 
 /** Day-route working hours count only non-far customer stops from this KSA hour onward. */
 export const DAY_ROUTE_WORKING_HOURS_START_HOUR = 8;
 export const DAY_ROUTE_LONG_IDLE_BREAK_THRESHOLD_MINUTES = 120;
+/** Idle bubble shows a customer name when the idle pin is this close to a known customer. */
+export const IDLE_NEAR_CUSTOMER_METERS = Math.round(CUSTOMER_LOCATION_DISTANCE_THRESHOLD_KM * 1000);
 
 const NEAR_CUSTOMER_TRANSACTION_TYPES = new Set([
   "VISIT_REPORT",
@@ -73,6 +76,8 @@ export function buildDayRoutePoints(entries = [], idleGaps = []) {
         savedAt: entry.savedAt || entry.saved_at,
         customerName: String(entry.customerName || "").trim(),
         customerCode: String(entry.customerCode || entry.customer_code || "").trim(),
+        customerLatitude: Number(entry.customerLatitude ?? entry.customer_latitude),
+        customerLongitude: Number(entry.customerLongitude ?? entry.customer_longitude),
         area: String(entry.area || "").trim(),
         street: String(entry.street || "").trim(),
         isFarFromCustomer: Boolean(entry.isFarFromCustomer),
@@ -133,6 +138,58 @@ function pinForIdleGap(points = [], gap) {
   return gps || before || after || null;
 }
 
+function customerAnchorLocation(point) {
+  const saved = {
+    latitude: Number(point?.customerLatitude ?? point?.customer_latitude),
+    longitude: Number(point?.customerLongitude ?? point?.customer_longitude),
+  };
+  if (hasGpsCoordinates(saved)) return saved;
+  // Near visit GPS is a usable stand-in when the customer has no saved pin (prospects).
+  if (point?.kind === "stop" && point?.customerName && !point?.isFarFromCustomer) {
+    const visit = { latitude: Number(point.latitude), longitude: Number(point.longitude) };
+    if (hasGpsCoordinates(visit)) return visit;
+  }
+  return null;
+}
+
+/** Nearest day-route customer within maxMeters of the idle pin (default 500 m). */
+export function findNearestCustomerWithinMeters(
+  points = [],
+  pin,
+  maxMeters = IDLE_NEAR_CUSTOMER_METERS,
+) {
+  const pinLat = Number(pin?.latitude);
+  const pinLng = Number(pin?.longitude);
+  if (!Number.isFinite(pinLat) || !Number.isFinite(pinLng)) return null;
+
+  const seen = new Set();
+  let best = null;
+  for (const point of points || []) {
+    const name = String(point?.customerName || "").trim();
+    const code = String(point?.customerCode || "").trim().toUpperCase();
+    if (!name && !code) continue;
+    const key = code || name.toUpperCase();
+    if (seen.has(key)) continue;
+    const anchor = customerAnchorLocation(point);
+    if (!anchor) continue;
+    seen.add(key);
+    const distanceKm = haversineDistanceKm(pinLat, pinLng, anchor.latitude, anchor.longitude);
+    if (!Number.isFinite(distanceKm)) continue;
+    const distanceMeters = distanceKm * 1000;
+    if (distanceMeters > Number(maxMeters)) continue;
+    if (!best || distanceMeters < best.distanceMeters) {
+      best = {
+        customerName: name,
+        customerCode: String(point?.customerCode || "").trim(),
+        latitude: anchor.latitude,
+        longitude: anchor.longitude,
+        distanceMeters,
+      };
+    }
+  }
+  return best;
+}
+
 export function idlePlaceForGap(points = [], gap) {
   const pin = pinForIdleGap(points, gap);
   const nextStop = (points || []).find((point) => (
@@ -141,12 +198,12 @@ export function idlePlaceForGap(points = [], gap) {
   const previousStop = [...(points || [])].reverse().find((point) => (
     point.kind === "stop" && point.customerName && point.ts <= Date.parse(gap?.fromAt)
   ));
-  const nearCustomer = customerDisplayName(nextStop) || customerDisplayName(previousStop);
+  const nearbyCustomer = findNearestCustomerWithinMeters(points, pin);
+  const nearCustomer = customerDisplayName(nearbyCustomer);
   const place = placeHint(pin) || placeHint(nextStop) || placeHint(previousStop);
   const labelParts = [
     formatIdleGapLabel(gap),
-    place,
-    nearCustomer ? `near ${nearCustomer}` : "",
+    nearCustomer || place,
   ].filter(Boolean);
   const mapLabel = labelParts.join(" · ");
   return {
@@ -158,8 +215,9 @@ export function idlePlaceForGap(points = [], gap) {
     latitude: pin?.latitude,
     longitude: pin?.longitude,
     area: pin?.area || nextStop?.area || previousStop?.area || "",
-    customerName: nextStop?.customerName || previousStop?.customerName || "",
-    customerCode: nextStop?.customerCode || previousStop?.customerCode || "",
+    customerName: nearbyCustomer?.customerName || "",
+    customerCode: nearbyCustomer?.customerCode || "",
+    distanceMeters: nearbyCustomer?.distanceMeters ?? null,
     label: mapLabel,
     mapLabel,
     mapsUrl: pin ? buildGooglePlaceUrl({ ...pin, mapLabel }) : "",

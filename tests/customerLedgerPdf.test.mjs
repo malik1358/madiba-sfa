@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildBalanceConfirmationLedgerRows,
   buildCustomerLedgerPdfModel,
+  buildOpenInvoicesOnlyPdfModel,
   companyAddressLinesForLang,
   formatBalanceSide,
   formatLedgerMoney,
@@ -369,4 +370,67 @@ test("PDF closing balance equals Machine Open aging total even when Tally upload
   assert.equal(model.openTotal, 82947.9);
   assert.ok(model.outstandingBuckets.some((row) => row.label.startsWith("0-30") && row.amount === 82940.3));
   assert.ok(model.outstandingBuckets.some((row) => row.label.startsWith("91-120") && row.amount === 7.6));
+});
+
+test("open-invoices-only PDF lists open count and skips ledger/reversed", () => {
+  const model = buildOpenInvoicesOnlyPdfModel({
+    customer: { customer_code: "1198", customer_name: "Test Party" },
+    asOfDate: "2026-12-15",
+    ledger: {
+      datewise: [],
+      invoices: [
+        {
+          invoice_date: "2026-11-01",
+          voucher_number: "1821",
+          amount_excl_vat: 1000,
+          amount_incl_vat: 1150,
+          paid_amount: 0,
+          remaining: 1150,
+          status: "Open",
+          open_days: 44,
+        },
+        {
+          invoice_date: "2026-10-01",
+          voucher_number: "PAID1",
+          amount_incl_vat: 500,
+          paid_amount: 500,
+          remaining: 0,
+          status: "Paid",
+          payment_days: 10,
+        },
+        {
+          invoice_date: "2026-09-15",
+          voucher_number: "1822",
+          amount_incl_vat: 230,
+          paid_amount: 100,
+          remaining: 130,
+          status: "Partial",
+          open_days: 91,
+        },
+      ],
+      reversedInvoices: [
+        {
+          invoice_date: "2026-08-01",
+          voucher_number: "REV1",
+          amount_incl_vat: 999,
+          credit_note_date: "2026-08-01",
+          credit_note_voucher: "CN1",
+          credit_note_amount: 999,
+        },
+      ],
+      totals: {},
+    },
+  });
+
+  assert.ok(model);
+  assert.equal(model.title, "Open Invoices Statement");
+  assert.equal(model.openCount, 2);
+  assert.equal(model.openInvoices.length, 2);
+  assert.equal(model.openTotal, 1280);
+  assert.equal(model.openInvoices[0].voucher_number, "1821");
+  assert.equal(model.openInvoices[1].voucher_number, "1822");
+  assert.equal(model.filename, "open-invoices-1198-Test-Party-2026-12-15");
+  assert.equal(model.ledger, undefined);
+  assert.equal(model.reversedInvoices, undefined);
+  assert.deepEqual(model.languages, ["ar", "en"]);
 });

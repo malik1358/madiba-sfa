@@ -369,6 +369,7 @@ export function buildModuleAccess(context = {}) {
     role,
     salesmanCode: String(context.salesmanCode || "").trim(),
     salesmanName: String(context.salesmanName || "").trim(),
+    email: String(context.email || "").trim(),
     collectionOnly: isCollector,
     collectorBoss: isCollectorBoss,
     hasManagementPanel: isAdmin || isManager || isInvoiceMaker || isCollector,

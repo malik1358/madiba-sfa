@@ -17,6 +17,7 @@ export default function ExportExcelButton({
   sheetName = "Sheet1",
   disabled = false,
   onError,
+  onAfterExport,
   title,
   label,
 }) {
@@ -33,6 +34,9 @@ export default function ExportExcelButton({
         ? await getRows()
         : (sheets || [{ name: sheetName, rows: rows || [] }]);
       await downloadExcelWorkbook(payload, filename);
+      if (typeof onAfterExport === "function") {
+        await onAfterExport({ filename, sheetName });
+      }
     } catch (error) {
       onError?.(error);
     } finally {

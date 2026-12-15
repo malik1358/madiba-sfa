@@ -4,8 +4,9 @@ import { createClient } from "@supabase/supabase-js";
 import { isAdminRole } from "../../../lib/moduleAccess.js";
 import { hashOfflineDataContent, publishOfflineDataUpdate } from "../../../lib/offlineDataBroadcast.js";
 import { recordItemPriceHistory } from "../../../lib/itemPriceHistory.js";
-import { isBuildingMaterialItem, parseCsvToRows, parsePricePayload } from "../../../lib/pricePayload.js";
-import { PRICE_SHEET_GID, PRICE_SHEET_ID, PRICE_SOURCE_URL } from "../../../lib/priceApiConfig.js";
+import { isBuildingMaterialItem, parsePricePayload } from "../../../lib/pricePayload.js";
+import { fetchCostingSheetPayload } from "../../../lib/costingSheetFetch.js";
+import { PRICE_SOURCE_URL } from "../../../lib/priceApiConfig.js";
 import {
   collectSourcePricedCodes,
   keepPositivePublishedPrices,
@@ -275,12 +276,6 @@ function extractSourcePayload(body) {
   return null;
 }
 
-function extractCostingSheetCsv(body) {
-  if (!body || typeof body !== "object") return "";
-  const raw = body.costingSheetCsv ?? body.costing_sheet_csv ?? body.sheetCsv ?? "";
-  return typeof raw === "string" ? raw : "";
-}
-
 async function readRequestBody(request) {
   const contentType = String(request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) return null;
@@ -293,22 +288,6 @@ async function readRequestBody(request) {
   } catch {
     throw new Error("Request body must be valid JSON when provided.");
   }
-}
-
-async function fetchCostingSheetPayload() {
-  const sheetId = String(PRICE_SHEET_ID || "").trim();
-  const sheetGid = String(PRICE_SHEET_GID || "").trim();
-  if (!sheetId) return null;
-
-  const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${sheetGid || "0"}`;
-  const response = await fetch(exportUrl, { cache: "no-store", redirect: "follow" });
-  if (!response.ok) throw new Error(`Costing sheet request failed (${response.status}).`);
-
-  const text = await response.text();
-  if (!text || /<!DOCTYPE html|<html/i.test(text.slice(0, 200))) throw new Error("Costing sheet returned no CSV data.");
-
-  const rows = parseCsvToRows(text);
-  return rows.length > 1 ? rows : null;
 }
 
 function mergeParsedCatalog(base, extra) {
@@ -337,7 +316,7 @@ function mergeParsedCatalog(base, extra) {
   };
 }
 
-async function runSync(sourcePayload = null, { costingSheetCsv = "" } = {}) {
+async function runSync(sourcePayload = null) {
   if (!supabaseUrl || !serviceKey) {
     throw new Error("Server configuration is incomplete.");
   }
@@ -369,23 +348,13 @@ async function runSync(sourcePayload = null, { costingSheetCsv = "" } = {}) {
   const sourcePricedCodes = collectSourcePricedCodes(payload || {});
   let costingSheetEnrichment = "skipped";
 
-  // Always try costing-sheet CSV enrichment so Jeddah retail (column CL) can
-  // overwrite a stale Apps Script feed that still reads wholesale CJ as retail.
+  // Prefer direct Google Sheet rows (Sheets API via GOOGLE_APPS_SCRIPT_TOKEN)
+  // so Jeddah retail column CL overwrites a stale Apps Script feed that still
+  // reads wholesale CJ as retail.
   try {
-    let sheetRows = null;
-    const uploadedCsv = String(costingSheetCsv || "").trim();
-    if (uploadedCsv) {
-      sheetRows = parseCsvToRows(uploadedCsv);
-      if (!(sheetRows.length > 1)) {
-        throw new Error("Uploaded costing sheet CSV had no data rows.");
-      }
-      costingSheetEnrichment = "uploaded_csv";
-    } else {
-      sheetRows = await fetchCostingSheetPayload();
-      if (sheetRows) costingSheetEnrichment = "fetched_csv";
-    }
-
+    const sheetRows = await fetchCostingSheetPayload();
     if (sheetRows) {
+      costingSheetEnrichment = "fetched_sheet";
       const enriched = parsePricePayload(sheetRows);
       parsed = mergeParsedCatalog(parsed, enriched);
       collectSourcePricedCodes({
@@ -570,9 +539,7 @@ export async function POST(request) {
     }
 
     const body = await readRequestBody(request);
-    const result = await runSync(extractSourcePayload(body), {
-      costingSheetCsv: extractCostingSheetCsv(body),
-    });
+    const result = await runSync(extractSourcePayload(body));
     after(async () => {
       try {
         if (!supabaseUrl || !serviceKey) return;

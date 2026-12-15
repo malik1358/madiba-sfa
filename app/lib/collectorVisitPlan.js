@@ -10,6 +10,10 @@ import {
 
 export const COLLECTOR_VISIT_PLAN_CYCLE_KEY = "collector_visit_plan_cycle_v1";
 export const COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY = "collector_visit_plan_email_last_sent_v1";
+/** Stops actually mailed, keyed by the visit date, so the night scorecard matches that list. */
+export const COLLECTOR_VISIT_PLAN_SENT_DAYS_KEY = "collector_visit_plan_sent_days_v1";
+export const COLLECTOR_VISIT_PLAN_ACTUAL_EMAIL_CLAIM_PREFIX = "collector_visit_plan_actual_email:";
+export const COLLECTOR_PLAN_SENT_DAY_LIMIT = 24;
 /** Above-90 zones. A morning still under 13 visits then adds 61–90 customers. */
 export const COLLECTOR_VISIT_PLAN_QUALIFICATION = "over90-only-min13-city";
 export const COLLECTOR_VISIT_MIN_STOPS = 13;
@@ -538,6 +542,118 @@ export function resolveCollectorNightRun(now = new Date()) {
   return { send: true, visitDate: tomorrow, reason: "" };
 }
 
+/**
+ * 10 PM KSA scorecard for the working day that just finished.
+ * A run just after midnight still belongs to the previous evening.
+ * Friday is off, so that night does not send. Thursday night does send,
+ * because Thursday itself was a working day.
+ */
+export function resolveCollectorPlanActualRun(now = new Date()) {
+  const today = getKsaDateString(now);
+  const { hour, minute } = getKsaDateTimeParts(now);
+  const minutes = (Number(hour) * 60) + Number(minute);
+  const lateEvening = minutes >= (21 * 60 + 30);
+  const afterMidnight = minutes < 60;
+  if (!lateEvening && !afterMidnight) {
+    return { send: false, reportDate: "", reason: "before_10pm" };
+  }
+  const reportDate = afterMidnight ? addKsaCalendarDays(today, -1) : today;
+  if (!isKsaOrderDay(reportDate)) {
+    return { send: false, reportDate: "", reason: "friday_off" };
+  }
+  return { send: true, reportDate, reason: "" };
+}
+
+export function rememberCollectorPlanSentDay(store, entry) {
+  const date = String(entry?.date || "").slice(0, 10);
+  const days = { ...(store?.days && typeof store.days === "object" ? store.days : {}) };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { days };
+  const previous = days[date];
+  days[date] = {
+    date,
+    area: entry?.area || "",
+    zone: entry?.zone ?? null,
+    sentAt: previous?.sentAt || entry?.sentAt || "",
+    stops: (entry?.stops || []).map((stop) => ({
+      code: normalizeCode(stop?.code),
+      name: stop?.name || "",
+      area: stop?.area || "",
+      city: stop?.city || "",
+      salesman: stop?.salesman || "",
+      total: round2(stop?.total),
+      over90: round2(stop?.over90),
+      lastVisit: stop?.lastVisit || "",
+    })).filter((stop) => stop.code),
+  };
+  const dates = Object.keys(days).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)).sort();
+  while (dates.length > COLLECTOR_PLAN_SENT_DAY_LIMIT) {
+    delete days[dates.shift()];
+  }
+  return { days };
+}
+
+/**
+ * Far visits are already removed by the caller. A planned customer with only a
+ * far visit stays missed. A far visit to someone else does not become an extra stop.
+ */
+export function compareCollectorPlanVisits(plannedStops, actualVisits) {
+  const planned = [];
+  const seen = new Set();
+  (plannedStops || []).forEach((stop) => {
+    const code = normalizeCode(stop?.code);
+    if (!code || seen.has(code)) return;
+    seen.add(code);
+    planned.push({ ...stop, code });
+  });
+  const near = new Map();
+  (actualVisits || []).forEach((visit) => {
+    const code = normalizeCode(visit?.code);
+    if (!code || visit?.far) return;
+    const amount = Number(visit.amount) || 0;
+    const current = near.get(code);
+    if (!current) {
+      near.set(code, {
+        code,
+        name: visit.name || "",
+        area: visit.area || "",
+        city: visit.city || "",
+        savedAt: visit.savedAt || "",
+        outcome: visit.outcome || "",
+        amount: round2(amount),
+      });
+      return;
+    }
+    current.amount = round2(current.amount + amount);
+    const nextAt = String(visit.savedAt || "");
+    if (nextAt && (!current.savedAt || nextAt < current.savedAt)) {
+      current.savedAt = nextAt;
+      if (visit.outcome) current.outcome = visit.outcome;
+      if (visit.name) current.name = visit.name;
+    }
+  });
+  const visited = [];
+  const missed = [];
+  planned.forEach((stop) => {
+    const hit = near.get(stop.code);
+    if (!hit) {
+      missed.push(stop);
+      return;
+    }
+    near.delete(stop.code);
+    visited.push({
+      ...stop,
+      name: stop.name || hit.name,
+      savedAt: hit.savedAt,
+      outcome: hit.outcome,
+      amount: hit.amount,
+    });
+  });
+  const unplanned = [...near.values()].sort((left, right) => (
+    String(left.savedAt).localeCompare(String(right.savedAt))
+  ));
+  return { visited, missed, unplanned };
+}
+
 export function buildCollectorCycle(customers, startDate, zoneCount = COLLECTOR_VISIT_ZONE_COUNT) {
   const zoned = assignCollectorZones(customers, zoneCount);
   const dates = nextWorkingDates(startDate, zoneCount);
@@ -825,4 +941,185 @@ export function buildCollectorVisitPlanEmail({
     heldLines.length ? `Not tomorrow:\n${heldLines.join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
   return { subject, html, text };
+}
+
+const COLLECTOR_OUTCOME_LABELS = {
+  FUNDS_RECEIVED: "Funds received",
+  ASKED_COME_LATER: "Asked to come later",
+  RESPONSIBLE_NOT_AVAILABLE: "Responsible not available",
+  WRONG_CREDIT_DAYS: "Wrong credit days",
+  NO_DUE_AS_PER_CUSTOMER: "No due according to customer",
+  TRANSFER_TO_LEGAL: "Transfer to legal",
+  PAID: "Paid",
+  PARTIAL: "Partial",
+  NOT_PAID: "Not Paid",
+  PROMISED: "Promised To Pay",
+};
+
+export function formatCollectorOutcome(value) {
+  const key = String(value || "").trim().toUpperCase();
+  if (!key) return "—";
+  if (COLLECTOR_OUTCOME_LABELS[key]) return COLLECTOR_OUTCOME_LABELS[key];
+  return key.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatKsaClock(iso) {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return "—";
+  const parts = getKsaDateTimeParts(new Date(parsed));
+  const hour = parts.hour === 24 ? 0 : parts.hour;
+  return `${String(hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+}
+
+function sumField(rows, field) {
+  return round2((rows || []).reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0));
+}
+
+function emailCells(headers, values, { background, color = "" } = {}) {
+  return `<tr style="background:${background};">${values.map((value, index) => {
+    const align = headers[index]?.align || "left";
+    const tone = color ? `color:${color};` : "";
+    return `<td style="padding:6px 8px;border-bottom:1px solid #d9e2e4;text-align:${align};${tone}">${escapeHtml(value)}</td>`;
+  }).join("")}</tr>`;
+}
+
+function emailSectionTable({ headers, rows, zebra, total }) {
+  if (!rows.length) return `<p style="margin:0 0 18px;">None.</p>`;
+  const head = `<tr style="background:#0f4c5c;color:#fff;">${headers.map((header) => (
+    `<th style="padding:6px 8px;text-align:${header.align || "left"};">${escapeHtml(header.label)}</th>`
+  )).join("")}</tr>`;
+  const body = rows.map((row, index) => emailCells(
+    headers,
+    row,
+    { background: index % 2 ? zebra[1] : zebra[0] },
+  )).join("");
+  const footer = emailCells(headers, total, { background: "#ecfeff", color: "#0f4c5c" });
+  return `<table style="border-collapse:collapse;width:100%;max-width:760px;font-size:14px;margin:0 0 18px;">
+    <thead>${head}</thead><tbody>${body}${footer}</tbody></table>`;
+}
+
+export function buildCollectorPlanActualEmail({
+  reportDate,
+  area,
+  zone,
+  source,
+  visited,
+  missed,
+  unplanned,
+}) {
+  const titleDate = formatCollectorPlanDate(reportDate);
+  const plannedCount = (visited || []).length + (missed || []).length;
+  const subject = plannedCount
+    ? `Collector plan vs visits — ${titleDate} — ${visited.length} of ${plannedCount}`
+    : `Collector plan vs visits — ${titleDate} — no planned stops`;
+  const place = [zone ? `Zone ${zone}` : "", area || "Riyadh"].filter(Boolean).join(" · ");
+  const sourceLine = source === "sent"
+    ? "The planned list is the one sent at 10 PM."
+    : "The planned list is rebuilt from this week’s zones, leaving out visits and receipts dated today.";
+  const visitedRows = (visited || []).map((stop) => ([
+    stop.code,
+    stop.name || "",
+    stop.area || stop.city || "",
+    money(stop.total),
+    money(stop.over90),
+    formatKsaClock(stop.savedAt),
+    formatCollectorOutcome(stop.outcome),
+    money(stop.amount),
+  ]));
+  const missedRows = (missed || []).map((stop) => ([
+    stop.code,
+    stop.name || "",
+    stop.area || stop.city || "",
+    money(stop.total),
+    money(stop.over90),
+    stop.lastVisit ? formatCollectorPlanDate(stop.lastVisit) : "Never",
+  ]));
+  const extraRows = (unplanned || []).map((stop) => ([
+    stop.code,
+    stop.name || "",
+    stop.area || stop.city || "",
+    formatKsaClock(stop.savedAt),
+    formatCollectorOutcome(stop.outcome),
+    money(stop.amount),
+  ]));
+  const moneyHeaders = [
+    { label: "Code" },
+    { label: "Customer" },
+    { label: "Area" },
+    { label: "Outstanding", align: "right" },
+    { label: "Above 90", align: "right" },
+  ];
+  const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
+    <p>Plan versus actual collector visits for <strong>${escapeHtml(titleDate)}</strong>. ${escapeHtml(place)}.</p>
+    <p>
+      Planned <strong>${plannedCount}</strong>.
+      Visited on the plan <strong style="color:#166534;">${(visited || []).length}</strong>.
+      Missed <strong style="color:#b91c1c;">${(missed || []).length}</strong>.
+      Visited without a plan <strong style="color:#1d4ed8;">${(unplanned || []).length}</strong>.
+    </p>
+    <p style="color:#52606d;">Far visits are left out: more than 0.5 km from the customer pin, or at the MADIBA store. A visit with no GPS still counts. ${escapeHtml(sourceLine)}</p>
+    <h2 style="margin:18px 0 8px;color:#166534;">Planned and visited</h2>
+    ${emailSectionTable({
+      headers: [
+        ...moneyHeaders,
+        { label: "Time" },
+        { label: "Outcome" },
+        { label: "Collected", align: "right" },
+      ],
+      rows: visitedRows,
+      zebra: ["#f0fdf4", "#dcfce7"],
+      total: [
+        "Total",
+        String((visited || []).length),
+        "",
+        money(sumField(visited, "total")),
+        money(sumField(visited, "over90")),
+        "",
+        "",
+        money(sumField(visited, "amount")),
+      ],
+    })}
+    <h2 style="margin:18px 0 8px;color:#b91c1c;">Missed</h2>
+    ${emailSectionTable({
+      headers: [...moneyHeaders, { label: "Last visit" }],
+      rows: missedRows,
+      zebra: ["#fff1f2", "#fee2e2"],
+      total: [
+        "Total",
+        String((missed || []).length),
+        "",
+        money(sumField(missed, "total")),
+        money(sumField(missed, "over90")),
+        "",
+      ],
+    })}
+    <h2 style="margin:18px 0 8px;color:#1d4ed8;">Visited without a plan</h2>
+    ${emailSectionTable({
+      headers: [
+        { label: "Code" },
+        { label: "Customer" },
+        { label: "Area" },
+        { label: "Time" },
+        { label: "Outcome" },
+        { label: "Collected", align: "right" },
+      ],
+      rows: extraRows,
+      zebra: ["#eff6ff", "#dbeafe"],
+      total: ["Total", String((unplanned || []).length), "", "", "", money(sumField(unplanned, "amount"))],
+    })}
+  </div>`;
+  const line = (stop, extra) => `${stop.code} ${stop.name || ""}${extra ? ` | ${extra}` : ""}`;
+  const text = [
+    subject,
+    `Planned ${plannedCount}. Visited on the plan ${(visited || []).length}. Missed ${(missed || []).length}. Visited without a plan ${(unplanned || []).length}.`,
+    "Far visits are left out.",
+    sourceLine,
+    "Planned and visited:",
+    visitedRows.length ? (visited || []).map((stop) => line(stop, `${formatKsaClock(stop.savedAt)} ${formatCollectorOutcome(stop.outcome)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
+    "Missed:",
+    missedRows.length ? (missed || []).map((stop) => line(stop, `outstanding SAR ${money(stop.total)}`)).join("\n") : "None.",
+    "Visited without a plan:",
+    extraRows.length ? (unplanned || []).map((stop) => line(stop, `${formatKsaClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
+  ].join("\n\n");
+  return { subject, html, text, plannedCount };
 }

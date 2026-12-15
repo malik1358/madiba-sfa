@@ -1,26 +1,33 @@
+import { isFarFromCustomer } from "./customerLocation.js";
 import { isAtMadibaStore } from "./madibaStoreLocation.js";
 import { hydrateOutstandingInvoices, OUTSTANDING_DATASET_KEY } from "./outstanding.js";
-import { getKsaDateString } from "./workdayActivity.js";
+import { getKsaDateString, isKsaOrderDay, ksaDayBounds } from "./workdayActivity.js";
 import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
 import {
+  COLLECTOR_VISIT_PLAN_ACTUAL_EMAIL_CLAIM_PREFIX,
   COLLECTOR_VISIT_PLAN_CYCLE_KEY,
   COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY,
   COLLECTOR_VISIT_PLAN_QUALIFICATION,
+  COLLECTOR_VISIT_PLAN_SENT_DAYS_KEY,
   COLLECTOR_VISIT_ZONE_COUNT,
   applyCollectionToBuckets,
   applyCollectionToInvoices,
   buildCollectorCycle,
+  buildCollectorPlanActualEmail,
   buildCollectorVisitPlanEmail,
   collectionAmountSince,
   collectorDayFingerprint,
   collectorScreenVisitDate,
   collectorVisitBranch,
+  compareCollectorPlanVisits,
   cycleNeedsRebuild,
   nextCollectorVisitDate,
   over60FromBuckets,
   over90FromBuckets,
   planCollectorDays,
+  rememberCollectorPlanSentDay,
   resolveCollectorNightRun,
+  resolveCollectorPlanActualRun,
   resolveCollectorVisitPlanRecipients,
   summarizeCollectorInvoices,
   summarizeCollectorPlanCoverage,
@@ -80,7 +87,7 @@ function ksaDateFromTimestamp(value) {
   return getKsaDateString(new Date(parsed));
 }
 
-async function loadVisitActivity(admin) {
+async function loadVisitActivity(admin, beforeDate = "") {
   const visits = new Map();
   const rows = await selectPages(() => admin
     .from("collection_visits")
@@ -90,6 +97,7 @@ async function loadVisitActivity(admin) {
     const code = normalizeCode(row.customer_code);
     const date = ksaDateFromTimestamp(row.saved_at);
     if (!code || !date) return;
+    if (beforeDate && date >= beforeDate) return;
     const current = visits.get(code) || { lastVisit: "", lastCollection: "", lastOutcome: "", amounts: [] };
     const atStore = isAtMadibaStore({ latitude: row.latitude, longitude: row.longitude });
     if (!atStore && date >= current.lastVisit) {
@@ -106,12 +114,17 @@ async function loadVisitActivity(admin) {
 
   const reports = await selectPages(() => admin
     .from("system_settings")
-    .select("setting_key, updated_at")
+    .select(beforeDate ? "setting_key, updated_at, setting_value" : "setting_key, updated_at")
     .like("setting_key", "visit_report_latest:%"));
   reports.forEach((row) => {
     const code = normalizeCode(String(row.setting_key || "").replace("visit_report_latest:", ""));
-    const date = ksaDateFromTimestamp(row.updated_at);
+    let date = ksaDateFromTimestamp(row.updated_at);
+    if (beforeDate) {
+      const parsed = parseSetting(row.setting_value);
+      date = ksaDateFromTimestamp(parsed.captured_at || parsed.saved_at || "") || date;
+    }
     if (!code || !date) return;
+    if (beforeDate && date >= beforeDate) return;
     const current = visits.get(code) || { lastVisit: "", lastCollection: "", lastOutcome: "", amounts: [] };
     if (date >= current.lastVisit) current.lastVisit = date;
     visits.set(code, current);
@@ -119,7 +132,7 @@ async function loadVisitActivity(admin) {
   return visits;
 }
 
-function receiptActivity(dataset) {
+function receiptActivity(dataset, beforeDate = "") {
   const byCode = new Map();
   const rows = Array.isArray(dataset?.rows) ? dataset.rows : [];
   rows.forEach((row) => {
@@ -128,6 +141,7 @@ function receiptActivity(dataset) {
     const amount = Number(row?.amount) || 0;
     const type = String(row?.vch_type || "");
     if (!code || !date || amount <= 0 || /credit/i.test(type) || /^payment\b/i.test(type)) return;
+    if (beforeDate && date >= beforeDate) return;
     const current = byCode.get(code) || { lastCollection: "", receipts: [] };
     if (date >= current.lastCollection) current.lastCollection = date;
     current.receipts.push({ date, amount, type });
@@ -190,13 +204,13 @@ function bucketTotal(buckets) {
   ) * 100) / 100;
 }
 
-export async function loadCollectorCustomers(admin, asOfDate) {
+export async function loadCollectorCustomers(admin, asOfDate, { activityBeforeDate = "" } = {}) {
   const [outstanding, receiptDataset, masters, legal, activity] = await Promise.all([
     readSetting(admin, OUTSTANDING_DATASET_KEY),
     readSetting(admin, RECEIPT_REGISTER_KEY),
     loadCustomers(admin),
     loadLegalCodes(admin),
-    loadVisitActivity(admin),
+    loadVisitActivity(admin, activityBeforeDate),
   ]);
   const uploadDate = outstanding?.uploadedAt ? ksaDateFromTimestamp(outstanding.uploadedAt) : "";
   const invoices = hydrateOutstandingInvoices(outstanding);
@@ -215,7 +229,7 @@ export async function loadCollectorCustomers(admin, asOfDate) {
       salesmanByCode.set(code, String(invoice.salesman));
     }
   });
-  const receipts = receiptActivity(receiptDataset);
+  const receipts = receiptActivity(receiptDataset, activityBeforeDate);
   const customers = [];
   const seen = new Set();
   (Array.isArray(outstanding?.rows) ? outstanding.rows : []).forEach((row) => {
@@ -309,8 +323,12 @@ function slimCollectorStop(stop) {
   };
 }
 
-async function assembleCollectorVisitPlan(admin, date, { persistCycle = false, now = new Date() } = {}) {
-  const loaded = await loadCollectorCustomers(admin, date);
+async function assembleCollectorVisitPlan(admin, date, {
+  persistCycle = false,
+  now = new Date(),
+  activityBeforeDate = "",
+} = {}) {
+  const loaded = await loadCollectorCustomers(admin, date, { activityBeforeDate });
   const pool = riyadhCollectorPool(loaded.customers);
   const byCode = new Map(
     (loaded.customers || [])
@@ -406,6 +424,7 @@ export async function runCollectorVisitPlanEmail(admin, {
   const fingerprint = collectorDayFingerprint(day?.stops || []);
   const previous = await readSetting(admin, COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY);
   if (!force && !dryRun && previous?.visitDate === date && previous?.fingerprint === fingerprint) {
+    if (day?.date) await saveCollectorPlanSentDay(admin, day, now);
     return {
       success: true,
       skipped: true,
@@ -469,6 +488,7 @@ export async function runCollectorVisitPlanEmail(admin, {
     html: message.html,
     text: message.text,
   }, env);
+  if (day?.date) await saveCollectorPlanSentDay(admin, day, now);
   await writeSetting(admin, COLLECTOR_VISIT_PLAN_EMAIL_LAST_SENT_KEY, {
     visitDate: date,
     fingerprint,
@@ -476,5 +496,194 @@ export async function runCollectorVisitPlanEmail(admin, {
     stopCount: (day?.stops || []).length,
     to: recipients,
   });
+  return { ...summary, emailed: true, to: recipients };
+}
+
+async function saveCollectorPlanSentDay(admin, day, now) {
+  const current = await readSetting(admin, COLLECTOR_VISIT_PLAN_SENT_DAYS_KEY);
+  const next = rememberCollectorPlanSentDay(current, {
+    date: day.date,
+    area: day.area || "",
+    zone: day.zone ?? null,
+    sentAt: now.toISOString(),
+    stops: day.stops || [],
+  });
+  await writeSetting(admin, COLLECTOR_VISIT_PLAN_SENT_DAYS_KEY, next);
+}
+
+function splitRecipientOverride(value) {
+  return String(value || "").split(/[,\s;]+/).map((item) => item.trim()).filter(Boolean);
+}
+
+async function loadCollectorUserIds(admin) {
+  const { data, error } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("role", "collector")
+    .eq("is_active", true);
+  if (error) throw error;
+  return new Set((data || []).map((row) => row.id).filter(Boolean));
+}
+
+async function loadCollectorDayVisits(admin, reportDate, masters) {
+  const { startIso, endIso } = ksaDayBounds(reportDate);
+  const collectorIds = await loadCollectorUserIds(admin);
+  const rows = await selectPages(() => admin
+    .from("collection_visits")
+    .select("customer_code, saved_at, latitude, longitude, amount_received, visit_outcome, created_by")
+    .gte("saved_at", startIso)
+    .lte("saved_at", endIso)
+    .order("saved_at", { ascending: true }));
+  let farIgnored = 0;
+  const visits = [];
+  rows.forEach((row) => {
+    const code = normalizeCode(row.customer_code);
+    if (!code) return;
+    if (collectorIds.size && row.created_by && !collectorIds.has(row.created_by)) return;
+    const master = masters.get(code) || {};
+    const far = isFarFromCustomer(
+      { latitude: row.latitude, longitude: row.longitude },
+      { latitude: master.latitude, longitude: master.longitude },
+    );
+    if (far) {
+      farIgnored += 1;
+      return;
+    }
+    visits.push({
+      code,
+      name: master.customer_name || "",
+      area: master.area || "",
+      city: master.city || "",
+      far: false,
+      savedAt: row.saved_at || "",
+      outcome: row.visit_outcome || "",
+      amount: Number(row.amount_received) || 0,
+    });
+  });
+  return { visits, farIgnored, collectorCount: collectorIds.size };
+}
+
+async function loadPlannedCollectorDay(admin, reportDate, now) {
+  const sent = await readSetting(admin, COLLECTOR_VISIT_PLAN_SENT_DAYS_KEY);
+  const stored = sent?.days?.[reportDate];
+  if (stored && Array.isArray(stored.stops)) {
+    return {
+      source: "sent",
+      area: stored.area || "",
+      zone: stored.zone ?? null,
+      stops: stored.stops,
+    };
+  }
+  const { planned } = await assembleCollectorVisitPlan(admin, reportDate, {
+    persistCycle: false,
+    now,
+    activityBeforeDate: reportDate,
+  });
+  const day = (planned || []).find((entry) => entry.date === reportDate);
+  return {
+    source: "rebuilt",
+    area: day?.area || "",
+    zone: day?.zone ?? null,
+    stops: day?.stops || [],
+  };
+}
+
+export async function runCollectorVisitPlanActualEmail(admin, {
+  now = new Date(),
+  force = false,
+  dryRun = false,
+  reportDate = "",
+  to = "",
+  env = process.env,
+} = {}) {
+  const night = resolveCollectorPlanActualRun(now);
+  const requested = String(reportDate || "").trim();
+  const date = requested || ((force || dryRun) ? getKsaDateString(now) : night.reportDate);
+  if (!requested && !force && !dryRun && !night.send) {
+    return { success: true, skipped: true, emailed: false, reason: night.reason, reportDate: date };
+  }
+  if (!date || !isKsaOrderDay(date)) {
+    return { success: true, skipped: true, emailed: false, reason: "friday_off", reportDate: date || "" };
+  }
+
+  const claimKey = `${COLLECTOR_VISIT_PLAN_ACTUAL_EMAIL_CLAIM_PREFIX}${date}`;
+  const testTo = splitRecipientOverride(to);
+  if (!force && !dryRun && !testTo.length) {
+    const existing = await readSetting(admin, claimKey);
+    if (existing?.status === "sent") {
+      return {
+        success: true,
+        skipped: true,
+        emailed: false,
+        reason: "already_sent",
+        reportDate: date,
+        visited: Number(existing.visited || 0),
+        missed: Number(existing.missed || 0),
+        unplanned: Number(existing.unplanned || 0),
+      };
+    }
+  }
+
+  const [plannedDay, masters, profileEmail] = await Promise.all([
+    loadPlannedCollectorDay(admin, date, now),
+    loadCustomers(admin),
+    loadCollectorEmail(admin),
+  ]);
+  const actual = await loadCollectorDayVisits(admin, date, masters);
+  const compared = compareCollectorPlanVisits(plannedDay.stops, actual.visits);
+  const message = buildCollectorPlanActualEmail({
+    reportDate: date,
+    area: plannedDay.area,
+    zone: plannedDay.zone,
+    source: plannedDay.source,
+    visited: compared.visited,
+    missed: compared.missed,
+    unplanned: compared.unplanned,
+  });
+  const recipients = testTo.length
+    ? testTo
+    : resolveCollectorVisitPlanRecipients(env, profileEmail);
+  const summary = {
+    success: true,
+    reportDate: date,
+    source: plannedDay.source,
+    area: plannedDay.area,
+    zone: plannedDay.zone,
+    planned: compared.visited.length + compared.missed.length,
+    visited: compared.visited.length,
+    missed: compared.missed.length,
+    unplanned: compared.unplanned.length,
+    farIgnored: actual.farIgnored,
+    collectorCount: actual.collectorCount,
+    visitedCodes: compared.visited.map((stop) => stop.code),
+    missedCodes: compared.missed.map((stop) => stop.code),
+    unplannedCodes: compared.unplanned.map((stop) => stop.code),
+  };
+
+  if (dryRun) {
+    return { ...summary, emailed: false, dryRun: true, to: recipients };
+  }
+  if (!isEmailConfigured(getMailerConfig(env))) {
+    return { ...summary, success: false, emailed: false, reason: "email_not_configured" };
+  }
+  await sendEmail({
+    to: recipients,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+  }, env);
+  if (!testTo.length) {
+    await writeSetting(admin, claimKey, {
+      status: "sent",
+      sentAt: now.toISOString(),
+      to: recipients,
+      source: plannedDay.source,
+      planned: summary.planned,
+      visited: summary.visited,
+      missed: summary.missed,
+      unplanned: summary.unplanned,
+      farIgnored: summary.farIgnored,
+    });
+  }
   return { ...summary, emailed: true, to: recipients };
 }

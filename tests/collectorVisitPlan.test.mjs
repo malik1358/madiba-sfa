@@ -6,8 +6,10 @@ import {
   applyCollectionToInvoices,
   assignCollectorZones,
   buildCollectorCycle,
+  buildCollectorPlanActualEmail,
   buildCollectorVisitPlanEmail,
   collectionAmountSince,
+  compareCollectorPlanVisits,
   collectorPayChanceScore,
   collectorVisitBranch,
   collectorScreenVisitDate,
@@ -17,7 +19,9 @@ import {
   isDueForCollectorVisit,
   over90FromBuckets,
   planCollectorDays,
+  rememberCollectorPlanSentDay,
   resolveCollectorNightRun,
+  resolveCollectorPlanActualRun,
   resolveCollectorVisitPlanRecipients,
   splitCollectorDay,
   summarizeCollectorInvoices,
@@ -461,4 +465,83 @@ test("coverage counts Riyadh above-60 and above-90 customers left off the cycle"
   assert.equal(withVisit.notConsideredAbove60, 1);
   assert.equal(withVisit.notConsideredAbove90, 1);
   assert.equal(withVisit.planned, 2);
+});
+
+test("thursday night still scores the day, and friday night does not", () => {
+  const thursday = resolveCollectorPlanActualRun(new Date("2026-12-17T19:00:00Z"));
+  const friday = resolveCollectorPlanActualRun(new Date("2026-12-18T19:00:00Z"));
+  const tuesday = resolveCollectorPlanActualRun(new Date("2026-12-15T19:00:00Z"));
+  const afternoon = resolveCollectorPlanActualRun(new Date("2026-12-15T12:00:00Z"));
+  const justAfterMidnight = resolveCollectorPlanActualRun(new Date("2026-12-15T21:10:00Z"));
+  assert.equal(thursday.send, true);
+  assert.equal(thursday.reportDate, "2026-12-17");
+  assert.equal(friday.send, false);
+  assert.equal(friday.reason, "friday_off");
+  assert.equal(tuesday.reportDate, "2026-12-15");
+  assert.equal(afternoon.reason, "before_10pm");
+  assert.equal(justAfterMidnight.reportDate, "2026-12-15");
+});
+
+test("plan vs visits ignores far stops and keeps missed and unplanned", () => {
+  const compared = compareCollectorPlanVisits(
+    [
+      { code: "a1", name: "Planned Hit", area: "Olaya", total: 1500, over90: 1200, lastVisit: "2026-11-01" },
+      { code: "B2", name: "Missed Shop", area: "Malaz", total: 800, over90: 800, lastVisit: "" },
+    ],
+    [
+      { code: "A1", name: "Planned Hit", savedAt: "2026-12-15T08:00:00.000Z", outcome: "PROMISED", amount: 10, far: false },
+      { code: "A1", savedAt: "2026-12-15T07:30:00.000Z", outcome: "PARTIAL", amount: 5, far: false },
+      { code: "B2", savedAt: "2026-12-15T09:00:00.000Z", outcome: "NOT_PAID", amount: 0, far: true },
+      { code: "C3", name: "Extra Shop", area: "Narjis", savedAt: "2026-12-15T10:00:00.000Z", outcome: "PAID", amount: 40, far: false },
+      { code: "D4", name: "Far Extra", savedAt: "2026-12-15T11:00:00.000Z", outcome: "PAID", amount: 90, far: true },
+    ],
+  );
+  assert.deepEqual(compared.visited.map((stop) => stop.code), ["A1"]);
+  assert.equal(compared.visited[0].amount, 15);
+  assert.equal(compared.visited[0].savedAt, "2026-12-15T07:30:00.000Z");
+  assert.equal(compared.visited[0].outcome, "PARTIAL");
+  assert.deepEqual(compared.missed.map((stop) => stop.code), ["B2"]);
+  assert.deepEqual(compared.unplanned.map((stop) => stop.code), ["C3"]);
+  const email = buildCollectorPlanActualEmail({
+    reportDate: "2026-12-15",
+    area: "Olaya",
+    zone: 2,
+    source: "sent",
+    ...compared,
+  });
+  assert.equal(email.subject, "Collector plan vs visits — Tue 15 Dec 2026 — 1 of 2");
+  assert.match(email.html, /Planned and visited/);
+  assert.match(email.html, /Missed/);
+  assert.match(email.html, /Visited without a plan/);
+  assert.match(email.html, /10:30/);
+  assert.match(email.html, /Promised To Pay|Partial/);
+  assert.match(email.html, /Extra Shop/);
+  assert.match(email.html, /Missed Shop/);
+  assert.doesNotMatch(email.html, /Far Extra/);
+  assert.doesNotMatch(email.text, /D4/);
+  assert.match(email.text, /Far visits are left out/);
+});
+
+test("sent plan days keep the first send and drop the oldest", () => {
+  let store = rememberCollectorPlanSentDay(null, {
+    date: "2026-12-01",
+    area: "Old",
+    zone: 1,
+    sentAt: "2026-11-30T19:00:00.000Z",
+    stops: [{ code: "old", name: "Old", total: 10, over90: 10 }],
+  });
+  store = rememberCollectorPlanSentDay(store, {
+    date: "2026-12-01",
+    sentAt: "2026-12-01T19:00:00.000Z",
+    stops: [{ code: "old", name: "Old again", total: 12, over90: 11 }],
+  });
+  assert.equal(store.days["2026-12-01"].sentAt, "2026-11-30T19:00:00.000Z");
+  assert.equal(store.days["2026-12-01"].stops[0].name, "Old again");
+  for (let day = 2; day <= 25; day += 1) {
+    const date = `2026-12-${String(day).padStart(2, "0")}`;
+    store = rememberCollectorPlanSentDay(store, { date, stops: [{ code: `C${day}` }] });
+  }
+  assert.equal(store.days["2026-12-01"], undefined);
+  assert.equal(Object.keys(store.days).length, 24);
+  assert.equal(store.days["2026-12-25"].stops[0].code, "C25");
 });

@@ -242,6 +242,8 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `salesman_visit_plan_snapshot_v1` | Saved visit plan |
 | `collector_visit_plan_cycle_v1` | Six-day Riyadh collector zones for balances above 90 days (date, area, customer codes, `qualification: over90-only-min13-city`). Rebuilt when the next visit date is not in the cycle or the stored qualification is older. Dammam/Eastern and Jeddah cities stay out by city, not only by Mom/Basheer salesman. A short morning borrows other above-90 customers of SAR 1,000 or more, then 61–90 customers if it still has fewer than 13 visits. Customers at 60 days or below stay off. Zones stay above-90 only |
 | `collector_visit_plan_email_last_sent_v1` | Last collector night-mail visit date and stop fingerprint, so the same list is not sent twice |
+| `collector_visit_plan_sent_days_v1` | Stops mailed for each collector visit date (last 24 days): zone, area, code, name, outstanding, above 90. The 10 PM plan-vs-visits mail reads this |
+| `collector_visit_plan_actual_email:<date>` | Claim for the 10 PM plan-vs-visits mail, so that KSA day is not sent twice |
 | `salesman_visit_plan_rebuild_status_v1` | Plan rebuild status |
 | `android_apk_min_version_v1` | Minimum APK |
 | `mobile_field_snapshot_meta_v1` | Mobile snapshot metadata |

@@ -152,27 +152,23 @@ export default function CustomerLedgerExport({
       });
       if (!model) throw new Error("Ledger is not ready for PDF export.");
       await downloadCustomerLedgerPdf(model);
+
+      // Asrar / Zia / Malik / admin also get the open-invoices-only PDF together.
+      if (autoOpenInvoicesPdf) {
+        const openModel = buildOpenInvoicesOnlyPdfModel({
+          customer,
+          ledger,
+          asOfDate: getKsaDateString(),
+        });
+        if (!openModel) throw new Error("Open invoices PDF is not ready.");
+        // Brief gap so the browser does not treat the second save as a popup block.
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        await downloadOpenInvoicesOnlyPdf(openModel);
+      }
     } catch (error) {
       setExportError(error?.message || "Could not create the ledger PDF.");
     } finally {
       setExportingPdf(false);
-    }
-  }
-
-  async function handleOpenInvoicesExcelAfterExport() {
-    if (!autoOpenInvoicesPdf) return;
-    try {
-      const model = buildOpenInvoicesOnlyPdfModel({
-        customer,
-        ledger,
-        asOfDate: getKsaDateString(),
-      });
-      if (!model) throw new Error("Open invoices PDF is not ready.");
-      // Brief gap so the browser does not treat the second save as a popup block.
-      await new Promise((resolve) => window.setTimeout(resolve, 250));
-      await downloadOpenInvoicesOnlyPdf(model);
-    } catch (error) {
-      setExportError(error?.message || "Could not create the open invoices PDF.");
     }
   }
 
@@ -206,6 +202,9 @@ export default function CustomerLedgerExport({
             Balance-confirmation PDF: party ledger (Debit / Credit / Balance), open invoices,
             and reversed invoices excluded from the ledger. Immediate credit-note reversals
             stay out of the main account statement.
+            {autoOpenInvoicesPdf
+              ? " Export Ledger PDF also downloads a second open-invoices-only PDF."
+              : ""}
           </p>
         </div>
         <div className="customerLedgerExportActions">
@@ -219,7 +218,9 @@ export default function CustomerLedgerExport({
             className="moduleInlineButton"
             onClick={handleExportPdf}
             disabled={exportingPdf}
-            title="Download balance confirmation PDF"
+            title={autoOpenInvoicesPdf
+              ? "Download balance confirmation PDF and open-invoices PDF"
+              : "Download balance confirmation PDF"}
           >
             {exportingPdf ? "Preparing PDF..." : "Export Ledger PDF"}
           </button>
@@ -336,9 +337,6 @@ export default function CustomerLedgerExport({
             <p className="auditSectionNote">
               Bills still carrying Machine Open. Separate from the ledger so unpaid exposure is
               clear at a glance.
-              {autoOpenInvoicesPdf
-                ? " Export Excel also downloads an open-invoices PDF (count + outstanding bills only)."
-                : ""}
             </p>
           </div>
           <span>{formatCount(visibleOpenInvoices.length)} open</span>
@@ -349,7 +347,6 @@ export default function CustomerLedgerExport({
             filename="customer-audit-open-invoices"
             sheetName="OpenInvoices"
             className="moduleTableWrap"
-            onAfterExport={autoOpenInvoicesPdf ? handleOpenInvoicesExcelAfterExport : undefined}
           >
             <table className="moduleTable moduleBiTable paymentSettleTable">
               <thead>

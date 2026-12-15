@@ -4,7 +4,7 @@ import {
   comparableSalesmanIdentity,
 } from "./staleOverdueExcludedSalesmen.js";
 
-/** Building-material salesmen who get the open-invoices PDF with Excel. */
+/** Building-material salesmen who get the open-invoices PDF with Export Ledger PDF. */
 export const OPEN_INVOICES_AUTO_PDF_SALESMAN_IDENTITIES = new Set([
   "ZIA",
   "ASRAR",
@@ -15,7 +15,7 @@ export const OPEN_INVOICES_AUTO_PDF_SALESMAN_IDENTITIES = new Set([
 
 const OPEN_INVOICES_AUTO_PDF_FIRST_TOKENS = new Set(["ZIA", "ASRAR", "ASHRAR"]);
 
-/** Malik (and spelling variants) always get the same dual Excel + open-invoices PDF. */
+/** Malik (and spelling variants) always get the same dual ledger + open-invoices PDF. */
 export const OPEN_INVOICES_AUTO_PDF_PERSON_IDENTITIES = new Set([
   "MALIK",
 ]);
@@ -54,8 +54,8 @@ function isOpenInvoicesAutoPdfPerson(profile = {}) {
 }
 
 /**
- * Asrar / Zia (BM books), Malik, and admin get Excel + open-invoices PDF together.
- * Full Balance Confirmation PDF stays available to everyone separately.
+ * Asrar / Zia (BM books), Malik, and admin get Balance Confirmation PDF +
+ * open-invoices PDF together from Export Ledger PDF.
  */
 export function canAutoExportOpenInvoicesPdf(profile = {}) {
   const role = normalizeAccessRole(profile.role);

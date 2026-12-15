@@ -18,6 +18,14 @@ on:
         description: "Force send even if already marked sent"
         required: false
         default: "true"
+      codes:
+        description: "Optional item codes to probe (comma-separated). With probeOnly=true, skips email."
+        required: false
+        default: ""
+      probeOnly:
+        description: "When true with codes, return stock/suggestion diagnostics and do not send email."
+        required: false
+        default: "false"
 
 permissions: {}
 
@@ -33,6 +41,8 @@ jobs:
           INPUT_DATE: ${{ github.event.inputs.date }}
           INPUT_TO: ${{ github.event.inputs.to }}
           INPUT_FORCE: ${{ github.event.inputs.force }}
+          INPUT_CODES: ${{ github.event.inputs.codes }}
+          INPUT_PROBE_ONLY: ${{ github.event.inputs.probeOnly }}
         run: |
           DEFAULT_INTER_CITY_STOCK_EMAIL_URL='https://madiba-sfa.vercel.app/api/cron/inter-city-stock-email'
           INTER_CITY_STOCK_EMAIL_URL_TRIMMED="$(printf '%s' "$INTER_CITY_STOCK_EMAIL_URL" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -57,14 +67,22 @@ jobs:
           export FORCE_VALUE="${INPUT_FORCE:-}"
           export DATE_VALUE="$(printf '%s' "$INPUT_DATE" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           export TO_VALUE="$(printf '%s' "$INPUT_TO" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export CODES_VALUE="$(printf '%s' "$INPUT_CODES" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          export PROBE_ONLY_VALUE="$(printf '%s' "$INPUT_PROBE_ONLY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')"
 
           python3 - <<'PY' > payload.json
           import json, os
           event_name = os.environ.get("EVENT_NAME", "").strip()
           force_raw = os.environ.get("FORCE_VALUE", "").strip().lower()
+          probe_only_raw = os.environ.get("PROBE_ONLY_VALUE", "").strip().lower()
+          codes = os.environ.get("CODES_VALUE", "").strip()
+          probe_only = probe_only_raw in ("1", "true", "yes") and bool(codes)
           if event_name == "schedule":
             force = False
             trigger = "cron"
+          elif probe_only:
+            force = False
+            trigger = "probe"
           elif force_raw:
             force = force_raw not in ("0", "false", "no")
             trigger = "manual"
@@ -76,8 +94,12 @@ jobs:
           to = os.environ.get("TO_VALUE", "").strip()
           if date:
             payload["date"] = date
-          if to:
+          if to and not probe_only:
             payload["to"] = to
+          if codes:
+            payload["codes"] = codes
+          if probe_only:
+            payload["probeOnly"] = True
           print(json.dumps(payload))
           PY
 

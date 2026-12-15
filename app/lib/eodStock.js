@@ -1,5 +1,6 @@
 import { normalizeImportHeader, parseImportNumber } from "./salesImportHeaders.js";
 import {
+  canonicalizeMasterUnitOrientation,
   formatMasterStockQty,
   lookupMasterUnitConv,
   resolveEodStockMasterDisplay,
@@ -11,6 +12,11 @@ export const EOD_STOCK_CITIES = ["riyadh", "dammam", "jeddah"];
 /** MADIBA retail shop / Dukan — separate from city warehouses. */
 export const EOD_STOCK_STORE = "store";
 export const EOD_STOCK_LOCATIONS = [...EOD_STOCK_CITIES, EOD_STOCK_STORE];
+/**
+ * Bump when Location Summary parsing changes how Closing qty maps to master/base.
+ * Stale snapshots re-parse stored city Excels on the next EOD / pricing-cache load.
+ */
+export const EOD_STOCK_PARSER_VERSION = 2;
 
 const CITY_LABELS = {
   riyadh: "Riyadh",
@@ -348,13 +354,56 @@ function findTallyLocationLayout(matrix, sheetName = "") {
   const city = normalizeEodLocation(sheetName) || findTitleCity(matrix, particularsRow);
   if (!city) return null;
 
+  // "(Alt. Units)" sits beside Closing Quantity when Tally exports both.
+  let altQtyIndex = -1;
+  const qtyHeaderRow = matrix[chosen.row] || [];
+  const nextHeader = normalizeImportHeader(qtyHeaderRow[chosen.column + 1]);
+  if (
+    nextHeader === "alt units"
+    || nextHeader === "altunits"
+    || nextHeader === "(alt units)"
+    || nextHeader.includes("alt")
+  ) {
+    altQtyIndex = chosen.column + 1;
+  }
+
   return {
     headerRow: chosen.row,
     nameIndex,
     qtyIndex: chosen.column,
+    altQtyIndex,
     city,
     particularsRow,
   };
+}
+
+/**
+ * Location Summary Closing Quantity vs Alt Units:
+ * - Alt ≈ Qty × N (N≥2) → Quantity is already the master/bigger unit (e.g. Ctn), Alt is base (RIM).
+ * - Qty ≈ Alt × N (N≥2) → Quantity is base; Alt is master (e.g. trays vs cartons).
+ * Returns null when Alt is missing or the ratio is ambiguous.
+ */
+export function inferClosingQtyIsMaster(qty, altQty) {
+  const q = Math.abs(Number(qty));
+  const a = Math.abs(Number(altQty));
+  if (!Number.isFinite(q) || !Number.isFinite(a) || q === 0 || a === 0) return null;
+
+  const forward = a / q;
+  const nearestForward = Math.round(forward);
+  const forwardTol = Math.max(0.02, nearestForward * 0.02);
+  if (nearestForward >= 2 && Math.abs(forward - nearestForward) <= forwardTol) return true;
+
+  const inverse = q / a;
+  const nearestInverse = Math.round(inverse);
+  const inverseTol = Math.max(0.02, nearestInverse * 0.02);
+  if (nearestInverse >= 2 && Math.abs(inverse - nearestInverse) <= inverseTol) return false;
+
+  return null;
+}
+
+export function eodStockNeedsParserUpgrade(dataset) {
+  const version = Number(dataset?.parserVersion) || 0;
+  return version < EOD_STOCK_PARSER_VERSION;
 }
 
 export function splitEodItemLabel(value) {
@@ -478,6 +527,7 @@ function parseEodStockMatrix(matrix, { sheetName = "" } = {}) {
   const unitIndex = tallyLayout ? -1 : headerIndex(headers, UNIT_HEADERS);
   const cityIndex = tallyLayout ? -1 : headerIndex(headers, CITY_COLUMN_HEADERS);
   const qtyIndex = tallyLayout ? tallyLayout.qtyIndex : headerIndex(headers, QTY_HEADERS);
+  const altQtyIndex = tallyLayout ? Number(tallyLayout.altQtyIndex ?? -1) : -1;
   const valueIndex = tallyLayout ? -1 : headerIndex(headers, VALUE_HEADERS);
   const dateIndex = tallyLayout ? -1 : headerIndex(headers, DATE_HEADERS);
   const sheetCity = tallyLayout
@@ -514,6 +564,7 @@ function parseEodStockMatrix(matrix, { sheetName = "" } = {}) {
         itemCode: key,
         itemName: String(name || code || key).trim() || key,
         unit: String(unit || "").trim().toUpperCase(),
+        unitIsMaster: false,
         cities: emptyCities(),
       });
     }
@@ -569,6 +620,11 @@ function parseEodStockMatrix(matrix, { sheetName = "" } = {}) {
     if (!item.cities[city]) item.cities[city] = { qty: 0, value: 0 };
     if (qtyIndex >= 0) addMeasure(item.cities[city], "qty", qtyCell.qty);
     if (valueIndex >= 0) addMeasure(item.cities[city], "value", parseImportNumber(row[valueIndex]));
+    if (altQtyIndex >= 0 && qtyIndex >= 0) {
+      const altQty = parseImportNumber(row[altQtyIndex]);
+      const masterHint = inferClosingQtyIsMaster(qtyCell.qty, altQty);
+      if (masterHint === true) item.unitIsMaster = true;
+    }
   });
 
   const kept = [];
@@ -614,12 +670,14 @@ function mergeParsedSheets(parsedSheets, fallbackDate) {
           itemCode: row.itemCode,
           itemName: row.itemName,
           unit: row.unit,
+          unitIsMaster: Boolean(row.unitIsMaster),
           cities: emptyCities(),
         });
       }
       const target = items.get(row.itemCode);
       if (!target.itemName) target.itemName = row.itemName;
       if (!target.unit) target.unit = row.unit;
+      if (row.unitIsMaster) target.unitIsMaster = true;
       EOD_STOCK_LOCATIONS.forEach((city) => {
         target.cities[city].qty = roundEodQty(target.cities[city].qty + (row.cities[city]?.qty || 0));
         target.cities[city].value = roundEodQty(target.cities[city].value + (row.cities[city]?.value || 0));
@@ -695,6 +753,7 @@ function mergeStockRows(baseRows, incomingRows, citiesPresent) {
       itemCode: code,
       itemName: fromIncoming?.itemName || fromBase?.itemName || code,
       unit: fromIncoming?.unit || fromBase?.unit || "",
+      unitIsMaster: Boolean(fromIncoming?.unitIsMaster || fromBase?.unitIsMaster),
       cities,
     });
   }
@@ -853,11 +912,13 @@ export function applyEodStockUpload(previousDataset, parsed) {
   return {
     stockDate: nextStockDate,
     previousStockDate,
+    parserVersion: EOD_STOCK_PARSER_VERSION,
     rows,
     previousRows: previousStockDate ? previousRows.map((row) => ({
       itemCode: row.itemCode,
       itemName: row.itemName,
       unit: row.unit || "",
+      unitIsMaster: Boolean(row.unitIsMaster),
       cities: copyCities(row.cities),
     })) : [],
     citiesPresent,
@@ -979,12 +1040,17 @@ function normalizeMasterUnitsMap(value) {
   Object.entries(value).forEach(([rawCode, entry]) => {
     const code = String(rawCode || "").trim().toUpperCase();
     if (!code || !entry || typeof entry !== "object") return;
-    const masterUom = String(entry.masterUom || entry.tally_alt_uom || "").trim();
-    const conv = Number(entry.conv ?? entry.tally_master_unit_conv);
+    const oriented = canonicalizeMasterUnitOrientation({
+      masterUom: String(entry.masterUom || entry.tally_alt_uom || "").trim(),
+      baseUom: String(entry.baseUom || entry.tally_base_uom || "").trim(),
+      conv: Number(entry.conv ?? entry.tally_master_unit_conv),
+    });
+    const masterUom = String(oriented?.masterUom || "").trim();
+    const conv = Number(oriented?.conv);
     if (!masterUom || !Number.isFinite(conv) || !(conv > 0)) return;
     out[code] = {
       masterUom,
-      baseUom: String(entry.baseUom || entry.tally_base_uom || "").trim(),
+      baseUom: String(oriented?.baseUom || "").trim(),
       conv,
     };
   });
@@ -1014,6 +1080,7 @@ export function buildEodStockAvailability(dataset, { masterUnits = null } = {}) 
       uploadedAt: "",
       byCity: emptyCityQtyMaps(),
       units: {},
+      unitIsMaster: {},
       masterUnits: normalizeMasterUnitsMap(masterUnits),
       active: false,
     };
@@ -1021,11 +1088,19 @@ export function buildEodStockAvailability(dataset, { masterUnits = null } = {}) 
 
   const byCity = emptyCityQtyMaps();
   const units = {};
+  const unitIsMaster = {};
+  const masterMap = normalizeMasterUnitsMap(masterUnits);
   source.rows.forEach((row) => {
     const code = extractEodStockItemCode(row?.itemCode || row?.item_code);
     if (!code) return;
     const unit = String(row?.unit || "").trim();
     if (unit && !units[code]) units[code] = unit;
+    if (row?.unitIsMaster) {
+      unitIsMaster[code] = true;
+      const master = masterMap[code];
+      // Tag stock as already in master UOM so display does not divide Closing cartons again.
+      if (master?.masterUom) units[code] = master.masterUom;
+    }
     EOD_STOCK_CITIES.forEach((city) => {
       const qty = Math.max(0, roundEodQty(row?.cities?.[city]?.qty || 0));
       if (!qty) return;
@@ -1043,9 +1118,21 @@ export function buildEodStockAvailability(dataset, { masterUnits = null } = {}) 
     uploadedAt,
     byCity,
     units,
-    masterUnits: normalizeMasterUnitsMap(masterUnits),
+    unitIsMaster,
+    masterUnits: masterMap,
     active: true,
   };
+}
+
+function normalizeUnitIsMasterMap(value) {
+  if (!value || typeof value !== "object") return {};
+  const out = {};
+  Object.entries(value).forEach(([rawCode, flag]) => {
+    const code = extractEodStockItemCode(rawCode);
+    if (!code || !flag) return;
+    out[code] = true;
+  });
+  return out;
 }
 
 export function normalizeEodStockAvailability(value) {
@@ -1055,6 +1142,7 @@ export function normalizeEodStockAvailability(value) {
       uploadedAt: "",
       byCity: emptyCityQtyMaps(),
       units: {},
+      unitIsMaster: {},
       masterUnits: {},
       active: false,
     };
@@ -1065,6 +1153,7 @@ export function normalizeEodStockAvailability(value) {
       uploadedAt: "",
       byCity: emptyCityQtyMaps(),
       units: {},
+      unitIsMaster: normalizeUnitIsMasterMap(value.unitIsMaster),
       masterUnits: normalizeMasterUnitsMap(value.masterUnits),
       active: false,
     };
@@ -1076,6 +1165,7 @@ export function normalizeEodStockAvailability(value) {
       uploadedAt: "",
       byCity: emptyCityQtyMaps(),
       units: {},
+      unitIsMaster: {},
       masterUnits: {},
       active: false,
     };
@@ -1095,6 +1185,7 @@ export function normalizeEodStockAvailability(value) {
     uploadedAt: String(value.uploadedAt || "").trim(),
     byCity,
     units: normalizeUnitsMap(value.units),
+    unitIsMaster: normalizeUnitIsMasterMap(value.unitIsMaster),
     masterUnits: normalizeMasterUnitsMap(value.masterUnits),
     active: true,
   };

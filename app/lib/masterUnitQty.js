@@ -30,6 +30,39 @@ export function unitsMatch(a, b) {
   return false;
 }
 
+/** Bigger packing unit ranks higher (Ctn > Pack > RM > Pcs). Unknown units rank 0. */
+export function unitSizeRank(value) {
+  const key = normalizeUnitKey(value);
+  if (!key) return 0;
+  if (["ctn", "carton", "cartons", "cx"].includes(key)) return 50;
+  if (["box", "boxes"].includes(key)) return 45;
+  if (["pack", "packs", "pkt", "packet", "packets"].includes(key)) return 30;
+  if (["rm", "rim", "ream", "reams"].includes(key)) return 20;
+  if (["pcs", "pc", "piece", "pieces"].includes(key)) return 10;
+  return 0;
+}
+
+/**
+ * Keep master = bigger unit. Tally sometimes lists Alt=RIM / Base=Ctn for paper
+ * (5 RIM per Ctn); flip those so display and packing agree (Ctn of 5 RM).
+ */
+export function canonicalizeMasterUnitOrientation(entry) {
+  if (!entry || typeof entry !== "object") return entry;
+  const masterUom = String(entry.masterUom || entry.tally_alt_uom || "").trim();
+  const baseUom = String(entry.baseUom || entry.tally_base_uom || "").trim();
+  const conv = parseMasterConv(entry.conv ?? entry.tally_master_unit_conv);
+  const masterRank = unitSizeRank(masterUom);
+  const baseRank = unitSizeRank(baseUom);
+  if (masterRank > 0 && baseRank > 0 && masterRank < baseRank) {
+    return { masterUom: baseUom, baseUom: masterUom, conv };
+  }
+  return {
+    masterUom,
+    baseUom,
+    conv,
+  };
+}
+
 export function parseMasterConv(value) {
   if (value == null || value === "") return null;
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -47,7 +80,8 @@ function considerMasterUnitEntry(byCode, code, row) {
   const conv = parseMasterConv(row?.tally_master_unit_conv ?? row?.conv);
   if (!masterUom || conv == null || !(conv > 0)) return;
 
-  const next = { masterUom, baseUom, conv };
+  const next = canonicalizeMasterUnitOrientation({ masterUom, baseUom, conv });
+  if (!next?.masterUom || next.conv == null || !(next.conv > 0)) return;
   const prev = byCode.get(key);
   if (!prev) {
     byCode.set(key, next);
@@ -132,15 +166,36 @@ export function parsePackingMasterConv(packingText) {
   return null;
 }
 
-/** Fill missing codes from packing descriptions (does not override existing entries). */
+/** Fill missing codes from packing descriptions; also corrects inverted Tally alt/base pairs. */
 export function mergePackingMasterUnitConvMap(existing = {}, packingByCode = {}) {
-  const byCode = new Map(Object.entries(existing || {}));
+  const byCode = new Map(
+    Object.entries(existing || {}).map(([code, entry]) => [
+      code,
+      canonicalizeMasterUnitOrientation(entry) || entry,
+    ]),
+  );
   for (const [rawCode, packing] of Object.entries(packingByCode || {})) {
     const code = String(rawCode || "").trim().toUpperCase();
-    if (!code || byCode.has(code)) continue;
+    if (!code) continue;
     const parsed = parsePackingMasterConv(packing);
     if (!parsed) continue;
-    considerMasterUnitEntry(byCode, code, parsed);
+    const oriented = canonicalizeMasterUnitOrientation(parsed);
+    if (!byCode.has(code)) {
+      considerMasterUnitEntry(byCode, code, oriented);
+      continue;
+    }
+    const prev = byCode.get(code);
+    // Packing "CTN OF 5 RM" wins when Item Master had the units swapped.
+    if (
+      prev
+      && oriented
+      && unitsMatch(prev.masterUom, oriented.baseUom)
+      && unitsMatch(prev.baseUom, oriented.masterUom)
+      && Number(prev.conv) === Number(oriented.conv)
+    ) {
+      byCode.set(code, oriented);
+      continue;
+    }
   }
   return Object.fromEntries(byCode);
 }
@@ -165,12 +220,13 @@ export function lookupMasterUnitConv(map, itemCode) {
   if (!code || !map || typeof map !== "object") return null;
   const entry = map[code];
   if (!entry || typeof entry !== "object") return null;
-  const conv = parseMasterConv(entry.conv ?? entry.tally_master_unit_conv);
-  const masterUom = String(entry.masterUom || entry.tally_alt_uom || "").trim();
+  const oriented = canonicalizeMasterUnitOrientation(entry);
+  const conv = parseMasterConv(oriented?.conv);
+  const masterUom = String(oriented?.masterUom || "").trim();
   if (!masterUom || conv == null || !(conv > 0)) return null;
   return {
     masterUom,
-    baseUom: String(entry.baseUom || entry.tally_base_uom || "").trim(),
+    baseUom: String(oriented?.baseUom || "").trim(),
     conv,
   };
 }
@@ -381,8 +437,11 @@ export function catalogueOrderUnitOptions(masterUnits, itemCode, packing) {
 export function resolveEodStockMasterDisplay(availability, itemCode, rawQty) {
   const code = String(itemCode || "").trim().toUpperCase();
   const stock = availability && typeof availability === "object" ? availability : {};
-  const stockUnit = code ? String(stock.units?.[code] || "").trim() : "";
   const master = lookupMasterUnitConv(stock.masterUnits, code);
+  const alreadyMaster = Boolean(code && stock.unitIsMaster?.[code]);
+  const stockUnit = alreadyMaster && master?.masterUom
+    ? master.masterUom
+    : (code ? String(stock.units?.[code] || "").trim() : "");
   if (!master) {
     return {
       qty: Number.isFinite(Number(rawQty)) ? Number(rawQty) : 0,

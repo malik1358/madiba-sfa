@@ -75,7 +75,17 @@ function doGet() {
 
   return ContentService.createTextOutput(JSON.stringify({
     success: true,
+    // Bump when column mapping changes so price-sync / ops can confirm republish.
+    feedVersion: "2026-12-15-jeddah-retail-cl",
     generatedAt: new Date().toISOString(),
+    columnLetters: {
+      riyadhWholesale: "CB",
+      riyadhRetail: "CD",
+      dammamWholesale: "CF",
+      dammamRetail: "CH",
+      jeddahWholesale: "CJ",
+      jeddahRetail: "CL",
+    },
     priceMap,
     regionPriceMaps,
     retailRegionPriceMaps,

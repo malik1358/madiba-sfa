@@ -4,8 +4,10 @@ import {
   collectSourcePricedCodes,
   keepPositivePublishedPrices,
   keepPositiveRegionPriceMaps,
+  retailMapClonedFromWholesale,
   retainOnlySourcePricedCodes,
   retainOnlySourceRegionPriceMaps,
+  scrubClonedRetailRegionPriceMaps,
 } from "../app/lib/priceSyncPublish.js";
 
 test("keepPositivePublishedPrices drops zeros, blanks, and non-numeric rates", () => {
@@ -97,4 +99,43 @@ test("retainOnlySourcePricedCodes drops alias-invented stock-out glove codes", (
   }, allowed), {
     dammam: { A006297: 63 },
   });
+});
+
+function buildCloneMaps(count, { retailMultiplier = 1 } = {}) {
+  const wholesale = {};
+  const retail = {};
+  for (let i = 0; i < count; i += 1) {
+    const code = `A${String(1000 + i).padStart(6, "0")}`;
+    wholesale[code] = 100 + i;
+    retail[code] = Number(((100 + i) * retailMultiplier).toFixed(4));
+  }
+  return { wholesale, retail };
+}
+
+test("retailMapClonedFromWholesale detects stale Jeddah CJ=CL feed copies", () => {
+  const cloned = buildCloneMaps(40, { retailMultiplier: 1 });
+  const distinct = buildCloneMaps(40, { retailMultiplier: 1.25 });
+  assert.equal(retailMapClonedFromWholesale(cloned.retail, cloned.wholesale), true);
+  assert.equal(retailMapClonedFromWholesale(distinct.retail, distinct.wholesale), false);
+});
+
+test("scrubClonedRetailRegionPriceMaps clears only cloned cities when peers have real retail", () => {
+  const riyadh = buildCloneMaps(40, { retailMultiplier: 1.25 });
+  const dammam = buildCloneMaps(40, { retailMultiplier: 1.2 });
+  const jeddah = buildCloneMaps(40, { retailMultiplier: 1 });
+
+  const result = scrubClonedRetailRegionPriceMaps({
+    riyadh: riyadh.retail,
+    dammam: dammam.retail,
+    jeddah: jeddah.retail,
+  }, {
+    riyadh: riyadh.wholesale,
+    dammam: dammam.wholesale,
+    jeddah: jeddah.wholesale,
+  });
+
+  assert.deepEqual(result.scrubbedRegions, ["jeddah"]);
+  assert.equal(Object.keys(result.retailRegionPriceMaps.jeddah).length, 0);
+  assert.equal(result.retailRegionPriceMaps.riyadh.A001000, riyadh.retail.A001000);
+  assert.equal(result.warnings.length, 1);
 });

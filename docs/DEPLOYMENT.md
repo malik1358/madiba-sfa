@@ -80,7 +80,7 @@ Product Catalogue photos use the receipt attachment path. Migration file `202610
 
 ### Retail price-feed operator step
 
-Git/Vercel deployment does not update Google Apps Script. Copy [the updated price feed](../scripts/google-apps-script/price-feed.gs) into the **existing** Apps Script project, then edit the **existing web-app deployment** to use a new version so its URL stays unchanged. Run the existing admin price sync and verify `/api/pricing/cache` returns positive `retailRegionPriceMaps` for each configured city. Until then, wholesale remains usable, retail is unavailable with an explicit notice, and retail order saves are rejected rather than converted to wholesale.
+Git/Vercel deployment does not update Google Apps Script. Copy [the updated price feed](../scripts/google-apps-script/price-feed.gs) into the **existing** Apps Script project, then edit the **existing web-app deployment** to use a new version so its URL stays unchanged. Confirm the live `/exec` JSON includes `feedVersion: "2026-12-15-jeddah-retail-cl"` and `columnLetters.jeddahRetail: "CL"`. Then run admin price sync and verify `/api/pricing/cache` Jeddah retail differs from wholesale. **Workaround without Apps Script republish:** on Item Price History, attach a **Final Costing** CSV export (File → Download → CSV) and Sync prices now — sync reads Jeddah retail from column CL and overwrites the stale feed. Cloned wholesale-as-retail city maps are scrubbed from the published cache.
 
 When the feed changes building-material / LP visibility (non-BM `LP*` codes kept when priced), republish the same way, then sync and confirm the item appears in `/api/pricing/cache` `sheetItems` / `priceMap` (for example `LP00656`). The item still needs a positive costing-sheet rate.
 

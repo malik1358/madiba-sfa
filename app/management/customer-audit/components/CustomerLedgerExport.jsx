@@ -12,8 +12,11 @@ import {
 } from "../../../lib/datewiseLines.js";
 import {
   buildCustomerLedgerPdfModel,
+  buildOpenInvoicesOnlyPdfModel,
   downloadCustomerLedgerPdf,
+  downloadOpenInvoicesOnlyPdf,
 } from "../../../lib/customerLedgerPdf.js";
+import { canAutoExportOpenInvoicesPdf } from "../../../lib/openInvoicesAutoPdfUsers.js";
 import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
 import { getKsaDateString } from "../../../lib/workdayActivity.js";
 
@@ -95,12 +98,14 @@ export default function CustomerLedgerExport({
   ledger,
   outstandingCustomer = null,
   outstandingBucketLabels = [],
+  viewerProfile = null,
 }) {
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportError, setExportError] = useState("");
   const invoices = Array.isArray(ledger?.invoices) ? ledger.invoices : [];
   const reversedInvoices = Array.isArray(ledger?.reversedInvoices) ? ledger.reversedInvoices : [];
   const totals = ledger?.totals || {};
+  const autoOpenInvoicesPdf = canAutoExportOpenInvoicesPdf(viewerProfile || {});
 
   const ledgerLines = useMemo(
     () => flattenLedgerLinesExcludingReversed(ledger?.datewise || []),
@@ -151,6 +156,23 @@ export default function CustomerLedgerExport({
       setExportError(error?.message || "Could not create the ledger PDF.");
     } finally {
       setExportingPdf(false);
+    }
+  }
+
+  async function handleOpenInvoicesExcelAfterExport() {
+    if (!autoOpenInvoicesPdf) return;
+    try {
+      const model = buildOpenInvoicesOnlyPdfModel({
+        customer,
+        ledger,
+        asOfDate: getKsaDateString(),
+      });
+      if (!model) throw new Error("Open invoices PDF is not ready.");
+      // Brief gap so the browser does not treat the second save as a popup block.
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      await downloadOpenInvoicesOnlyPdf(model);
+    } catch (error) {
+      setExportError(error?.message || "Could not create the open invoices PDF.");
     }
   }
 
@@ -314,6 +336,9 @@ export default function CustomerLedgerExport({
             <p className="auditSectionNote">
               Bills still carrying Machine Open. Separate from the ledger so unpaid exposure is
               clear at a glance.
+              {autoOpenInvoicesPdf
+                ? " Export Excel also downloads an open-invoices PDF (count + outstanding bills only)."
+                : ""}
             </p>
           </div>
           <span>{formatCount(visibleOpenInvoices.length)} open</span>
@@ -324,6 +349,7 @@ export default function CustomerLedgerExport({
             filename="customer-audit-open-invoices"
             sheetName="OpenInvoices"
             className="moduleTableWrap"
+            onAfterExport={autoOpenInvoicesPdf ? handleOpenInvoicesExcelAfterExport : undefined}
           >
             <table className="moduleTable moduleBiTable paymentSettleTable">
               <thead>

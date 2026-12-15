@@ -16,6 +16,7 @@ export default function BiExcelTableShell({
   enableColumnFilters = true,
   enableColumnVisibility = true,
   onError,
+  onAfterExport,
   children,
 }) {
   const resolvedId = tableId || filename;
@@ -30,6 +31,7 @@ export default function BiExcelTableShell({
       enableColumnFilters={enableColumnFilters}
       enableColumnVisibility={enableColumnVisibility}
       onError={onError}
+      onAfterExport={onAfterExport}
     >
       {children}
     </ExportableTable>

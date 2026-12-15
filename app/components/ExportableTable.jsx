@@ -17,6 +17,7 @@ export default function ExportableTable({
   enableColumnFilters = true,
   enableColumnVisibility = true,
   onError,
+  onAfterExport,
   children,
 }) {
   const tableHostRef = useRef(null);
@@ -62,6 +63,7 @@ export default function ExportableTable({
           sheetName={sheetName}
           disabled={disabled}
           onError={onError}
+          onAfterExport={onAfterExport}
           getRows={() => {
             const table = tableHostRef.current?.querySelector("table");
             return [{ name: sheetName, table }];

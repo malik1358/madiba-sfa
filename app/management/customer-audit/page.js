@@ -780,6 +780,12 @@ function CustomerAuditPageContent() {
               ledger={paymentSettlement}
               outstandingCustomer={outstandingInfo.customer}
               outstandingBucketLabels={visibleOutstandingBuckets}
+              viewerProfile={{
+                role: access?.role,
+                salesmanCode: access?.salesmanCode,
+                salesmanName: access?.salesmanName,
+                email: access?.email,
+              }}
             />
             <InvoiceSettlement ledger={paymentSettlement} hideCreditNotesTable />
           </>

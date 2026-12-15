@@ -113,6 +113,10 @@ const COPY = {
     bucketDays: (label) => `${label} days`,
     openInvoicesCount: "Open invoices",
     totalOutstanding: "Total outstanding",
+    openInvoicesOnlyTitle: "Open Invoices Statement",
+    openInvoicesOnlySubtitle: "Outstanding bills only",
+    openInvoicesOnlyHint: "Bills still open as per FIFO settlement. Reversed invoices are not listed.",
+    openCountSummary: (count) => `${count} open invoice${Number(count) === 1 ? "" : "s"}`,
     confirmation: ({ name, code, balance, date }) => [
       `As per our books, the account of ${name || code || "the customer"}`,
       `(Code ${code || "—"}) shows a closing balance of SAR ${balance}`,
@@ -185,6 +189,10 @@ const COPY = {
     bucketDays: (label) => `${label} يوم`,
     openInvoicesCount: "عدد الفواتير المفتوحة",
     totalOutstanding: "إجمالي المستحق",
+    openInvoicesOnlyTitle: "كشف الفواتير المفتوحة",
+    openInvoicesOnlySubtitle: "الفواتير المستحقة فقط",
+    openInvoicesOnlyHint: "الفواتير المفتوحة حسب تسوية الوارد أولاً صادر أولاً. الفواتير المعكوسة غير مدرجة.",
+    openCountSummary: (count) => `${count} فاتورة مفتوحة`,
     confirmation: ({ name, code, balance, date }) => [
       `حسب دفاترنا، يظهر حساب ${name || code || "العميل"}`,
       `(الرمز ${code || "—"}) رصيد إغلاق بمبلغ ${balance} ر.س`,
@@ -263,6 +271,19 @@ export function buildLedgerPdfFilename({
   return name
     ? `balance-confirmation-${code}-${name}-${date}`
     : `balance-confirmation-${code}-${date}`;
+}
+
+export function buildOpenInvoicesPdfFilename({
+  customerCode = "",
+  customerName = "",
+  statementDate = "",
+} = {}) {
+  const code = ledgerPdfFilenamePart(customerCode) || "customer";
+  const name = ledgerPdfFilenamePart(customerName);
+  const date = ledgerPdfFilenamePart(statementDate) || "statement";
+  return name
+    ? `open-invoices-${code}-${name}-${date}`
+    : `open-invoices-${code}-${date}`;
 }
 
 /**
@@ -1248,6 +1269,337 @@ export async function createCustomerLedgerPdfDoc(model) {
 export async function downloadCustomerLedgerPdf(model) {
   const doc = await createCustomerLedgerPdfDoc(model);
   const filename = `${String(model.filename || "balance-confirmation").replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+/**
+ * Open-invoices-only PDF model (no party ledger, confirmation, or Schedule B).
+ * Same Machine Open rows as Balance Confirmation Schedule A.
+ */
+export function buildOpenInvoicesOnlyPdfModel({
+  customer = null,
+  ledger = null,
+  asOfDate = "",
+} = {}) {
+  if (!customer || !ledger) return null;
+
+  const code = String(customer.customer_code || "").trim();
+  const name = String(customer.customer_name || "").trim();
+  const openInvoices = openSettlementInvoices(ledger.invoices || []);
+  const statementDate = String(asOfDate || getKsaDateString() || "").trim();
+  const openTotal = roundMoney(
+    openInvoices.reduce((total, row) => total + Number(row.remaining || 0), 0),
+  );
+  const dates = openInvoices
+    .map((row) => String(row.invoice_date || "").trim())
+    .filter(Boolean)
+    .sort();
+
+  return {
+    companyName: LEDGER_COMPANY_NAME,
+    companyNameAr: LEDGER_COMPANY_NAME_AR,
+    companyAddressLines: [...LEDGER_COMPANY_ADDRESS_LINES],
+    companyAddressLinesAr: [...LEDGER_COMPANY_ADDRESS_LINES_AR],
+    title: COPY.en.openInvoicesOnlyTitle,
+    subtitle: COPY.en.openInvoicesOnlySubtitle,
+    customerCode: code,
+    customerName: name,
+    customerLabel: name ? `${code} — ${name}` : code,
+    statementDate,
+    periodFrom: dates[0] || "",
+    periodTo: dates[dates.length - 1] || statementDate,
+    openInvoices: openInvoices.map((row) => ({
+      invoice_date: row.invoice_date || "",
+      voucher_number: row.voucher_number || "—",
+      amount_incl_vat: roundMoney(row.amount_incl_vat),
+      paid_amount: roundMoney(row.paid_amount),
+      remaining: roundMoney(row.remaining),
+      status: row.status || "Open",
+      open_days: row.open_days,
+      payment_days: row.payment_days,
+      days: localizeOpenDays(row, "en"),
+    })),
+    openCount: openInvoices.length,
+    openTotal,
+    languages: [...LEDGER_PDF_LANGUAGES],
+    filename: buildOpenInvoicesPdfFilename({
+      customerCode: code,
+      customerName: name,
+      statementDate,
+    }),
+  };
+}
+
+/**
+ * Letterhead + open-invoice count summary + open invoices table (one language).
+ */
+export function renderOpenInvoicesOnlyLanguageSection(doc, model, lang, {
+  marginX,
+  contentWidth,
+  pageHeight,
+  rowHeight,
+  headerHeight,
+  cursorRef,
+  startFreshPage = false,
+} = {}) {
+  const copy = COPY[lang] || COPY.en;
+  const rtl = lang === "ar";
+  const textStart = rtl ? marginX + contentWidth : marginX;
+  const textAlign = rtl ? "right" : "left";
+
+  const ensureSpace = (needed) => {
+    if (cursorRef.y + needed <= pageHeight - 42) return;
+    doc.addPage();
+    cursorRef.y = 40;
+  };
+
+  if (startFreshPage) {
+    doc.addPage();
+    cursorRef.y = 40;
+  }
+
+  const companyName = lang === "ar"
+    ? (model.companyNameAr || LEDGER_COMPANY_NAME_AR)
+    : (model.companyName || LEDGER_COMPANY_NAME);
+  const addressLines = (model.companyAddressLines || LEDGER_COMPANY_ADDRESS_LINES)
+    .map((line) => String(line || ""));
+  const centerX = marginX + contentWidth / 2;
+  const companyNameLines = doc.splitTextToSize(companyName, contentWidth - 28);
+  const nameLineCount = Math.max(1, companyNameLines.length);
+  const nameLineHeight = 16;
+  const addressLineHeight = 11;
+  const titleLineHeight = 14;
+  const subtitleLineHeight = 12;
+  const metaLineHeight = 11;
+  const letterheadBottomPad = 10;
+  let lineY = cursorRef.y + 18;
+  const blockStartY = cursorRef.y;
+
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(...COLORS.accent);
+  drawWrappedText(doc, companyNameLines.join("\n"), centerX, lineY, {
+    align: "center",
+    lineHeight: nameLineHeight,
+  });
+  lineY += nameLineCount * nameLineHeight;
+
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...COLORS.bodyText);
+  addressLines.forEach((line) => {
+    doc.text(String(line || ""), centerX, lineY, { align: "center" });
+    lineY += addressLineHeight;
+  });
+
+  lineY += 4;
+  doc.setDrawColor(...COLORS.accent);
+  doc.setLineWidth(0.6);
+  doc.line(marginX + 24, lineY, marginX + contentWidth - 24, lineY);
+  lineY += 14;
+
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(...COLORS.bodyText);
+  doc.text(copy.openInvoicesOnlyTitle, centerX, lineY, { align: "center" });
+  lineY += titleLineHeight;
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...COLORS.mutedText);
+  doc.text(copy.openInvoicesOnlySubtitle, centerX, lineY, { align: "center" });
+  lineY += subtitleLineHeight;
+  doc.setTextColor(...COLORS.bodyText);
+  doc.text(
+    `${copy.statementDate}: ${formatDisplayDate(model.statementDate, lang)}`,
+    centerX,
+    lineY,
+    { align: "center" },
+  );
+  lineY += metaLineHeight;
+  if (model.periodFrom) {
+    doc.text(
+      `${copy.period}: ${formatDisplayDate(model.periodFrom, lang)} ${copy.periodTo} ${formatDisplayDate(model.periodTo, lang)}`,
+      centerX,
+      lineY,
+      { align: "center" },
+    );
+    lineY += metaLineHeight;
+  }
+
+  const titleBlockHeight = (lineY - blockStartY) + letterheadBottomPad;
+  doc.setDrawColor(...COLORS.accent);
+  doc.setLineWidth(1.2);
+  doc.roundedRect(marginX, blockStartY, contentWidth, titleBlockHeight, 4, 4);
+  cursorRef.y = blockStartY + titleBlockHeight + 16;
+
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(...COLORS.bodyText);
+  drawBlockText(doc, copy.party, textStart, cursorRef.y, { align: textAlign });
+  doc.setFont(undefined, "normal");
+  const partyMax = contentWidth - 50;
+  const partyX = rtl ? marginX + contentWidth - 42 : marginX + 42;
+  const partyLineCount = drawWrappedText(doc, model.customerLabel || "—", partyX, cursorRef.y, {
+    align: textAlign,
+    maxWidth: partyMax,
+    lineHeight: 12,
+  });
+  cursorRef.y += Math.max(18, partyLineCount * 12 + 10);
+
+  const openCount = Number(model.openCount || model.openInvoices?.length || 0);
+  const summaryHeight = 42;
+  ensureSpace(summaryHeight + 12);
+  doc.setFillColor(...COLORS.totalBg);
+  doc.roundedRect(marginX, cursorRef.y, contentWidth, summaryHeight, 3, 3, "F");
+  doc.setDrawColor(...COLORS.border);
+  doc.roundedRect(marginX, cursorRef.y, contentWidth, summaryHeight, 3, 3);
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(...COLORS.bodyText);
+  drawBlockText(
+    doc,
+    localizeLedgerDigits(copy.openCountSummary(openCount), lang),
+    rtl ? marginX + contentWidth - 12 : marginX + 12,
+    cursorRef.y + 16,
+    { align: textAlign },
+  );
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...COLORS.open);
+  drawBlockText(
+    doc,
+    `${copy.totalOpen}: ${formatLedgerMoney(model.openTotal, lang)}`,
+    rtl ? marginX + contentWidth - 12 : marginX + 12,
+    cursorRef.y + 32,
+    { align: textAlign },
+  );
+  cursorRef.y += summaryHeight + 14;
+
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...COLORS.mutedText);
+  drawBlockText(doc, copy.openInvoicesOnlyHint, textStart, cursorRef.y, { align: textAlign });
+  cursorRef.y += 14;
+
+  const openCols = [
+    { key: "invoice_date", label: copy.date, width: 62, align: "left" },
+    { key: "voucher_number", label: copy.voucher, width: 78, align: "left" },
+    { key: "amount_incl_vat", label: copy.salesInclVat, width: 78, align: "right" },
+    { key: "paid_amount", label: copy.paid, width: 68, align: "right" },
+    { key: "remaining", label: copy.open, width: 68, align: "right" },
+    { key: "status", label: copy.status, width: 56, align: "left" },
+    { key: "days", label: copy.days, width: contentWidth - (62 + 78 + 78 + 68 + 68 + 56), align: "right" },
+  ];
+
+  const drawOpenHeader = () => {
+    ensureSpace(headerHeight + rowHeight);
+    fillHeader(doc, marginX, cursorRef.y, contentWidth, headerHeight);
+    doc.setFont(undefined, "bold");
+    doc.setFontSize(8);
+    let colX = marginX;
+    openCols.forEach((col) => {
+      drawCellText(doc, col.label, colX, cursorRef.y + 12, col.width, {
+        align: col.align,
+        color: COLORS.headerText,
+      });
+      colX += col.width;
+    });
+    cursorRef.y += headerHeight;
+  };
+
+  drawOpenHeader();
+  if (!model.openInvoices.length) {
+    ensureSpace(rowHeight);
+    doc.setFont(undefined, "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...COLORS.mutedText);
+    drawBlockText(doc, copy.noOpen, textStart, cursorRef.y + 11, { align: textAlign });
+    cursorRef.y += rowHeight;
+  }
+  model.openInvoices.forEach((row, index) => {
+    ensureSpace(rowHeight + 2);
+    if (cursorRef.y === 40) drawOpenHeader();
+    if (index % 2 === 1) {
+      doc.setFillColor(...COLORS.zebraBg);
+      doc.rect(marginX, cursorRef.y, contentWidth, rowHeight, "F");
+    }
+    doc.setDrawColor(...COLORS.border);
+    doc.rect(marginX, cursorRef.y, contentWidth, rowHeight);
+    doc.setFont(undefined, "normal");
+    doc.setFontSize(8);
+    const values = {
+      invoice_date: formatDisplayDate(row.invoice_date, lang),
+      voucher_number: localizeLedgerDigits(row.voucher_number, lang),
+      amount_incl_vat: formatLedgerMoney(row.amount_incl_vat, lang),
+      paid_amount: formatLedgerMoney(row.paid_amount, lang),
+      remaining: formatLedgerMoney(row.remaining, lang),
+      status: localizeStatus(row.status, lang),
+      days: localizeOpenDays(row, lang),
+    };
+    let colX = marginX;
+    openCols.forEach((col) => {
+      drawCellText(doc, values[col.key], colX, cursorRef.y + 11, col.width, {
+        align: col.align,
+        color: col.key === "remaining" ? COLORS.open : COLORS.bodyText,
+      });
+      colX += col.width;
+    });
+    cursorRef.y += rowHeight;
+  });
+
+  ensureSpace(rowHeight + 10);
+  doc.setFillColor(...COLORS.totalBg);
+  doc.rect(marginX, cursorRef.y, contentWidth, rowHeight, "F");
+  doc.rect(marginX, cursorRef.y, contentWidth, rowHeight);
+  doc.setFont(undefined, "bold");
+  doc.setFontSize(8);
+  drawCellText(doc, copy.totalOpen, marginX, cursorRef.y + 11, 140, { align: "left" });
+  drawCellText(doc, formatLedgerMoney(model.openTotal, lang), marginX + 286, cursorRef.y + 11, 68, {
+    align: "right",
+    color: COLORS.open,
+  });
+  cursorRef.y += rowHeight + 8;
+}
+
+export async function createOpenInvoicesOnlyPdfDoc(model) {
+  if (!model) throw new Error("Open invoices PDF model is required.");
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const { ARABIC_FONT_BASE64 } = await import("./pdfArabicFontData.js");
+  registerArabicPdfFont(doc, ARABIC_FONT_BASE64);
+  installArabicPdfText(doc);
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 36;
+  const contentWidth = pageWidth - marginX * 2;
+  const rowHeight = 15;
+  const headerHeight = 17;
+  const cursorRef = { y: 40 };
+  const languages = Array.isArray(model.languages) && model.languages.length
+    ? model.languages
+    : LEDGER_PDF_LANGUAGES;
+
+  languages.forEach((lang, index) => {
+    renderOpenInvoicesOnlyLanguageSection(doc, model, lang, {
+      marginX,
+      contentWidth,
+      pageHeight,
+      rowHeight,
+      headerHeight,
+      cursorRef,
+      startFreshPage: index > 0,
+    });
+  });
+
+  addPdfBuildFooter(doc, getClientBuildId());
+  return doc;
+}
+
+export async function downloadOpenInvoicesOnlyPdf(model) {
+  const doc = await createOpenInvoicesOnlyPdfDoc(model);
+  const filename = `${String(model.filename || "open-invoices").replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`;
   doc.save(filename);
   return filename;
 }

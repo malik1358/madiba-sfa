@@ -1,5 +1,5 @@
 name: Inter-city SKU Probe
-# probe-refresh: 2026-12-15-omnia-a4
+# probe-refresh: 2026-12-15-a005355
 
 # Diagnostics for specific catalogue codes (EOD city qty + transfer suggestion).
 # Runs on push of this workflow file to main, or via workflow_dispatch.
@@ -13,7 +13,7 @@ on:
       codes:
         description: "Comma-separated item codes to probe"
         required: false
-        default: "A004555,A000057,A006061,A005425,A003234,A005352"
+        default: "A005355,A005352,A005353,A005354"
 
 permissions: {}
 
@@ -40,7 +40,7 @@ jobs:
           if [[ -n "${INPUT_CODES:-}" ]]; then
             CODES="$INPUT_CODES"
           else
-            CODES='A004555,A000057,A006061,A005425,A003234,A005352'
+            CODES='A005355,A005352,A005353,A005354'
           fi
           export CODES
           python3 - <<'PY' > payload.json

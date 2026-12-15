@@ -10,6 +10,7 @@ import {
   normalizeInterCityItemCode,
   resolveInterCitySalesWindow,
 } from "./interCityStockTransfer.js";
+import { buildInterCityItemProbe, parseInterCityProbeCodes } from "./interCityStockProbe.js";
 import { loadMasterUnitConvMap } from "./masterUnitQtyServer.js";
 import { PRICE_SHEET_GID, PRICE_SHEET_ID } from "./priceApiConfig.js";
 import { parseCsvToRows, parsePricePayload } from "./pricePayload.js";
@@ -196,4 +197,66 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
     applyMasterUnitsToInterCityReport(report, masterUnits),
     cbmPerCtnMap,
   );
+}
+
+/**
+ * Cron/admin probe: EOD + 35-day sales for specific codes, including items
+ * that never appear on the emailed Riyadh↔Dammam lists.
+ */
+export async function probeInterCityStockItems(admin, {
+  codes = [],
+  now = new Date(),
+} = {}) {
+  const wanted = parseInterCityProbeCodes(codes);
+  if (!wanted.length) {
+    return {
+      stockDate: "",
+      window: resolveInterCitySalesWindow({ now }),
+      items: [],
+    };
+  }
+
+  const dataset = await loadEodStockDataset(admin);
+  const stockRows = Array.isArray(dataset?.rows) ? dataset.rows : [];
+  const window = resolveInterCitySalesWindow({ now });
+  const [saleRows, masterCategoryRows] = await Promise.all([
+    loadCitySalesForItems(admin, window, wanted),
+    loadMasterCategoriesForItems(admin, wanted),
+  ]);
+  const categoryByCode = mergeItemCategoryMaps(
+    categoryByItemCodeFromSales(saleRows),
+    categoryByItemCodeFromMaster(masterCategoryRows),
+  );
+  const report = buildInterCityStockTransferReport({
+    stockRows,
+    saleRows,
+    categoryByCode,
+    now,
+    stockDate: dataset?.stockDate || "",
+    fileName: dataset?.fileName || "",
+    citiesPresent: Array.isArray(dataset?.citiesPresent) ? dataset.citiesPresent : [],
+  });
+  const masterUnits = await loadMasterUnitConvMap(admin, {
+    loadSheetPacking: loadCatalogueSheetPacking,
+  }).catch(() => ({}));
+  const cbmPerCtnMap = await loadCbmPerCtnMap(admin).catch(() => ({}));
+  const decoratedReport = applyCbmToInterCityReport(
+    applyMasterUnitsToInterCityReport(report, masterUnits),
+    cbmPerCtnMap,
+  );
+
+  return {
+    stockDate: decoratedReport.stockDate || "",
+    fileName: decoratedReport.fileName || "",
+    window: decoratedReport.window || window,
+    coverDays: decoratedReport.coverDays,
+    summary: decoratedReport.summary,
+    items: buildInterCityItemProbe({
+      codes: wanted,
+      stockRows,
+      saleRows,
+      report: decoratedReport,
+      categoryByCode,
+    }),
+  };
 }

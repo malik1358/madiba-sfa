@@ -4,7 +4,7 @@ import {
   canAutoExportOpenInvoicesPdf,
 } from "../app/lib/openInvoicesAutoPdfUsers.js";
 
-test("Asrar and Zia identities get open-invoices auto PDF with Excel", () => {
+test("Asrar and Zia identities get open-invoices auto PDF with Export Ledger PDF", () => {
   assert.equal(canAutoExportOpenInvoicesPdf({
     role: "salesman",
     salesmanCode: "ZIA",
@@ -19,7 +19,7 @@ test("Asrar and Zia identities get open-invoices auto PDF with Excel", () => {
   }), true);
 });
 
-test("admin and Malik get open-invoices auto PDF with Excel", () => {
+test("admin and Malik get open-invoices auto PDF with Export Ledger PDF", () => {
   assert.equal(canAutoExportOpenInvoicesPdf({ role: "admin" }), true);
   assert.equal(canAutoExportOpenInvoicesPdf({
     role: "manager",

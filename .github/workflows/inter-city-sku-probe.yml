@@ -1,0 +1,66 @@
+name: Inter-city SKU Probe
+
+# Diagnostics for specific catalogue codes (EOD city qty + transfer suggestion).
+# Runs on push of this workflow file to main, or via workflow_dispatch.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inter-city-sku-probe.yml"
+  workflow_dispatch:
+    inputs:
+      codes:
+        description: "Comma-separated item codes to probe"
+        required: false
+        default: "A004555,A000057,A006061,A005425,A003234,A005352"
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe inter-city stock for SKUs
+        env:
+          INTER_CITY_STOCK_EMAIL_URL: ${{ secrets.INTER_CITY_STOCK_EMAIL_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          INPUT_CODES: ${{ github.event.inputs.codes }}
+        run: |
+          DEFAULT_URL='https://madiba-sfa.vercel.app/api/cron/inter-city-stock-email'
+          URL="$(printf '%s' "$INTER_CITY_STOCK_EMAIL_URL" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ -z "$URL" || ! "$URL" =~ /api/cron/inter-city-stock-email([/?].*)?$ ]]; then
+            URL="$DEFAULT_URL"
+          fi
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+          CRON_SECRET_TRIMMED="$(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ -n "${INPUT_CODES:-}" ]]; then
+            CODES="$INPUT_CODES"
+          else
+            CODES='A004555,A000057,A006061,A005425,A003234,A005352'
+          fi
+          export CODES
+          python3 - <<'PY' > payload.json
+          import json, os
+          print(json.dumps({
+            "probeOnly": True,
+            "trigger": "probe",
+            "codes": os.environ["CODES"].strip(),
+          }))
+          PY
+          echo "Request payload:"; cat payload.json
+          status_code="$(curl -sS -L --post301 --post302 --post303 --max-time 300 -o response.json -w "%{http_code}" -X POST "$URL" \
+            -H "x-cron-secret: $CRON_SECRET_TRIMMED" \
+            -H "Content-Type: application/json" \
+            --data @payload.json)"
+          echo "HTTP $status_code"
+          python3 - <<'PY'
+          import json
+          data = json.load(open("response.json"))
+          print(json.dumps(data, indent=2, sort_keys=False)[:200000])
+          PY
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            exit 1
+          fi

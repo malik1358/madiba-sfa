@@ -74,7 +74,8 @@ export const REGION_PRICE_COLUMNS = {
 export const RETAIL_PRICE_COLUMNS = {
   riyadh: "CD",
   dammam: "CH",
-  jeddah: "CJ",
+  // Same +2 offset as Riyadh (CB→CD) and Dammam (CF→CH): Jeddah wholesale CJ → retail CL.
+  jeddah: "CL",
 };
 
 export function normalizePricingType(value) {
@@ -89,10 +90,12 @@ export function orderPriceMapFor(catalog, region, pricingType = "wholesale") {
 }
 
 export const SCHEME_COLUMNS = {
-  valueDiscount2000: "CL",
-  valueDiscount5000: "CM",
-  valueDiscount10000: "CN",
-  cashDiscount: "CO",
+  // Letter fallbacks only — live sync prefers "Sales Value > N" / "Cash discount" headers.
+  // CL is Jeddah retail, so the 2,000 slab fallback starts at CM.
+  valueDiscount2000: "CM",
+  valueDiscount5000: "CN",
+  valueDiscount10000: "CO",
+  cashDiscount: "CP",
 };
 
 export function normalizePricingRegion(value) {

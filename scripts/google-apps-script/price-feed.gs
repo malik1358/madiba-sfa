@@ -14,11 +14,14 @@ function doGet() {
     jeddah: letterIndex_("CJ"),
     retailRiyadh: letterIndex_("CD"),
     retailDammam: letterIndex_("CH"),
-    retailJeddah: letterIndex_("CJ"),
-    value2000: findSalesValueColumn_(values, 2000, "CL"),
-    value5000: findSalesValueColumn_(values, 5000, "CM"),
-    value10000: findSalesValueColumn_(values, 10000, "CN"),
-    cashDiscount: findLabeledColumn_(values, ["cash discount", "cash disc"], "CO"),
+    // Jeddah retail is CL (+2 from wholesale CJ), matching Riyadh CD and Dammam CH.
+    retailJeddah: letterIndex_("CL"),
+    // Value slabs prefer "Sales Value > N" headers; letter fallbacks are last resort only.
+    // Do not fall back to CL — that letter is Jeddah retail.
+    value2000: findSalesValueColumn_(values, 2000, "CM"),
+    value5000: findSalesValueColumn_(values, 5000, "CN"),
+    value10000: findSalesValueColumn_(values, 10000, "CO"),
+    cashDiscount: findLabeledColumn_(values, ["cash discount", "cash disc"], "CP"),
     // Saudi Costing Sheet: CBM/Ctn is column F.
     cbmPerCtn: findLabeledColumn_(values, ["cbm ctn", "cbm per ctn"], "F"),
   };

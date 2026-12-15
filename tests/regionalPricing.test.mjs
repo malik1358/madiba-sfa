@@ -13,10 +13,20 @@ import {
   lookupDiscountRate,
   parseDiscountRate,
   pricingRegionsFromMetadata,
+  REGION_PRICE_COLUMNS,
+  RETAIL_PRICE_COLUMNS,
+  SCHEME_COLUMNS,
   resolveOrderPricingRegion,
   vatRateForProduct,
   summarizePricedLines,
 } from "../app/lib/regionalPricing.js";
+
+test("costing sheet city retail columns use the +2 offset ending at Jeddah CL", () => {
+  assert.deepEqual(REGION_PRICE_COLUMNS, { riyadh: "CB", dammam: "CF", jeddah: "CJ" });
+  assert.deepEqual(RETAIL_PRICE_COLUMNS, { riyadh: "CD", dammam: "CH", jeddah: "CL" });
+  assert.equal(SCHEME_COLUMNS.valueDiscount2000, "CM");
+  assert.equal(SCHEME_COLUMNS.cashDiscount, "CP");
+});
 
 test("formatDiscountPercent and lookupDiscountRate show item scheme rates", () => {
   assert.equal(formatDiscountPercent(0.02), "2%");

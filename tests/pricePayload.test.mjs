@@ -270,16 +270,16 @@ test('parsePricePayload reads regional wholesale prices and scheme discounts', (
   header[79] = 'Wholesale Price Without VAT (Riyadh)';
   header[83] = 'Wholesale Price Without VAT (Dammam)';
   header[87] = 'Jeddah - Wholesale Price Without VAT';
-  header[89] = 'Sales Value > 5000 SAR';
-  header[90] = 'Cash Discount';
+  header[91] = 'Sales Value > 5000 SAR';
+  header[93] = 'Cash Discount';
 
   data[1] = 'A006061';
   data[2] = 'PHOTOCOPY PAPER A3 80GSM';
   data[79] = '114.33 SAR';
   data[83] = '115.33 SAR';
   data[87] = '122.33 SAR';
-  data[89] = '3.00%';
-  data[90] = '2.00%';
+  data[91] = '3.00%';
+  data[93] = '2.00%';
 
   const parsed = parsePricePayload([header, data]);
 
@@ -299,20 +299,20 @@ test('parsePricePayload prefers current Product Category and reads A004409 schem
   header[79] = 'Wholesale Price Without VAT (Riyad)';
   header[83] = 'Wholesale Price Without VAT (Dammam)';
   header[87] = 'Jeddah - Wholesale Price Without VAT';
-  header[89] = 'Sales Value > 5000 SAR';
-  header[90] = 'Cash Discount';
-  header[92] = 'Prev-Product Category';
-  header[93] = 'Product Category';
+  header[91] = 'Sales Value > 5000 SAR';
+  header[93] = 'Cash Discount';
+  header[94] = 'Prev-Product Category';
+  header[95] = 'Product Category';
 
   data[1] = 'A004409';
   data[2] = 'MADIBA RAZOR TWIN BLADE, BLUE';
   data[79] = '244.00 SAR';
   data[83] = '244.00 SAR';
   data[87] = '261.08 SAR';
-  data[89] = '5.00%';
-  data[90] = '5.00%';
-  data[92] = 'China Sundry';
-  data[93] = 'Sundry';
+  data[91] = '5.00%';
+  data[93] = '5.00%';
+  data[94] = 'China Sundry';
+  data[95] = 'Sundry';
 
   const parsed = parsePricePayload([header, data]);
   const item = parsed.sheetItems.find((entry) => entry.item_code === 'A004409');
@@ -333,10 +333,11 @@ test('parsePricePayload reads the three value slabs and the fixed city price col
   header[83] = 'Dammam wholesale';
   header[85] = 'Dammam retail';
   header[87] = 'Jeddah wholesale';
-  header[89] = 'Sales Value > 2000 SAR';
-  header[90] = 'Sales Value > 5000 SAR';
-  header[91] = 'Sales Value > 10000 SAR';
-  header[92] = 'Cash Discount';
+  header[89] = 'Jeddah retail';
+  header[90] = 'Sales Value > 2000 SAR';
+  header[91] = 'Sales Value > 5000 SAR';
+  header[92] = 'Sales Value > 10000 SAR';
+  header[93] = 'Cash Discount';
 
   data[1] = 'A006061';
   data[2] = 'PHOTOCOPY PAPER A3 80GSM';
@@ -346,10 +347,11 @@ test('parsePricePayload reads the three value slabs and the fixed city price col
   data[83] = '115.33';
   data[85] = '140';
   data[87] = '122.33';
-  data[89] = '2%';
-  data[90] = '4%';
-  data[91] = '6%';
-  data[92] = '8%';
+  data[89] = '155';
+  data[90] = '2%';
+  data[91] = '4%';
+  data[92] = '6%';
+  data[93] = '8%';
 
   const parsed = parsePricePayload([header, data]);
 
@@ -358,7 +360,7 @@ test('parsePricePayload reads the three value slabs and the fixed city price col
   assert.equal(parsed.regionPriceMaps.jeddah.A006061, 122.33);
   assert.equal(parsed.retailRegionPriceMaps.riyadh.A006061, 130);
   assert.equal(parsed.retailRegionPriceMaps.dammam.A006061, 140);
-  assert.equal(parsed.retailRegionPriceMaps.jeddah.A006061, 122.33);
+  assert.equal(parsed.retailRegionPriceMaps.jeddah.A006061, 155);
   assert.equal(parsed.cashDiscountMap.A006061, 0.08);
   assert.deepEqual(parsed.valueDiscountMap.A006061, { "2000": 0.02, "5000": 0.04, "10000": 0.06 });
 });

@@ -1,4 +1,5 @@
 name: Inter-city SKU Probe
+# probe-refresh: 2026-12-15-omnia-a4
 
 # Diagnostics for specific catalogue codes (EOD city qty + transfer suggestion).
 # Runs on push of this workflow file to main, or via workflow_dispatch.

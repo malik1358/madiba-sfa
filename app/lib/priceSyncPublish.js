@@ -90,3 +90,69 @@ export function retainOnlySourceRegionPriceMaps(regionPriceMaps, allowedCodes) {
   });
   return next;
 }
+
+/**
+ * True when a city's retail map is effectively a copy of its wholesale map
+ * (stale Apps Script reading wholesale column for retail).
+ */
+export function retailMapClonedFromWholesale(retailMap, wholesaleMap, { minCompared = 20, minSameRatio = 0.95 } = {}) {
+  const retail = retailMap && typeof retailMap === "object" ? retailMap : {};
+  const wholesale = wholesaleMap && typeof wholesaleMap === "object" ? wholesaleMap : {};
+  let compared = 0;
+  let same = 0;
+
+  Object.keys(wholesale).forEach((rawCode) => {
+    const code = String(rawCode || "").trim().toUpperCase();
+    if (!code) return;
+    const wholesaleRate = toPositiveNumber(wholesale[rawCode] ?? wholesale[code]);
+    const retailRate = toPositiveNumber(retail[rawCode] ?? retail[code]);
+    if (!(wholesaleRate > 0) || !(retailRate > 0)) return;
+    compared += 1;
+    if (wholesaleRate === retailRate) same += 1;
+  });
+
+  if (compared < minCompared) return false;
+  return (same / compared) >= minSameRatio;
+}
+
+/**
+ * Drop retail city maps that are clones of wholesale when at least one other city
+ * has real distinct retail. Prevents publishing wholesale-as-retail (forbidden).
+ * Returns { retailRegionPriceMaps, scrubbedRegions, warnings }.
+ */
+export function scrubClonedRetailRegionPriceMaps(retailRegionPriceMaps, regionPriceMaps) {
+  const retailSource = retailRegionPriceMaps && typeof retailRegionPriceMaps === "object"
+    ? retailRegionPriceMaps
+    : {};
+  const wholesaleSource = regionPriceMaps && typeof regionPriceMaps === "object"
+    ? regionPriceMaps
+    : {};
+  const next = { ...retailSource };
+  const scrubbedRegions = [];
+  const warnings = [];
+
+  const regions = [...new Set([
+    ...Object.keys(retailSource),
+    ...Object.keys(wholesaleSource),
+  ])].map((region) => String(region || "").trim().toLowerCase()).filter(Boolean);
+
+  const distinctRetailCities = regions.filter((region) => (
+    !retailMapClonedFromWholesale(retailSource[region], wholesaleSource[region])
+    && Object.keys(keepPositivePublishedPrices(retailSource[region] || {})).length > 0
+  ));
+
+  if (!distinctRetailCities.length) {
+    return { retailRegionPriceMaps: next, scrubbedRegions, warnings };
+  }
+
+  regions.forEach((region) => {
+    if (!retailMapClonedFromWholesale(retailSource[region], wholesaleSource[region])) return;
+    next[region] = {};
+    scrubbedRegions.push(region);
+    warnings.push(
+      `${region} retail matched wholesale on nearly every item (stale feed column). Cleared until costing-sheet retail is published (Jeddah = column CL). Upload Final Costing CSV on Item Price History or republish Apps Script price-feed.gs.`,
+    );
+  });
+
+  return { retailRegionPriceMaps: next, scrubbedRegions, warnings };
+}

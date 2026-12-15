@@ -12,6 +12,7 @@ import {
   keepPositiveRegionPriceMaps,
   retainOnlySourcePricedCodes,
   retainOnlySourceRegionPriceMaps,
+  scrubClonedRetailRegionPriceMaps,
 } from "../../../lib/priceSyncPublish.js";
 import { withRegionFallbacks } from "../../../lib/regionalPricing.js";
 
@@ -274,6 +275,12 @@ function extractSourcePayload(body) {
   return null;
 }
 
+function extractCostingSheetCsv(body) {
+  if (!body || typeof body !== "object") return "";
+  const raw = body.costingSheetCsv ?? body.costing_sheet_csv ?? body.sheetCsv ?? "";
+  return typeof raw === "string" ? raw : "";
+}
+
 async function readRequestBody(request) {
   const contentType = String(request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) return null;
@@ -330,12 +337,13 @@ function mergeParsedCatalog(base, extra) {
   };
 }
 
-async function runSync(sourcePayload = null) {
+async function runSync(sourcePayload = null, { costingSheetCsv = "" } = {}) {
   if (!supabaseUrl || !serviceKey) {
     throw new Error("Server configuration is incomplete.");
   }
 
   let payload = sourcePayload;
+  const syncWarnings = [];
 
   if (!payload) {
     const response = await fetch(PRICE_SOURCE_URL, { cache: "no-store" });
@@ -359,33 +367,49 @@ async function runSync(sourcePayload = null) {
 
   let parsed = parsePricePayload(payload || {});
   const sourcePricedCodes = collectSourcePricedCodes(payload || {});
+  let costingSheetEnrichment = "skipped";
 
-  const missingSchemes = Object.keys(parsed.cashDiscountMap || {}).length === 0
-    && Object.keys(parsed.valueDiscountMap || {}).length === 0;
-
-  const missingRetail = Object.values(parsed.retailRegionPriceMaps || {}).every((map) => Object.keys(map).length === 0);
-  const missingCbm = Object.keys(parsed.cbmPerCtnMap || {}).length === 0;
-  if (missingSchemes || missingRetail || missingCbm) {
-    try {
-      const sheetRows = await fetchCostingSheetPayload();
-      if (sheetRows) {
-        const enriched = parsePricePayload(sheetRows);
-        parsed = mergeParsedCatalog(parsed, enriched);
-        // CSV enrichment may price codes the Apps Script feed omitted; allow those too.
-        collectSourcePricedCodes({
-          priceMap: enriched.priceMap,
-          regionPriceMaps: enriched.regionPriceMaps,
-          retailRegionPriceMaps: enriched.retailRegionPriceMaps,
-        }).forEach((code) => sourcePricedCodes.add(code));
+  // Always try costing-sheet CSV enrichment so Jeddah retail (column CL) can
+  // overwrite a stale Apps Script feed that still reads wholesale CJ as retail.
+  try {
+    let sheetRows = null;
+    const uploadedCsv = String(costingSheetCsv || "").trim();
+    if (uploadedCsv) {
+      sheetRows = parseCsvToRows(uploadedCsv);
+      if (!(sheetRows.length > 1)) {
+        throw new Error("Uploaded costing sheet CSV had no data rows.");
       }
-    } catch (error) {
-      console.error("Costing sheet enrichment failed:", error.message);
+      costingSheetEnrichment = "uploaded_csv";
+    } else {
+      sheetRows = await fetchCostingSheetPayload();
+      if (sheetRows) costingSheetEnrichment = "fetched_csv";
     }
+
+    if (sheetRows) {
+      const enriched = parsePricePayload(sheetRows);
+      parsed = mergeParsedCatalog(parsed, enriched);
+      collectSourcePricedCodes({
+        priceMap: enriched.priceMap,
+        regionPriceMaps: enriched.regionPriceMaps,
+        retailRegionPriceMaps: enriched.retailRegionPriceMaps,
+      }).forEach((code) => sourcePricedCodes.add(code));
+    }
+  } catch (error) {
+    costingSheetEnrichment = "failed";
+    console.error("Costing sheet enrichment failed:", error.message);
+    syncWarnings.push(`Costing sheet enrichment failed: ${error.message}`);
   }
 
   if (!parsed.priceMap || Object.keys(parsed.priceMap).length === 0) {
     throw new Error("Price source returned no prices.");
   }
+
+  const scrubbed = scrubClonedRetailRegionPriceMaps(
+    parsed.retailRegionPriceMaps,
+    parsed.regionPriceMaps,
+  );
+  parsed.retailRegionPriceMaps = scrubbed.retailRegionPriceMaps;
+  scrubbed.warnings.forEach((warning) => syncWarnings.push(warning));
 
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -524,6 +548,9 @@ async function runSync(sourcePayload = null) {
     sourceUrlUsed: PRICE_SOURCE_URL,
     sourceGeneratedAt: normalizeText(payload?.generatedAt) || null,
     sourceMode: sourcePayload ? "provided_payload" : "fetched_from_source",
+    costingSheetEnrichment,
+    scrubbedRetailRegions: scrubbed.scrubbedRegions,
+    warnings: syncWarnings,
     contentHash: hashOfflineDataContent({
       priceMap: parsed.priceMap,
       regionPriceMaps,
@@ -543,7 +570,9 @@ export async function POST(request) {
     }
 
     const body = await readRequestBody(request);
-    const result = await runSync(extractSourcePayload(body));
+    const result = await runSync(extractSourcePayload(body), {
+      costingSheetCsv: extractCostingSheetCsv(body),
+    });
     after(async () => {
       try {
         if (!supabaseUrl || !serviceKey) return;

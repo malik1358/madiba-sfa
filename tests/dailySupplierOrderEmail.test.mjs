@@ -100,6 +100,12 @@ test("shouldIncludeInSupplierOrderReport includes all statuses raised in the win
   assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Invoice made", invoiceUploadedAt: "2026-09-06T10:00:00.000Z" }, sinceMs, asOfMs), false);
   assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, null, sinceMs, asOfMs), true);
   assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Invoice made", statusUpdatedAt: "2026-09-10T12:00:00.000Z" }, sinceMs, asOfMs), true);
+  // Open chase statuses must keep older orders visible (e.g. MOI567 / MOI568).
+  assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Pending for invoice creation" }, sinceMs, asOfMs), true);
+  assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Pending for approval" }, sinceMs, asOfMs), true);
+  assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Waiting for overdue collection" }, sinceMs, asOfMs), true);
+  assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Waiting for stock transfer" }, sinceMs, asOfMs), false);
+  assert.equal(shouldIncludeInSupplierOrderReport(oldInvoiced, { status: "Rejected by management" }, sinceMs, asOfMs), false);
 });
 
 test("groupDailySupplierOrders splits by salesman and attaches profile", () => {

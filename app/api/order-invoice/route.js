@@ -11,9 +11,10 @@ import { ensureAttachmentBucket } from "../../lib/storage/attachmentStorage.js";
 import { ATTACHMENT_CATEGORIES, bucketRelativePath } from "../../lib/storage/attachmentKeys.js";
 import { ATTACHMENT_ENTITY_TYPES, storeAttachment } from "../../lib/storage/attachmentRecords.js";
 import { isProspectCustomerCode } from "../../lib/customerCode.js";
-import { expandMutualGroupScopeIdentities } from "../../lib/mutualSalesmanGroups.js";
-import { resolveSubordinateUserIds } from "../../lib/salesHierarchy.js";
-import { loadShareRowsForScope } from "../../lib/customerBookShares.js";
+import {
+  resolveReportingChainFromAuth,
+  resolveSubordinateUserIds,
+} from "../../lib/salesHierarchy.js";
 import { canManageOrderInvoice, isInvoiceMakerRole } from "../../lib/moduleAccess.js";
 import {
   ORDER_STATUS_INVOICE_MADE,
@@ -126,36 +127,47 @@ async function resolveScope(admin, token) {
 
   const authUsers = usersRes.data?.users || [];
   const allProfiles = profilesRes.data || [];
+  // Invoice/order visibility matches Old Pending Orders: company-wide roles, or
+  // reporting chain only (self + bosses above + subordinates below). Mutual /
+  // shared-book peers are not included.
   const hasAllAccess = ["admin", "report-user", "report_user", "manager"].includes(role) || isInvoiceMakerRole(role);
   const subordinateIds = hasAllAccess
     ? new Set()
     : resolveSubordinateUserIds(authUsers, profile, allProfiles);
+  const ancestorIds = hasAllAccess
+    ? new Set()
+    : new Set(
+      resolveReportingChainFromAuth({
+        actorUserId: profile.id,
+        profiles: allProfiles,
+        authUsers,
+      }).map((entry) => entry.id).filter(Boolean),
+    );
 
   const visibleProfiles = allProfiles.filter((entry) => {
     if (hasAllAccess) return true;
-    return entry.id === profile.id || subordinateIds.has(entry.id);
+    return entry.id === profile.id
+      || subordinateIds.has(entry.id)
+      || ancestorIds.has(entry.id);
   });
-
-  let shareRows = null;
-  if (!hasAllAccess) {
-    try {
-      shareRows = await loadShareRowsForScope(admin, allProfiles);
-    } catch {
-      shareRows = null;
-    }
-  }
-  const shareOptions = shareRows == null ? {} : { shareRows };
-  const mutualGroupCodes = expandMutualGroupScopeIdentities(allProfiles, profile, shareOptions);
 
   return {
     userId: user.id,
     role,
     hasAllAccess,
+    pendingOrdersHasAllAccess: hasAllAccess,
     visibleUserIds: [...new Set(visibleProfiles.map((entry) => entry.id).filter(Boolean))],
-    visibleSalesmanCodes: [...new Set([
-      ...visibleProfiles.map((entry) => normalizeCode(entry.salesman_code)).filter(Boolean),
-      ...mutualGroupCodes,
-    ])],
+    visibleSalesmanCodes: [...new Set(
+      visibleProfiles.map((entry) => normalizeCode(entry.salesman_code)).filter(Boolean),
+    )],
+    reportingChainUserIds: hasAllAccess
+      ? []
+      : [...new Set(visibleProfiles.map((entry) => entry.id).filter(Boolean))],
+    reportingChainSalesmanCodes: hasAllAccess
+      ? []
+      : [...new Set(
+        visibleProfiles.map((entry) => normalizeCode(entry.salesman_code)).filter(Boolean),
+      )],
   };
 }
 
@@ -177,10 +189,13 @@ async function loadOrders(admin, orderIds) {
 }
 
 export function canSeeOrder(order, scope) {
-  if (scope.hasAllAccess) return true;
+  if (scope?.pendingOrdersHasAllAccess || scope?.hasAllAccess) return true;
 
-  const createdByVisible = (scope.visibleUserIds || []).includes(order.created_by);
-  const salesmanVisible = (scope.visibleSalesmanCodes || []).includes(normalizeCode(order.salesman_code));
+  const userIds = scope?.reportingChainUserIds || scope?.visibleUserIds || [];
+  const salesmanCodes = scope?.reportingChainSalesmanCodes || scope?.visibleSalesmanCodes || [];
+
+  const createdByVisible = userIds.includes(order.created_by);
+  const salesmanVisible = salesmanCodes.includes(normalizeCode(order.salesman_code));
 
   return createdByVisible || salesmanVisible;
 }

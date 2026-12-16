@@ -15,6 +15,7 @@ import {
 import { getSupabaseClient } from "./supabase.js";
 import { buildScopeHash } from "./scopeHash.js";
 import {
+  buildPendingOrdersOrFilter,
   filterPendingOrdersForScope,
   PENDING_ORDER_STATUSES,
   PENDING_ORDERS_SELECT,
@@ -43,7 +44,8 @@ export const CACHE_TTL = {
 };
 
 function scopeCacheKey(userId) {
-  return `scope:v2:${String(userId || "").trim()}`;
+  // v3: pending-orders reporting-chain fields on sales-scope payload
+  return `scope:v3:${String(userId || "").trim()}`;
 }
 
 function customersCacheKey(
@@ -237,7 +239,8 @@ function myDaySnapshotCacheKey(userId, dateKey) {
 }
 
 function pendingOrdersCacheKey(userId, scope) {
-  return `pendingOrders:v2:${String(userId || "").trim()}:${buildScopeHash(scope)}`;
+  // v3: reporting-chain-only Old Pending Orders visibility
+  return `pendingOrders:v3:${String(userId || "").trim()}:${buildScopeHash(scope)}`;
 }
 
 function pendingOrdersInvoiceMetaCacheKey(userId) {
@@ -1029,12 +1032,22 @@ async function fetchPendingOrdersNetwork(scope) {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Supabase is not configured.");
 
-  const { data, error } = await supabase
+  const orFilter = buildPendingOrdersOrFilter(scope);
+  // Empty string means scoped user with no team identities — return nothing.
+  if (orFilter === "") return [];
+
+  let query = supabase
     .from("sales_orders")
     .select(PENDING_ORDERS_SELECT)
     .in("status", PENDING_ORDER_STATUSES)
     .order("updated_at", { ascending: false })
     .limit(500);
+
+  if (orFilter) {
+    query = query.or(orFilter);
+  }
+
+  const { data, error } = await query;
 
   if (error) throw error;
 

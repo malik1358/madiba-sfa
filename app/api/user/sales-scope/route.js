@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
   resolvePeersUnderSameHeadUserIds,
+  resolveReportingChainFromAuth,
   resolveSubordinateUserIds,
 } from "../../../lib/salesHierarchy.js";
 import {
@@ -90,6 +91,27 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
   const currentMetadata = currentAuthUser?.user_metadata || currentAuthUser?.app_metadata || {};
   const inheritedHeadCode = normalizeCode(currentMetadata.head_salesman_code);
 
+  const companyWideSalesScope = profileHasCompanyWideSalesScope({
+    role: currentProfile.role,
+    salesmanCode: currentProfile.salesman_code,
+    collectionOnlyMetadata: Boolean(currentMetadata.collection_only),
+  });
+  const hasAllAccess = companyWideSalesScope || isSoyebProfile(currentProfile);
+  // Old Pending Orders: company-wide roles only — not Soyeb's special sales flag,
+  // and not mutual/shared-book peers. Self + reporting chain above/below.
+  const pendingOrdersHasAllAccess = companyWideSalesScope;
+
+  const subordinateIds = companyWideSalesScope
+    ? new Set()
+    : resolveSubordinateUserIds(authUsers, currentProfile, allProfiles);
+  const ancestorProfiles = companyWideSalesScope
+    ? []
+    : resolveReportingChainFromAuth({
+      actorUserId: currentProfile.id,
+      profiles: allProfiles,
+      authUsers,
+    });
+
   let members = [];
   if (["admin", "report-user", "report_user", "manager"].includes(role)) {
     members = scopedProfiles;
@@ -105,8 +127,6 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
       return profileCode === inheritedHeadCode || peerIds.has(profile.id);
     });
   } else {
-    const subordinateIds = resolveSubordinateUserIds(authUsers, currentProfile, allProfiles);
-
     members = scopedProfiles.filter((profile) => profile.id === currentProfile.id || subordinateIds.has(profile.id));
 
     if (!members.some((profile) => profile.id === currentProfile.id)) {
@@ -153,11 +173,23 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     ? [...new Set([currentProfile.id].filter(Boolean))]
     : [...new Set(visibleMembers.map((member) => member.id).filter(Boolean))];
 
-  const hasAllAccess = profileHasCompanyWideSalesScope({
-    role: currentProfile.role,
-    salesmanCode: currentProfile.salesman_code,
-    collectionOnlyMetadata: Boolean(currentMetadata.collection_only),
-  }) || isSoyebProfile(currentProfile);
+  const reportingChainUserIds = pendingOrdersHasAllAccess
+    ? []
+    : [...new Set([
+      currentProfile.id,
+      ...subordinateIds,
+      ...ancestorProfiles.map((profile) => profile.id),
+    ].filter(Boolean))];
+  const reportingChainIdSet = new Set(reportingChainUserIds);
+  const reportingChainProfiles = pendingOrdersHasAllAccess
+    ? []
+    : allProfiles.filter((profile) => reportingChainIdSet.has(profile.id));
+  const reportingChainSalesmanCodes = pendingOrdersHasAllAccess
+    ? []
+    : [...new Set([
+      ...reportingChainProfiles.flatMap((member) => profileCodeCandidates(member)),
+      ...authCodeCandidates(currentAuthUser),
+    ].map(normalizeCode).filter(Boolean))];
 
   return {
     success: true,
@@ -165,6 +197,9 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     currentUserId: currentProfile.id,
     currentSalesmanCode,
     hasAllAccess,
+    pendingOrdersHasAllAccess,
+    reportingChainUserIds,
+    reportingChainSalesmanCodes,
     mutualSalesmanCodes: mutualGroupCodes,
     visibleSalesmanCodes,
     sharedCustomerCodes,

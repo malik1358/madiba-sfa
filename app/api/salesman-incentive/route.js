@@ -2,11 +2,14 @@ import { createClient } from "@supabase/supabase-js";
 import { canViewManagementReports, normalizeAccessRole } from "../../lib/moduleAccess.js";
 import {
   filterIncentiveSalesmanOptions,
+  mergeIncentivePeopleOptions,
   parseIncentiveMonth,
   resolveIncentiveViewerScope,
 } from "../../lib/salesmanIncentive.js";
+import { normalizeReportSalesmanCode } from "../../lib/salesmanReportIdentity.js";
 import {
   buildSalesmanIncentiveReportFromDb,
+  listIncentiveCollectorProfiles,
   listIncentiveSalesmen,
 } from "../../lib/salesmanIncentiveServer.js";
 import { getKsaDateString } from "../../lib/workdayActivity.js";
@@ -93,12 +96,13 @@ export async function GET(request) {
     // one (or "All"), so opening the screen never calculates the whole company.
     const skipReport = optionsOnly && scope.canSelectSalesman;
 
-    const [report, salesmen] = await Promise.all([
+    const [report, salesmen, collectors] = await Promise.all([
       skipReport
         ? Promise.resolve({ month, reportSkipped: true })
         : buildSalesmanIncentiveReportFromDb(admin, {
           month,
           salesmanCodes: scope.salesmanCodes,
+          includeCollectors: scope.hasAllAccess,
         }),
       scope.canSelectSalesman
         ? listIncentiveSalesmen(admin, { month }).then((options) => (
@@ -107,14 +111,23 @@ export async function GET(request) {
             : filterIncentiveSalesmanOptions(options, scope.allowedCodes)
         ))
         : Promise.resolve([]),
+      scope.hasAllAccess && scope.canSelectSalesman
+        ? listIncentiveCollectorProfiles(admin)
+        : Promise.resolve([]),
     ]);
+
+    const collectorCodes = new Set((collectors || []).map((row) => row.salesman_code));
+    const showCollectors = !skipReport && scope.hasAllAccess && (
+      wantsAll || scope.salesmanCodes.some((code) => collectorCodes.has(normalizeReportSalesmanCode(code)))
+    );
 
     return Response.json({
       success: true,
       ...report,
-      salesmanOptions: salesmen,
+      salesmanOptions: mergeIncentivePeopleOptions(salesmen, collectors),
       canViewAll: scope.canSelectSalesman,
       hasCompanyWideAccess: scope.hasAllAccess,
+      showCollectors,
     });
   } catch (error) {
     console.error("Salesman incentive report error:", error);

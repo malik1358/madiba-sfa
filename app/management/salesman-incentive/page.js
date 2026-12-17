@@ -17,24 +17,26 @@ import { useModuleAccess } from "../../hooks/useModuleAccess";
 const TEXT = {
   title: { en: "Salesman Incentive", ar: "حوافز المندوبين" },
   subtitle: {
-    en: "Collection-speed incentive plus 0.5% on the sales increase over last month.",
-    ar: "حافز سرعة التحصيل بالإضافة إلى 0.5% على الزيادة في المبيعات مقارنة بالشهر الماضي.",
+    en: "Collection-speed incentive plus 0.5% on the sales increase over last month. Collectors are listed on the same screen.",
+    ar: "حافز سرعة التحصيل بالإضافة إلى 0.5% على الزيادة في المبيعات مقارنة بالشهر الماضي. المحصلون يظهرون في نفس الشاشة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   reports: { en: "Business Intelligence", ar: "ذكاء الأعمال" },
   kpiTargets: { en: "KPI Targets", ar: "أهداف الأداء" },
   month: { en: "Month", ar: "الشهر" },
   salesman: { en: "Salesman", ar: "المندوب" },
-  allSalesmen: { en: "All salesmen", ar: "كل المندوبين" },
+  person: { en: "Salesman / collector", ar: "المندوب / المحصل" },
+  collector: { en: "Collector", ar: "المحصل" },
+  allSalesmen: { en: "All salesmen and collectors", ar: "كل المندوبين والمحصلين" },
   loading: { en: "Calculating incentive...", ar: "جاري احتساب الحوافز..." },
-  loadingSalesmen: { en: "Loading salesmen...", ar: "جاري تحميل المندوبين..." },
-  selectSalesman: { en: "Select salesmen", ar: "اختر المندوبين" },
+  loadingSalesmen: { en: "Loading salesmen and collectors...", ar: "جاري تحميل المندوبين والمحصلين..." },
+  selectSalesman: { en: "Select salesmen or collectors", ar: "اختر المندوبين أو المحصلين" },
   selectSalesmanHint: {
-    en: "Select one or more salesmen and press Calculate. Choose \"All\" to calculate everyone.",
-    ar: "اختر مندوباً أو أكثر ثم اضغط احتساب. اختر \"الكل\" لاحتساب الجميع.",
+    en: "Select one or more salesmen or collectors and press Calculate. Choose \"All\" to calculate everyone.",
+    ar: "اختر مندوباً أو محصلاً أو أكثر ثم اضغط احتساب. اختر \"الكل\" لاحتساب الجميع.",
   },
-  selectedCount: { en: "salesmen selected", ar: "مندوب محدد" },
-  searchSalesman: { en: "Search salesman...", ar: "ابحث عن مندوب..." },
+  selectedCount: { en: "people selected", ar: "أشخاص محددون" },
+  searchSalesman: { en: "Search salesman or collector...", ar: "ابحث عن مندوب أو محصل..." },
   selectShown: { en: "Select shown", ar: "تحديد المعروض" },
   clearSelection: { en: "Clear", ar: "مسح" },
   calculate: { en: "Calculate", ar: "احتساب" },
@@ -44,8 +46,8 @@ const TEXT = {
   },
   allTeam: { en: "All team", ar: "كل الفريق" },
   rules: {
-    en: "Scheme: office supplies 0.25% when the invoice is collected within 35 days. Electronics and Local together keep 0.40% within 35 days and 0.20% within 60 days. Other categories: 2% within 35 days and 1% within 60 days for receipts dated on/after 1 Dec 2026 (earlier receipts keep 1% / 0.5%). Nothing after 60 days. Building material collections are not eligible and are omitted. Cash deals (RC / DC / JC invoice numbers) earn only 0.20% when cash is received within 3 days (building-material cash deals earn nothing). Plus 0.5% on the amount this month's net sales exceed the salesman's best month ever (building-material sales excluded from growth). Collection-speed days always use the invoice's last payment date (not each installment and not an average). Incentive is still credited in each receipt's month. Collections are matched by cash FIFO per customer over the full ledger, then split by category (office supplies, electronics/local, then other). The incentive base is net (ex-VAT). Zia, Asrar, TRENDYOL, and NOON are excluded from the report.",
-    ar: "النظام: القرطاسية 0.25% خلال 35 يوماً. الإلكترونيات والمحلي معاً 0.40% خلال 35 يوماً و0.20% خلال 60 يوماً. الفئات الأخرى: 2% خلال 35 يوماً و1% خلال 60 يوماً لإيصالات من 1 ديسمبر 2026 (الأقدم تبقى 1% / 0.5%). مواد البناء غير مؤهلة وتُستبعد. أيام سرعة التحصيل تُحسب دائماً من آخر دفعة على الفاتورة. يُحتسب الحافز بتاريخ كل إيصال. أساس الحافز صافٍ بدون ضريبة. زياد وأسرار وترينديول ونون مستبعدون.",
+    en: "Scheme: office supplies 0.25% when the invoice is collected within 35 days. Electronics and Local together keep 0.40% within 35 days and 0.20% within 60 days. Other categories: 2% within 35 days and 1% within 60 days for receipts dated on/after 1 Dec 2026 (earlier receipts keep 1% / 0.5%). Nothing after 60 days. Building material collections are not eligible and are omitted. Cash deals (RC / DC / JC invoice numbers) earn only 0.20% when cash is received within 3 days (building-material cash deals earn nothing). Plus 0.5% on the amount this month's net sales exceed the salesman's best month ever (building-material sales excluded from growth). Collection-speed days always use the invoice's last payment date (not each installment and not an average). Incentive is still credited in each receipt's month. Collections are matched by cash FIFO per customer over the full ledger, then split by category (office supplies, electronics/local, then other). The incentive base is net (ex-VAT). Zia, Asrar, TRENDYOL, and NOON are excluded from the report. Collectors earn the same collection-speed rates on Tally receipts that match their collection visits. The salesman on the invoice still keeps their own incentive. Collectors do not earn sales-growth incentive.",
+    ar: "النظام: القرطاسية 0.25% خلال 35 يوماً. الإلكترونيات والمحلي معاً 0.40% خلال 35 يوماً و0.20% خلال 60 يوماً. الفئات الأخرى: 2% خلال 35 يوماً و1% خلال 60 يوماً لإيصالات من 1 ديسمبر 2026 (الأقدم تبقى 1% / 0.5%). مواد البناء غير مؤهلة وتُستبعد. أيام سرعة التحصيل تُحسب دائماً من آخر دفعة على الفاتورة. يُحتسب الحافز بتاريخ كل إيصال. أساس الحافز صافٍ بدون ضريبة. زياد وأسرار وترينديول ونون مستبعدون. المحصل يحصل على نفس نسب سرعة التحصيل للإيصالات التي تطابق زيارات تحصيله. حافز المندوب على فاتورته يبقى له. المحصل لا يحصل على حافز النمو.",
   },
   totalIncentive: { en: "Total incentive", ar: "إجمالي الحوافز" },
   collectionIncentive: { en: "Collection incentive", ar: "حافز التحصيل" },
@@ -55,6 +57,17 @@ const TEXT = {
   lateBase: { en: "Late (no incentive)", ar: "متأخر (بدون حافز)" },
   salesmenCount: { en: "Salesmen", ar: "عدد المندوبين" },
   summary: { en: "Incentive by salesman", ar: "الحوافز حسب المندوب" },
+  collectorSummary: { en: "Incentive by collector", ar: "الحوافز حسب المحصل" },
+  collectorsCount: { en: "Collectors", ar: "المحصلون" },
+  collectorRules: {
+    en: "Same collection-speed rates. A collector earns this when a Tally receipt matches their collection visit (same customer, amount within SAR 1, date within 5 days). No sales-growth incentive.",
+    ar: "نفس نسب سرعة التحصيل. يحصل المحصل على الحافز عندما يطابق إيصال تالي زيارة تحصيله (نفس العميل، فرق المبلغ حتى 1 ريال، التاريخ خلال 5 أيام). لا يوجد حافز نمو.",
+  },
+  noCollectors: {
+    en: "No collector collection matched a Tally receipt this month.",
+    ar: "لا يوجد تحصيل لمحصل مطابق لإيصال تالي في هذا الشهر.",
+  },
+  invoiceSalesman: { en: "Invoice salesman", ar: "مندوب الفاتورة" },
   detail: { en: "Settled collections in this month", ar: "التحصيلات المسواة في هذا الشهر" },
   code: { en: "Code", ar: "الكود" },
   name: { en: "Name", ar: "الاسم" },
@@ -177,7 +190,7 @@ function SalesmanMultiSelect({ options, selected, allLabel, onApply, t }) {
   const isAll = draft.includes(ALL_SALESMEN);
   const needle = search.trim().toUpperCase();
   const shown = needle
-    ? options.filter((option) => `${option.salesman_code} ${option.salesman_name || ""}`.toUpperCase().includes(needle))
+    ? options.filter((option) => `${option.salesman_code} ${option.salesman_name || ""} ${option.kind === "collector" ? "COLLECTOR" : ""}`.toUpperCase().includes(needle))
     : options;
 
   const toggle = (code) => {
@@ -248,6 +261,7 @@ function SalesmanMultiSelect({ options, selected, allLabel, onApply, t }) {
                 {option.salesman_name && option.salesman_name !== option.salesman_code
                   ? ` — ${option.salesman_name}`
                   : ""}
+                {option.kind === "collector" ? ` (${t("collector")})` : ""}
               </label>
             ))}
           </div>
@@ -283,10 +297,22 @@ export default function SalesmanIncentivePage() {
     () => (Array.isArray(report?.salesmen) ? report.salesmen : []),
     [report],
   );
+  const collectors = useMemo(
+    () => (Array.isArray(report?.collectors) ? report.collectors : []),
+    [report],
+  );
+  const showCollectors = Boolean(report?.showCollectors || collectors.length);
+
+  const detailSource = useMemo(() => {
+    const collectorOnly = !drill && salesmen.length === 0 && collectors.length > 0;
+    const useCollectors = drill?.payee === "collector" || collectorOnly;
+    return useCollectors
+      ? (Array.isArray(report?.collectorRows) ? report.collectorRows : [])
+      : (Array.isArray(report?.rows) ? report.rows : []);
+  }, [collectors.length, drill, report, salesmen.length]);
 
   const detailRows = useMemo(() => {
-    const rows = Array.isArray(report?.rows) ? report.rows : [];
-    const filtered = rows.filter((row) => {
+    const filtered = detailSource.filter((row) => {
       if (!drill) return true;
       if (drill.salesmanCode && row.salesman_code !== drill.salesmanCode) return false;
       if (drill.tierKey && !rowMatchesTier(row, drill.tierKey)) return false;
@@ -295,20 +321,19 @@ export default function SalesmanIncentivePage() {
     return filtered
       .sort((left, right) => Number(right.incentive || 0) - Number(left.incentive || 0))
       .slice(0, DETAIL_ROW_LIMIT);
-  }, [report, drill]);
+  }, [detailSource, drill]);
 
   const totalDetailRows = useMemo(() => {
-    const rows = Array.isArray(report?.rows) ? report.rows : [];
-    if (!drill) return rows.length;
-    return rows.filter((row) => {
+    if (!drill) return detailSource.length;
+    return detailSource.filter((row) => {
       if (drill.salesmanCode && row.salesman_code !== drill.salesmanCode) return false;
       if (drill.tierKey && !rowMatchesTier(row, drill.tierKey)) return false;
       return true;
     }).length;
-  }, [report, drill]);
+  }, [detailSource, drill]);
 
-  const openDrill = useCallback((salesmanCode, tierKey) => {
-    setDrill({ salesmanCode, tierKey: tierKey || "" });
+  const openDrill = useCallback((salesmanCode, tierKey, payee = "salesman") => {
+    setDrill({ salesmanCode, tierKey: tierKey || "", payee });
     if (typeof document !== "undefined") {
       document.getElementById("incentive-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -424,6 +449,8 @@ export default function SalesmanIncentivePage() {
   }
 
   const totals = report?.totals || {};
+  const collectorTotals = report?.collectorTotals || {};
+  const showSalesmen = salesmen.length > 0 || !showCollectors;
   const tierKeys = Array.isArray(report?.tierKeys) && report.tierKeys.length
     ? report.tierKeys
     : FALLBACK_TIER_KEYS;
@@ -467,7 +494,7 @@ export default function SalesmanIncentivePage() {
               </label>
               {report?.canViewAll ? (
                 <div className="moduleField">
-                  {t("salesman")}
+                  {t("person")}
                   <SalesmanMultiSelect
                     options={report?.salesmanOptions || []}
                     selected={selectedSalesmen}
@@ -495,6 +522,8 @@ export default function SalesmanIncentivePage() {
 
           {!loading && report && !report.reportSkipped && (
             <>
+              {showSalesmen ? (
+              <>
               <div className="moduleMetricGrid moduleMetricGridCols6">
                 <section className="moduleMetricCard">
                   <span>{t("totalIncentive")}</span>
@@ -644,6 +673,137 @@ export default function SalesmanIncentivePage() {
                   </table>
                 </ExportableTable>
               </section>
+              </>
+              ) : null}
+
+              {showCollectors ? (
+                <section className="moduleSection">
+                  <div className="moduleSectionHeader">
+                    <h2>{t("collectorSummary")}</h2>
+                    <span>{collectors.length} {t("collectorsCount")}</span>
+                  </div>
+                  <div className="moduleHint">{t("collectorRules")}</div>
+                  <div className="moduleMetricGrid">
+                    <section className="moduleMetricCard">
+                      <span>{t("totalIncentive")}</span>
+                      <strong>{formatAmount(collectorTotals.total_incentive)}</strong>
+                    </section>
+                    <section className="moduleMetricCard">
+                      <span>{t("collectionIncentive")}</span>
+                      <strong>{formatAmount(collectorTotals.collection_incentive)}</strong>
+                    </section>
+                    <section className="moduleMetricCard">
+                      <span>{t("collected")}</span>
+                      <strong>{formatAmount(collectorTotals.collected_amount)}</strong>
+                    </section>
+                    <section className="moduleMetricCard">
+                      <span>{t("eligibleBase")}</span>
+                      <strong>{formatAmount(collectorTotals.eligible_base)}</strong>
+                    </section>
+                    <section className="moduleMetricCard">
+                      <span>{t("lateBase")}</span>
+                      <strong>{formatAmount(collectorTotals.late_base)}</strong>
+                    </section>
+                  </div>
+                  <ExportableTable
+                    filename={`collector-incentive-${report.month}`}
+                    sheetName="Incentive by collector"
+                    className="moduleTableWrap"
+                  >
+                    <table className="moduleTable moduleBiTable">
+                      <thead>
+                        <tr>
+                          <th>{t("code")}</th>
+                          <th>{t("name")}</th>
+                          {tierKeys.map((key) => (
+                            <th key={key}>
+                              {tierLabel(key)}
+                              {formatRate(report.rates?.[key]) ? (
+                                <div className="moduleCode">{formatRate(report.rates?.[key])}</div>
+                              ) : null}
+                            </th>
+                          ))}
+                          <th>{t("collectionIncentive")}</th>
+                          <th className="moduleBiTotalCol">{t("totalIncentive")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {collectors.map((row) => (
+                          <tr key={row.salesman_code}>
+                            <td>{row.salesman_code}</td>
+                            <td>{row.salesman_name || "-"}</td>
+                            {tierKeys.map((key) => (
+                              <td key={key}>
+                                <DrillCell
+                                  amount={row.tier_base?.[key]}
+                                  title={t("drillHint")}
+                                  onOpen={Number(row.tier_base?.[key] || 0) > 0
+                                    ? () => openDrill(row.salesman_code, key, "collector")
+                                    : null}
+                                >
+                                  {key !== "late" ? (
+                                    <div className="moduleCode">
+                                      {t("incentive")}: {formatAmount(row.tier_incentive?.[key])}
+                                    </div>
+                                  ) : null}
+                                </DrillCell>
+                              </td>
+                            ))}
+                            <td>
+                              <DrillCell
+                                amount={row.collection_incentive}
+                                title={t("drillHint")}
+                                onOpen={row.receipt_count ? () => openDrill(row.salesman_code, "", "collector") : null}
+                              />
+                            </td>
+                            <td className="moduleBiTotalCol">
+                              <strong>
+                                <DrillCell
+                                  amount={row.total_incentive}
+                                  title={t("drillHint")}
+                                  onOpen={row.receipt_count ? () => openDrill(row.salesman_code, "", "collector") : null}
+                                />
+                              </strong>
+                            </td>
+                          </tr>
+                        ))}
+                        {collectors.length === 0 && (
+                          <tr>
+                            <td colSpan={tierKeys.length + 4}>{t("noCollectors")}</td>
+                          </tr>
+                        )}
+                      </tbody>
+                      {collectors.length > 0 ? (
+                        <tfoot>
+                          <tr>
+                            <td colSpan={2}><strong>{t("total")}</strong></td>
+                            {tierKeys.map((key) => (
+                              <td key={key}>
+                                <strong>
+                                  <DrillCell
+                                    amount={collectorTotals.tier_base?.[key]}
+                                    title={t("drillHint")}
+                                    onOpen={Number(collectorTotals.tier_base?.[key] || 0) > 0
+                                      ? () => openDrill("", key, "collector")
+                                      : null}
+                                  />
+                                </strong>
+                                {key !== "late" ? (
+                                  <div className="moduleCode">
+                                    {t("incentive")}: {formatAmount(collectorTotals.tier_incentive?.[key])}
+                                  </div>
+                                ) : null}
+                              </td>
+                            ))}
+                            <td><strong>{formatAmount(collectorTotals.collection_incentive)}</strong></td>
+                            <td className="moduleBiTotalCol"><strong>{formatAmount(collectorTotals.total_incentive)}</strong></td>
+                          </tr>
+                        </tfoot>
+                      ) : null}
+                    </table>
+                  </ExportableTable>
+                </section>
+              ) : null}
 
               <section className="moduleSection" id="incentive-detail">
                 <div className="moduleSectionHeader">
@@ -657,7 +817,7 @@ export default function SalesmanIncentivePage() {
                 {drill ? (
                   <div className="moduleActionRow" style={{ marginBottom: "12px" }}>
                     <span className="moduleHint" style={{ margin: 0 }}>
-                      {t("showingFor")}: {drill.salesmanCode || t("allSalesmen")}
+                      {t("showingFor")}: {drill.payee === "collector" ? `${t("collector")} ` : ""}{drill.salesmanCode || t("allSalesmen")}
                       {drill.tierKey ? ` · ${tierLabel(drill.tierKey)}` : ""}
                     </span>
                     <button type="button" className="moduleInlineButton" onClick={() => setDrill(null)}>
@@ -697,7 +857,15 @@ export default function SalesmanIncentivePage() {
                     <tbody>
                       {detailRows.map((row, index) => (
                         <tr key={`${row.customer_code}-${row.voucher_number}-${row.receipt_date}-${index}`}>
-                          <td>{row.salesman_code || "-"}</td>
+                          <td>
+                            {row.salesman_code || "-"}
+                            {row.invoice_salesman_code ? (
+                              <div className="moduleCode">
+                                {t("invoiceSalesman")}: {row.invoice_salesman_code}
+                                {row.invoice_salesman_name ? ` ${row.invoice_salesman_name}` : ""}
+                              </div>
+                            ) : null}
+                          </td>
                           <td>
                             {row.customer_name || row.customer_code}
                             <div className="moduleCode">{row.customer_code}</div>

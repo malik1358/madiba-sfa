@@ -302,6 +302,18 @@ test("a morning still under 13 visits adds above-60 customers and does not fill 
       lastCollection: "",
     });
   }
+  byCode.set("NOTDUE", {
+    code: "NOTDUE",
+    over90: 0,
+    over60: 9000,
+    bucket6190: 9000,
+    total: 6348,
+    lat: 24.7,
+    lng: 46.7,
+    lastVisit: "",
+    lastCollection: "",
+    invoices: [{ refNo: "RNFD/539", overdueDays: 42, pending: 135.25 }],
+  });
   for (let index = 0; index < 12; index += 1) {
     byCode.set(`S${index}`, {
       code: `S${index}`,
@@ -313,6 +325,7 @@ test("a morning still under 13 visits adds above-60 customers and does not fill 
       lng: 46.7,
       lastVisit: "2026-10-01",
       lastCollection: "",
+      invoices: [{ refNo: `OLD${index}`, overdueDays: 70, pending: 200 + index }],
     });
   }
   const [day] = planCollectorDays({
@@ -327,7 +340,9 @@ test("a morning still under 13 visits adds above-60 customers and does not fill 
   assert.equal(day.stops.some((stop) => stop.code === "TINY"), false);
   assert.equal(day.stops.some((stop) => stop.code === "YOUNG"), false);
   assert.equal(fills.length, 10);
+  assert.equal(day.stops.some((stop) => stop.code === "NOTDUE"), false);
   assert.ok(fills.every((stop) => !(Number(stop.over90) > 0) && Number(stop.over60) > 0));
+  assert.ok(fills.every((stop) => (stop.invoices || []).some((invoice) => invoice.overdueDays > 60)));
 });
 
 test("a morning that already has 13 above-90 balances of SAR 1000 or more does not borrow, and keeps smaller stops", () => {

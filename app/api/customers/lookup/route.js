@@ -66,10 +66,26 @@ export async function GET(request) {
     }
 
     if (isValidKsaMobile(mobile) && !customerCode) {
+      const payload = await resolveSalesScopeForUserId(admin, user.id);
+      const scope = withSalesScopeMatchers({
+        hasAllAccess: payload.hasAllAccess,
+        visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
+        visibleMembers: payload.visibleMembers || [],
+        sharedCustomerCodes: payload.sharedCustomerCodes || [],
+      });
       const matches = await findCustomersByMobile(admin, mobile);
+      const visible = [];
+      for (const row of matches) {
+        try {
+          await ensureCustomerVisibleToScope(admin, row.customer_code, scope);
+          visible.push(row);
+        } catch {
+          // Out of team scope — skip.
+        }
+      }
       return Response.json({
         success: true,
-        customers: matches.map((row) => {
+        customers: visible.map((row) => {
           const display = resolveCustomerMasterExportFields(row);
           return {
             customer_code: display.customer_code || row.customer_code,

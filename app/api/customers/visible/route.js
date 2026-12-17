@@ -22,6 +22,7 @@ import {
   authSalesmanCodeCandidates,
   buildSalesmanScopeMatchers,
   expandMutualGroupScopeIdentities,
+  fuzzyMatchedProfileCodes,
   mergeMutualGroupProfiles,
   salesmanScopeIdentities,
   salesmanValueMatchesScope,
@@ -54,16 +55,6 @@ function normalizeCode(value) {
   return String(value || "").trim().toUpperCase().replace(/\s+/g, " ");
 }
 
-function extractEmailLocalPart(email) {
-  const raw = String(email || "").trim().toLowerCase();
-  if (!raw) return "";
-  return raw.includes("@") ? raw.split("@")[0] : raw;
-}
-
-function normalizeLooseToken(value) {
-  return String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "");
-}
-
 function normalizeName(value) {
   return String(value || "").trim().toUpperCase().replace(/\s+/g, " ");
 }
@@ -88,23 +79,6 @@ function profileCodeCandidates(profile) {
 
 function authCodeCandidates(authUser) {
   return authSalesmanCodeCandidates(authUser);
-}
-
-function fuzzyMatchedProfileCodes(allProfiles, authUser) {
-  const localPart = extractEmailLocalPart(authUser?.email);
-  const localToken = normalizeLooseToken(localPart);
-  if (!localToken) return [];
-
-  return allProfiles
-    .filter((profile) => {
-      const nameToken = normalizeLooseToken(profile?.salesman_name);
-      const codeToken = normalizeLooseToken(profile?.salesman_code);
-      return (
-        (nameToken && (nameToken.includes(localToken) || localToken.includes(nameToken)))
-        || (codeToken && (codeToken.includes(localToken) || localToken.includes(codeToken)))
-      );
-    })
-    .flatMap((profile) => profileCodeCandidates(profile));
 }
 
 function isInvoiceMakerRole(role) {

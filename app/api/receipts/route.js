@@ -15,8 +15,10 @@ import {
   prioritizeReceiptSheets,
   removeReceiptRowsFromDataset,
 } from "../../lib/receiptRegister.js";
+import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
 import { canDeleteReceiptRegisterEntry } from "../../lib/moduleAccess.js";
 import { hashOfflineDataContent, publishOfflineDataUpdate } from "../../lib/offlineDataBroadcast.js";
+import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 import {
   SETTLEMENT_DELETION_LOG_KEY,
   appendSettlementDeletionLog,
@@ -134,7 +136,7 @@ export async function GET(request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    await resolveProfile(admin, authHeader.replace("Bearer ", ""));
+    const profile = await resolveProfile(admin, authHeader.replace("Bearer ", ""));
     const dataset = await readDataset(admin);
 
     const url = new URL(request.url);
@@ -144,6 +146,23 @@ export async function GET(request) {
     const receipts = (customerCode || customerName)
       ? findReceiptsForCustomer(dataset, customerCode, customerName)
       : [];
+
+    if ((customerCode || customerName) && receipts.length) {
+      const salesScope = await resolveSalesScopeForUserId(admin, profile.id);
+      const scope = withSalesScopeMatchers(salesScope);
+      if (!scope.hasAllAccess) {
+        const gateCode = String(receipts[0]?.customer_code || customerCode || "").trim();
+        if (!gateCode) {
+          return NextResponse.json({ success: false, error: "You do not have access to this customer." }, { status: 403 });
+        }
+        try {
+          await ensureCustomerVisibleToScope(admin, gateCode, scope);
+        } catch (accessError) {
+          const message = String(accessError?.message || "You do not have access to this customer.");
+          return NextResponse.json({ success: false, error: message }, { status: 403 });
+        }
+      }
+    }
 
     return NextResponse.json({
       success: true,

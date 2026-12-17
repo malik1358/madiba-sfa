@@ -1,6 +1,8 @@
 import { isManagementRole } from "../../lib/moduleAccess.js";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 import { extractCustomerDocumentTextSafe } from "../../lib/extractCustomerDocumentText.js";
 import {
   buildCustomerDocumentCompliance,
@@ -212,11 +214,23 @@ export async function GET(request) {
     }
 
     const admin = adminClient();
-    await requireUser(admin, request);
+    const auth = await requireUser(admin, request);
 
     const url = new URL(request.url);
     const customerCode = String(url.searchParams.get("customerCode") || "").trim();
     const customer = await loadCustomer(admin, customerCode);
+    const salesScope = await resolveSalesScopeForUserId(admin, auth.user.id);
+    const scope = withSalesScopeMatchers(salesScope);
+    if (!scope.hasAllAccess) {
+      try {
+        await ensureCustomerVisibleToScope(admin, customer.customer_code, scope);
+      } catch (accessError) {
+        throw Object.assign(
+          new Error(accessError?.message || "You do not have access to this customer."),
+          { status: 403 },
+        );
+      }
+    }
     const documents = await loadDocuments(admin, customer.customer_code);
     const linked = relinkCustomerDocuments(documents, customer.cr_number).map(toClientDocument);
 

@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import {
   authSalesmanCodeCandidates,
   buildSalesmanScopeMatchers,
+  emailLocalPartMatchesProfileIdentity,
   expandMutualGroupScopeIdentities,
+  fuzzyMatchedProfileCodes,
   isSoyebProfile,
   mergeMutualGroupProfiles,
   resolveMutualGroupCodes,
@@ -129,4 +131,27 @@ test("isSoyebProfile matches Soyeb name, alias, and ST103 code", () => {
   assert.equal(isSoyebProfile({ salesman_name: "Soyeb (SOYEB)", salesman_code: "ST103" }), true);
   assert.equal(isSoyebProfile({ salesman_name: "ST103 SOYEB", salesman_code: "ST103" }), true);
   assert.equal(isSoyebProfile({ salesman_name: "Abdalla Anthanath", salesman_code: "ABDALLA" }), false);
+});
+
+test("email local-part fuzzy scope match stays exact/prefix and rejects short tokens", () => {
+  assert.equal(
+    emailLocalPartMatchesProfileIdentity("ahmed.nabil", { salesman_name: "Ahmed Nabil", salesman_code: "AHMED NABIL" }),
+    true,
+  );
+  assert.equal(
+    emailLocalPartMatchesProfileIdentity("ahmed", { salesman_name: "Ahmed Nabil", salesman_code: "AHMED NABIL" }),
+    true,
+  );
+  assert.equal(
+    emailLocalPartMatchesProfileIdentity("m", { salesman_name: "Mohammed Mubeen", salesman_code: "MUBEEN" }),
+    false,
+  );
+  assert.equal(
+    emailLocalPartMatchesProfileIdentity("ali", { salesman_name: "Khalil Ahmed", salesman_code: "KHALIL" }),
+    false,
+  );
+
+  const codes = fuzzyMatchedProfileCodes(TEAM_PROFILES, { email: "parvez@madiba.local" });
+  assert.ok(codes.includes("PARVEZ"));
+  assert.equal(fuzzyMatchedProfileCodes(TEAM_PROFILES, { email: "p@madiba.local" }).length, 0);
 });

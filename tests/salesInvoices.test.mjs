@@ -105,12 +105,16 @@ test("sales invoice line qty converts to master units when map is provided", () 
   assert.equal(converted[0].items[0].qtyUnit, "Ctn");
 });
 
-test("salesman invoice scope uses requested code when allowed and all codes when unrestricted", () => {
+test("salesman invoice scope uses requested code when allowed and team codes by default", () => {
   assert.deepEqual(
     resolveInvoiceSalesmanCodes({ hasAllAccess: false, visibleSalesmanCodes: ["s1", "S2"] }, "s1"),
     ["S1"],
   );
-  assert.equal(resolveInvoiceSalesmanCodes({ hasAllAccess: true, visibleSalesmanCodes: ["S1"] }, ""), null);
+  // hasAllAccess with a team list stays on that team (invoice-maker / Soyeb must not dump company-wide).
+  assert.deepEqual(
+    resolveInvoiceSalesmanCodes({ hasAllAccess: true, visibleSalesmanCodes: ["S1", "S2"] }, ""),
+    ["S1", "S2"],
+  );
   assert.deepEqual(
     resolveInvoiceSalesmanCodes({ hasAllAccess: false, visibleSalesmanCodes: ["S1", "S2"] }, ""),
     ["S1", "S2"],
@@ -127,6 +131,7 @@ test("salesman invoice scope uses requested code when allowed and all codes when
     resolveInvoiceSalesmanCodes({ hasAllAccess: true, visibleSalesmanCodes: [] }, ["s4", "S5"]),
     ["S4", "S5"],
   );
+  assert.equal(resolveInvoiceSalesmanCodes({ hasAllAccess: true, visibleSalesmanCodes: [] }, ""), null);
   assert.throws(
     () => resolveInvoiceSalesmanCodes({ hasAllAccess: false, visibleSalesmanCodes: ["S1"] }, "S1,S9"),
     /do not have access/,

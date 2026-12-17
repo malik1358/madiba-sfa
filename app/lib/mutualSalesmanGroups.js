@@ -196,6 +196,46 @@ export function authSalesmanCodeCandidates(authUser) {
   ].filter(Boolean))];
 }
 
+const MIN_EMAIL_SCOPE_TOKEN_LENGTH = 4;
+
+function normalizeLooseScopeToken(value) {
+  return String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "");
+}
+
+/**
+ * Email-local-part → profile identity match for sales-scope unions.
+ * Requires a long enough token and exact/prefix identity — never short
+ * substring includes (e.g. "M" / "ALI" matching half the roster).
+ */
+export function emailLocalPartMatchesProfileIdentity(localPart, profile) {
+  const localToken = normalizeLooseScopeToken(localPart);
+  if (localToken.length < MIN_EMAIL_SCOPE_TOKEN_LENGTH) return false;
+
+  const nameToken = normalizeLooseScopeToken(profile?.salesman_name);
+  const codeToken = normalizeLooseScopeToken(profile?.salesman_code);
+  const candidates = [nameToken, codeToken].filter((token) => token.length >= MIN_EMAIL_SCOPE_TOKEN_LENGTH);
+
+  return candidates.some((token) => (
+    token === localToken
+    || token.startsWith(localToken)
+    || localToken.startsWith(token)
+  ));
+}
+
+/**
+ * Extra salesman identities from Auth email when it clearly names a profile.
+ * Used by sales-scope builders; keep strict so peers do not inherit each other.
+ */
+export function fuzzyMatchedProfileCodes(allProfiles, authUser) {
+  const rawEmail = String(authUser?.email || "").trim().toLowerCase();
+  const localPart = rawEmail.includes("@") ? rawEmail.split("@")[0] : rawEmail;
+  if (!localPart) return [];
+
+  return (allProfiles || [])
+    .filter((profile) => emailLocalPartMatchesProfileIdentity(localPart, profile))
+    .flatMap((profile) => salesmanScopeIdentities(profile));
+}
+
 export function resolveMutualGroupProfiles(allProfiles, currentProfile) {
   const matchedGroup = MUTUAL_SALESMAN_GROUPS.find((group) => matchesMutualGroup(currentProfile, group));
   if (!matchedGroup) return [];

@@ -1,12 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 import { isMissingRelationError } from "../schemaGuards.js";
-import { buildMonthlyAttendanceReportForUser } from "../monthlyAttendanceReportServer.js";
+import { isMonthlyAttendanceSubject } from "../monthlyAttendanceReport.js";
+import {
+  buildMonthlyAttendanceReportForUser,
+  loadAverageWorkingHoursForUsers,
+} from "../monthlyAttendanceReportServer.js";
 import { checkHrAccess } from "./hrAccess.js";
 import { rowToEmployee } from "./hrEmployees.js";
 import { approvedLeaveDatesInRange, rowToLeave } from "./hrLeave.js";
 import {
   applyMasterPayAndAbsence,
   buildAttendanceFromLedger,
+  hrPayrollDatesThroughToday,
   hrPayrollPeriodForMonth,
   rowToMonthlyRecord,
 } from "./hrMonthlyFeed.js";
@@ -155,4 +160,55 @@ export async function buildHrAttendancePrefill(admin, employee, month, leaveEntr
   } catch (error) {
     return { ok: false, reason: error?.message || "Attendance is not available." };
   }
+}
+
+async function loadProfilesForAverageHours(admin, profileIds) {
+  const rows = [];
+  for (let index = 0; index < profileIds.length; index += 100) {
+    const chunk = profileIds.slice(index, index + 100);
+    const { data, error } = await admin
+      .from("profiles")
+      .select("id,role,salesman_code")
+      .in("id", chunk);
+    if (error) throw error;
+    rows.push(...(data || []));
+  }
+  return rows;
+}
+
+/**
+ * Live average field working hours for linked salesman and collector logins.
+ * Not stored. Office staff and promoters stay off this figure.
+ */
+export async function loadHrAverageWorkingHours(admin, employees = [], month, today) {
+  const dates = hrPayrollDatesThroughToday(month, today);
+  if (!dates.length) return [];
+  const profileIds = [...new Set(
+    (employees || []).map((employee) => String(employee?.profileId || "").trim()).filter(Boolean),
+  )];
+  if (!profileIds.length) return [];
+
+  const profiles = await loadProfilesForAverageHours(admin, profileIds);
+  const subjectIds = profiles
+    .filter((profile) => isMonthlyAttendanceSubject(profile))
+    .map((profile) => profile.id);
+  if (!subjectIds.length) return [];
+
+  const summaries = await loadAverageWorkingHoursForUsers(admin, {
+    userIds: subjectIds,
+    dates,
+    today,
+  });
+  const byUser = new Map(summaries.map((row) => [row.userId, row]));
+  const results = [];
+  for (const employee of employees || []) {
+    const summary = byUser.get(String(employee?.profileId || ""));
+    if (!summary || !summary.dayCount) continue;
+    results.push({
+      employeeId: employee.id,
+      minutes: summary.minutes,
+      dayCount: summary.dayCount,
+    });
+  }
+  return results;
 }

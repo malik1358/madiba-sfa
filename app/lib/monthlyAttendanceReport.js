@@ -226,16 +226,33 @@ export function resolveCompanyIdleDates(dates = [], workedDates = [], today = ""
   return candidates.filter((date) => !worked.has(date));
 }
 
+function countedAttendanceRows(rows = [], companyIdleDates = []) {
+  const idle = companyIdleDates instanceof Set ? companyIdleDates : new Set(companyIdleDates || []);
+  return (rows || []).filter((row) => !isKsaFriday(row?.date) && !idle.has(row?.date) && !row?.holiday);
+}
+
 /** Average of the listed days except KSA Fridays and company holidays. */
 export function averageMonthlyAttendanceRows(rows = [], { companyIdleDates = [] } = {}) {
-  const idle = companyIdleDates instanceof Set ? companyIdleDates : new Set(companyIdleDates || []);
-  const counted = (rows || []).filter((row) => !isKsaFriday(row?.date) && !idle.has(row?.date) && !row?.holiday);
+  const counted = countedAttendanceRows(rows, companyIdleDates);
   return averageMonthlyAttendance({
     minutes: counted.reduce((sum, row) => sum + Number(row.workingHoursMinutes || 0), 0),
     visits: counted.reduce((sum, row) => sum + Number(row.customerVisits || 0), 0),
     collection: counted.reduce((sum, row) => sum + Number(row.collectionAmount || 0), 0),
     orders: counted.reduce((sum, row) => sum + Number(row.orderAmount || 0), 0),
   }, counted.length);
+}
+
+/**
+ * Daily mean working minutes. `minutes` is null when no day is counted.
+ * Zero-hour days that remain in the list stay in the divisor.
+ */
+export function averageWorkingHoursFromDayRows(rows = [], { companyIdleDates = [] } = {}) {
+  const counted = countedAttendanceRows(rows, companyIdleDates);
+  if (!counted.length) return { minutes: null, dayCount: 0 };
+  return {
+    minutes: averageMonthlyAttendanceRows(rows, { companyIdleDates }).workingMinutes,
+    dayCount: counted.length,
+  };
 }
 
 export function summarizeMonthlyAttendance(rows = []) {

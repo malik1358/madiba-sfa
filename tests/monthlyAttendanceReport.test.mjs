@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   averageMonthlyAttendance,
   averageMonthlyAttendanceRows,
+  averageWorkingHoursFromDayRows,
   isKsaFriday,
   resolveCompanyIdleDates,
   ksaWeekdayName,
@@ -204,6 +205,16 @@ test("average leaves out KSA Fridays and dates can show the weekday", () => {
   ], { companyIdleDates: ["2026-10-05"] });
   assert.equal(withHoliday.workingMinutes, 100);
   assert.equal(withHoliday.customerVisits, 2);
+
+  const hours = averageWorkingHoursFromDayRows([
+    { date: "2026-10-01", workingHoursMinutes: 480 },
+    { date: "2026-10-02", workingHoursMinutes: 900 },
+    { date: "2026-10-03", workingHoursMinutes: 0 },
+    { date: "2026-10-04", workingHoursMinutes: 600 },
+  ], { companyIdleDates: ["2026-10-04"] });
+  assert.equal(hours.dayCount, 2);
+  assert.equal(hours.minutes, 240);
+  assert.deepEqual(averageWorkingHoursFromDayRows([]), { minutes: null, dayCount: 0 });
 });
 
 test("salesmen and collectors can open monthly attendance; promoters cannot", () => {

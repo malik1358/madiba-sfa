@@ -170,7 +170,7 @@ function ksaNoon(dateString) {
   return new Date(Date.parse(startIso) + 12 * 60 * 60 * 1000);
 }
 
-/** Friday is the KSA field holiday and is left out of the monthly average. */
+/** Friday is the KSA field holiday. */
 export function isKsaFriday(dateString) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateString || ""))) return false;
   const weekday = new Intl.DateTimeFormat("en-US", {
@@ -208,9 +208,28 @@ export function averageMonthlyAttendance(totals = {}, dayCount = 0) {
   };
 }
 
-/** Average of the listed days except KSA Fridays. Friday hours are not in the mean. */
-export function averageMonthlyAttendanceRows(rows = []) {
-  const counted = (rows || []).filter((row) => !isKsaFriday(row?.date));
+/**
+ * Completed days when the field force did not work.
+ * Friday is handled on its own. Today stays open. A month with no field work
+ * at all keeps its empty days so a blank month is not wiped out.
+ */
+export function resolveCompanyIdleDates(dates = [], workedDates = [], today = "") {
+  const worked = workedDates instanceof Set ? workedDates : new Set(workedDates || []);
+  const todayKey = String(today || "").trim();
+  const candidates = (dates || []).filter((date) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return false;
+    if (isKsaFriday(date)) return false;
+    if (todayKey && String(date) >= todayKey) return false;
+    return true;
+  });
+  if (!candidates.some((date) => worked.has(date))) return [];
+  return candidates.filter((date) => !worked.has(date));
+}
+
+/** Average of the listed days except KSA Fridays and company holidays. */
+export function averageMonthlyAttendanceRows(rows = [], { companyIdleDates = [] } = {}) {
+  const idle = companyIdleDates instanceof Set ? companyIdleDates : new Set(companyIdleDates || []);
+  const counted = (rows || []).filter((row) => !isKsaFriday(row?.date) && !idle.has(row?.date) && !row?.holiday);
   return averageMonthlyAttendance({
     minutes: counted.reduce((sum, row) => sum + Number(row.workingHoursMinutes || 0), 0),
     visits: counted.reduce((sum, row) => sum + Number(row.customerVisits || 0), 0),
@@ -231,8 +250,20 @@ export function summarizeMonthlyAttendance(rows = []) {
   };
 }
 
-export function buildMonthlyAttendanceReport({ month, user = null, dates = [], entriesByDate = {} } = {}) {
-  const rows = (dates || []).map((date) => buildMonthlyAttendanceDayRow({
+export function buildMonthlyAttendanceReport({
+  month,
+  user = null,
+  dates = [],
+  entriesByDate = {},
+  companyIdleDates = [],
+  excludeHolidays = false,
+} = {}) {
+  const sourceDates = Array.isArray(dates) ? dates : [];
+  const idle = new Set((companyIdleDates || []).filter((date) => !isKsaFriday(date)));
+  const shownDates = excludeHolidays
+    ? sourceDates.filter((date) => !isKsaFriday(date) && !idle.has(date))
+    : sourceDates;
+  const rows = shownDates.map((date) => buildMonthlyAttendanceDayRow({
     date,
     entries: entriesByDate?.get?.(date) || entriesByDate?.[date] || [],
   }));
@@ -241,5 +272,9 @@ export function buildMonthlyAttendanceReport({ month, user = null, dates = [], e
     user,
     rows,
     totals: summarizeMonthlyAttendance(rows),
+    excludedDays: {
+      fridays: excludeHolidays ? sourceDates.filter((date) => isKsaFriday(date)).length : 0,
+      companyHolidays: excludeHolidays ? sourceDates.filter((date) => idle.has(date)).length : 0,
+    },
   };
 }

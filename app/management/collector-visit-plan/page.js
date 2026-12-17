@@ -19,8 +19,8 @@ const TEXT = {
     ar: "زيارات الرياض لهذا اليوم، وباقي أيام العمل في هذا الأسبوع.",
   },
   hint: {
-    en: "Same list as the 10 PM email. The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, but it does not count. Nearby zones fill those 13. If the morning still has fewer than 13 visits, customers above 60 days (61–90) are added. Customers at 60 days or below stay off. Someone visited or collected in the last 7 days stays off the list. Opening this page does not send the email.",
-    ar: "نفس قائمة بريد العاشرة مساءً. الـ 13 هم من رصيدهم فوق 90 يوماً يبلغ 1000 ريال أو أكثر. الرصيد الأصغر فوق 90 يوماً يُزار ولا يُحسب. تُستكمل هذه الـ 13 من مناطق قريبة. إذا بقي الصباح أقل من 13 زيارة يُضاف عملاء فوق 60 يوماً (61–90). من رصيده 60 يوماً أو أقل يبقى خارج القائمة. من تمت زيارته أو تحصيله خلال آخر 7 أيام يبقى خارج القائمة. فتح هذه الصفحة لا يرسل البريد.",
+    en: "Same list as the 10 PM email. The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, but it does not count. Nearby zones fill those 13. If the morning still has fewer than 13 visits, customers whose oldest open invoice is more than 60 days past due are added. A bill that is only in the 61-90 aging file, but not yet 60 days past due, stays off. Someone visited or collected in the last 7 days stays off the list. Opening this page does not send the email.",
+    ar: "نفس قائمة بريد العاشرة مساءً. الـ 13 هم من رصيدهم فوق 90 يوماً يبلغ 1000 ريال أو أكثر. الرصيد الأصغر فوق 90 يوماً يُزار ولا يُحسب. تُستكمل هذه الـ 13 من مناطق قريبة. إذا بقي الصباح أقل من 13 زيارة يُضاف من أقدم فاتورة مفتوحة تجاوزت 60 يوماً بعد الاستحقاق. من فاتورته في شريحة 61–90 ولم يتجاوز استحقاقها 60 يوماً يبقى خارج القائمة. من تمت زيارته أو تحصيله خلال آخر 7 أيام يبقى خارج القائمة. فتح هذه الصفحة لا يرسل البريد.",
   },
   week: { en: "This week", ar: "هذا الأسبوع" },
   stops: { en: "To visit", ar: "للزيارة" },

@@ -8,6 +8,7 @@ import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import ExportableTable from "../../components/ExportableTable";
 import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHead";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
+import { formatWorkingHours } from "../../lib/workdayActivity";
 import { getSupabaseClient } from "../../lib/supabase";
 import { usePopupMessages } from "../../hooks/usePopupMessages";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
@@ -35,7 +36,7 @@ import {
   readHrExcelFile,
 } from "../../lib/hr/hrClient";
 
-const FILTER_KEYS = ["code", "name", "status", "workingDays", "presentDays", "absentDays", "halfDays", "leaveDays", "gross", "deductions", "net"];
+const FILTER_KEYS = ["code", "name", "status", "workingDays", "presentDays", "absentDays", "halfDays", "leaveDays", "avgHours", "gross", "deductions", "net"];
 
 const TEXT = {
   title: { en: "HR Monthly Feed", ar: "بيانات الرواتب الشهرية" },
@@ -56,9 +57,10 @@ const TEXT = {
   finalizeAll: { en: "Finalize all drafts", ar: "اعتماد كل المسودات" },
   confirmFinalize: { en: "Finalize every DRAFT for this month? FINAL rows are locked until reopened.", ar: "اعتماد كل المسودات لهذا الشهر؟ الصفوف النهائية مقفلة حتى إعادة فتحها." },
   hint: {
-    en: "Cycle 26→25. Prefill only on/after the 25th. Edit absent/half days to recalculate absence deduction. Advance deduction is editable. Payable includes master transport. Fridays are holidays.",
-    ar: "الدورة 26→25. التعبئة من يوم 25 فصاعداً. عدّل الغياب/نصف اليوم لإعادة حساب خصم الغياب. خصم السلفة قابل للتعديل. المستحق يشمل بدل النقل من الملف الأساسي. الجمعة عطلة.",
+    en: "Cycle 26→25. Prefill only on/after the 25th. Edit absent/half days to recalculate absence deduction. Advance deduction is editable. Payable includes master transport. Fridays are holidays. Avg hours is the daily mean of field working hours for a linked salesman or collector, through today, leaving out Fridays and days when nobody worked. The total row shows the mean of the visible averages.",
+    ar: "الدورة 26→25. التعبئة من يوم 25 فصاعداً. عدّل الغياب/نصف اليوم لإعادة حساب خصم الغياب. خصم السلفة قابل للتعديل. المستحق يشمل بدل النقل من الملف الأساسي. الجمعة عطلة. متوسط الساعات هو متوسط ساعات العمل الميدانية لمندوب أو محصل مرتبط، حتى اليوم، بدون الجمعة وبدون الأيام التي لم يعمل فيها أحد. صف الإجمالي يعرض متوسط المتوسطات الظاهرة.",
   },
+  avgHours: { en: "Avg hours", ar: "متوسط الساعات" },
   periodLabel: { en: "Attendance period", ar: "فترة الحضور" },
   prefillLocked: { en: "Prefill opens on/after the 25th of this month.", ar: "التعبئة تُفتح في/بعد يوم 25 من هذا الشهر." },
   code: { en: "Code", ar: "الرقم" },
@@ -94,6 +96,18 @@ const TEXT = {
   details: { en: "Details", ar: "التفاصيل" },
 };
 
+function formatAvgHours(entry) {
+  if (!entry || !Number(entry.dayCount)) return "—";
+  const label = formatWorkingHours(Number(entry.minutes || 0));
+  return !label || label === "-" ? "0h" : label;
+}
+
+function hoursTone(current, previous, isCurrentMonth) {
+  if (!Number(current?.dayCount)) return "";
+  const tone = Number(previous?.dayCount) ? compareTone(current.minutes, previous.minutes) : "";
+  return tone || (isCurrentMonth ? "moduleBiMonthCell--current" : "");
+}
+
 export default function HrMonthlyPage() {
   const { language, dir, setLanguage } = useAppLanguage();
   const t = translate(language, TEXT);
@@ -107,6 +121,9 @@ export default function HrMonthlyPage() {
   const [employees, setEmployees] = useState([]);
   const [records, setRecords] = useState([]);
   const [previousRecords, setPreviousRecords] = useState([]);
+  const [averageHours, setAverageHours] = useState([]);
+  const [previousAverageHours, setPreviousAverageHours] = useState([]);
+  const [hoursNote, setHoursNote] = useState("");
   const [editor, setEditor] = useState(null);
   const [report, setReport] = useState([]);
 
@@ -125,13 +142,17 @@ export default function HrMonthlyPage() {
       const payload = await hrFetch(supabase, "/api/hr/monthly", { params: { month } });
       setEmployees(payload.employees || []);
       setRecords(payload.records || []);
+      setAverageHours(payload.averageWorkingHours || []);
+      setHoursNote(payload.averageWorkingHoursError || "");
       try {
         const previous = await hrFetch(supabase, "/api/hr/monthly", {
           params: { month: listHrMonthsBack(month, 2)[0] },
         });
         setPreviousRecords(previous.records || []);
+        setPreviousAverageHours(previous.averageWorkingHours || []);
       } catch {
         setPreviousRecords([]);
+        setPreviousAverageHours([]);
       }
     } catch (err) {
       setError(err.message || "Unable to load the month.");
@@ -152,14 +173,18 @@ export default function HrMonthlyPage() {
   const rows = useMemo(() => {
     const recordByEmployee = new Map(records.map((record) => [record.employeeId, record]));
     const previousByEmployee = new Map(previousRecords.map((record) => [record.employeeId, record]));
+    const hoursByEmployee = new Map(averageHours.map((row) => [row.employeeId, row]));
+    const previousHoursByEmployee = new Map(previousAverageHours.map((row) => [row.employeeId, row]));
     return employees
       .filter((employee) => employee.status === "ACTIVE" || recordByEmployee.has(employee.id))
       .map((employee) => ({
         employee,
         record: recordByEmployee.get(employee.id) || null,
         previous: previousByEmployee.get(employee.id) || null,
+        averageHours: hoursByEmployee.get(employee.id) || null,
+        previousAverageHours: previousHoursByEmployee.get(employee.id) || null,
       }));
-  }, [employees, records, previousRecords]);
+  }, [employees, records, previousRecords, averageHours, previousAverageHours]);
 
   const filterValue = useCallback((row, key) => {
     const record = row.record;
@@ -171,6 +196,7 @@ export default function HrMonthlyPage() {
     if (key === "absentDays") return String(record?.absentDays ?? 0);
     if (key === "halfDays") return String(record?.halfDays ?? 0);
     if (key === "leaveDays") return String(record?.leaveDays ?? 0);
+    if (key === "avgHours") return formatAvgHours(row.averageHours);
     if (key === "gross") return formatHrAmount(record?.grossEarnings);
     if (key === "deductions") return formatHrAmount(record?.totalDeductions);
     if (key === "net") return formatHrAmount(record?.netPay);
@@ -180,11 +206,18 @@ export default function HrMonthlyPage() {
   const { filters, options, visibleRows, setFilter } = useBiExcelFilters(rows, FILTER_KEYS, filterValue);
   const headProps = { options, filters, onChange: setFilter, allLabel: t("all") };
 
-  const totals = useMemo(() => visibleRows.reduce((sum, row) => ({
-    gross: sum.gross + Number(row.record?.grossEarnings || 0),
-    deductions: sum.deductions + Number(row.record?.totalDeductions || 0),
-    net: sum.net + Number(row.record?.netPay || 0),
-  }), { gross: 0, deductions: 0, net: 0 }), [visibleRows]);
+  const totals = useMemo(() => {
+    const money = visibleRows.reduce((sum, row) => ({
+      gross: sum.gross + Number(row.record?.grossEarnings || 0),
+      deductions: sum.deductions + Number(row.record?.totalDeductions || 0),
+      net: sum.net + Number(row.record?.netPay || 0),
+    }), { gross: 0, deductions: 0, net: 0 });
+    const hourRows = visibleRows.filter((row) => Number(row.averageHours?.dayCount) > 0);
+    const avgMinutes = hourRows.length
+      ? Math.round(hourRows.reduce((sum, row) => sum + Number(row.averageHours?.minutes || 0), 0) / hourRows.length)
+      : null;
+    return { ...money, avgMinutes, avgDayCount: hourRows.length ? 1 : 0 };
+  }, [visibleRows]);
 
   async function runAction(body, onDone) {
     setBusy(true);
@@ -269,6 +302,7 @@ export default function HrMonthlyPage() {
     setEditor({
       employee: row.employee,
       locked: row.record?.status === "FINAL",
+      averageHours: row.averageHours,
       draft: { ...base },
     });
   }
@@ -380,6 +414,7 @@ export default function HrMonthlyPage() {
             </p>
           ) : null}
           {allowed ? <p className="moduleHint">{t("hint")}</p> : null}
+          {allowed && hoursNote ? <p className="moduleHint">{hoursNote}</p> : null}
 
           {report.length ? (
             <details className="moduleSection" open>
@@ -393,6 +428,7 @@ export default function HrMonthlyPage() {
           {allowed && !loading && editor ? (
             <section className="moduleSection">
               <h2>{editor.employee.employeeCode} — {editor.employee.fullName} ({month})</h2>
+              <p className="moduleHint">{t("avgHours")}: <strong>{formatAvgHours(editor.averageHours)}</strong></p>
               <form onSubmit={saveEditor}>
                 <h3>{t("earningsGroup")}</h3>
                 <div className="moduleFormGrid">{HR_VISIBLE_EARNING_FIELDS.map(renderNumberField)}</div>
@@ -437,6 +473,7 @@ export default function HrMonthlyPage() {
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.absentDays[language === "ar" ? "ar" : "en"]} filterKey="absentDays" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.halfDays[language === "ar" ? "ar" : "en"]} filterKey="halfDays" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.leaveDays[language === "ar" ? "ar" : "en"]} filterKey="leaveDays" />
+                      <BiExcelHead {...headProps} label={t("avgHours")} filterKey="avgHours" className="moduleBiTotalCol" />
                       <BiExcelHead {...headProps} label={t("gross")} filterKey="gross" />
                       <BiExcelHead {...headProps} label={t("deductions")} filterKey="deductions" />
                       <BiExcelHead {...headProps} label={t("net")} filterKey="net" className="moduleBiTotalCol" />
@@ -445,7 +482,7 @@ export default function HrMonthlyPage() {
                   </thead>
                   <tbody>
                     {visibleRows.map((row) => {
-                      const { employee, record, previous } = row;
+                      const { employee, record, previous, averageHours: hours, previousAverageHours: previousHours } = row;
                       const currentClass = month === today ? "moduleBiMonthCell--current" : "";
                       return (
                         <tr key={employee.id}>
@@ -459,6 +496,7 @@ export default function HrMonthlyPage() {
                           <td className={Number(record?.absentDays || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{record?.absentDays ?? 0}</td>
                           <td className={Number(record?.halfDays || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{record?.halfDays ?? 0}</td>
                           <td>{record?.leaveDays ?? 0}</td>
+                          <td className={`moduleBiTotalCol ${hoursTone(hours, previousHours, month === today)}`.trim()}>{formatAvgHours(hours)}</td>
                           <td className={compareTone(record?.grossEarnings, previous?.grossEarnings)}>{formatHrAmount(record?.grossEarnings)}</td>
                           <td className={compareTone(previous?.totalDeductions, record?.totalDeductions)}>{formatHrAmount(record?.totalDeductions)}</td>
                           <td className={`moduleBiTotalCol ${compareTone(record?.netPay, previous?.netPay)}`.trim()}>{formatHrAmount(record?.netPay)}</td>
@@ -476,11 +514,12 @@ export default function HrMonthlyPage() {
                         </tr>
                       );
                     })}
-                    {!visibleRows.length ? <tr><td colSpan={12}>{t("empty")}</td></tr> : null}
+                    {!visibleRows.length ? <tr><td colSpan={13}>{t("empty")}</td></tr> : null}
                   </tbody>
                   <tfoot>
                     <tr className="moduleBiTotalRow">
                       <td colSpan={8}><strong>{t("totalFooter")}</strong></td>
+                      <td className="moduleBiTotalCol"><strong>{formatAvgHours({ minutes: totals.avgMinutes, dayCount: totals.avgDayCount })}</strong></td>
                       <td><strong>{formatHrAmount(totals.gross)}</strong></td>
                       <td><strong>{formatHrAmount(totals.deductions)}</strong></td>
                       <td className="moduleBiTotalCol"><strong>{formatHrAmount(totals.net)}</strong></td>

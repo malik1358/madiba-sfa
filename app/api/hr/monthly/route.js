@@ -16,6 +16,7 @@ import {
   authenticateHr,
   buildHrAttendancePrefill,
   hrErrorResponse,
+  loadHrAverageWorkingHours,
   loadHrEmployees,
   loadHrLeaveEntries,
   loadHrMonthlyRecords,
@@ -44,7 +45,22 @@ export async function GET(request) {
       loadHrEmployees(admin),
       loadHrMonthlyRecords(admin, { month }),
     ]);
-    return Response.json({ success: true, month, employees, records, canWrite: canWriteHr(profile.role) });
+    let averageWorkingHours = [];
+    let averageWorkingHoursError = "";
+    try {
+      averageWorkingHours = await loadHrAverageWorkingHours(admin, employees, month);
+    } catch (hoursError) {
+      averageWorkingHoursError = hoursError?.message || "Unable to load average working hours.";
+    }
+    return Response.json({
+      success: true,
+      month,
+      employees,
+      records,
+      averageWorkingHours,
+      averageWorkingHoursError,
+      canWrite: canWriteHr(profile.role),
+    });
   } catch (error) {
     return hrErrorResponse(error);
   }

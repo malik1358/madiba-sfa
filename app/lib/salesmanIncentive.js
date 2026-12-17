@@ -13,6 +13,7 @@ import { isLocalItemSale, isOfficeSuppliesSale } from "./performanceKpis.js";
 import { ECOM_SALESMAN_TOKENS } from "./salesmanTeamMom.js";
 import { amountInclVatFromExcl, vatRateForProduct } from "./regionalPricing.js";
 import { parseOutstandingSheetDate, toNumber } from "./outstanding.js";
+import { reconcileAppReceiptsToTally } from "./receiptsNotInTally.js";
 import { currentMonthDateRange } from "./salesInvoices.js";
 import {
   normalizeReportSalesmanCode,
@@ -168,6 +169,31 @@ export function resolveIncentiveViewerScope({ profile, salesScope, requestedCode
     salesmanCodes: teamCodes,
     allowedCodes: teamCodes,
   };
+}
+
+/** Salesmen first, then collectors with the same code replaced by the collector row. */
+export function mergeIncentivePeopleOptions(salesmen = [], collectors = []) {
+  const byCode = new Map();
+  (Array.isArray(salesmen) ? salesmen : []).forEach((row) => {
+    const code = normalizeReportSalesmanCode(row?.salesman_code);
+    if (!code) return;
+    byCode.set(code, {
+      salesman_code: code,
+      salesman_name: row?.salesman_name || "",
+      kind: "salesman",
+    });
+  });
+  (Array.isArray(collectors) ? collectors : []).forEach((row) => {
+    const code = normalizeReportSalesmanCode(row?.salesman_code);
+    if (!code) return;
+    const existing = byCode.get(code);
+    byCode.set(code, {
+      salesman_code: code,
+      salesman_name: row?.salesman_name || existing?.salesman_name || "",
+      kind: "collector",
+    });
+  });
+  return [...byCode.values()].sort((left, right) => left.salesman_code.localeCompare(right.salesman_code));
 }
 
 /** Filter the company salesman dropdown down to the viewer's allowed codes. */
@@ -679,6 +705,87 @@ function roundSummary(summary) {
   };
 }
 
+function receiptAssignmentKey(customerCode, receiptDate, vchNo) {
+  return [
+    String(customerCode || "").trim().toUpperCase(),
+    dateOnly(receiptDate),
+    String(vchNo || "").trim().toUpperCase(),
+  ].join("|");
+}
+
+/**
+ * Pair collector collection visits with the Tally receipts already used for
+ * salesman incentive. Same customer, amount within SAR 1, date within 5 days.
+ * One visit consumes one receipt. Returns receipt key -> { code, name }.
+ */
+export function matchCollectorReceiptAssignments({
+  customers = [],
+  visits = [],
+  collectors = [],
+} = {}) {
+  const collectorById = new Map();
+  (Array.isArray(collectors) ? collectors : []).forEach((collector) => {
+    const id = String(collector?.id || collector?.user_id || "").trim();
+    const code = normalizeReportSalesmanCode(collector?.salesman_code);
+    if (!id || !code) return;
+    if (isExcludedIncentiveSalesman(collector)) return;
+    collectorById.set(id, {
+      code,
+      name: normalizeReportSalesmanName(collector?.salesman_name) || code,
+    });
+  });
+  if (!collectorById.size) return new Map();
+
+  const tallyReceipts = [];
+  (Array.isArray(customers) ? customers : []).forEach((customer) => {
+    const customerCode = String(customer?.customerCode || "").trim();
+    if (!customerCode) return;
+    (Array.isArray(customer?.receipts) ? customer.receipts : []).forEach((receipt) => {
+      const amount = toNumber(receipt?.amount);
+      const receiptDate = dateOnly(receipt?.receipt_date);
+      if (amount <= 0 || !ISO_DATE.test(receiptDate)) return;
+      tallyReceipts.push({
+        receipt_date: receiptDate,
+        customer_code: customerCode,
+        customer_name: customer?.customerName || "",
+        vch_no: String(receipt?.vch_no || "").trim(),
+        amount,
+      });
+    });
+  });
+
+  const appVisits = (Array.isArray(visits) ? visits : []).map((visit) => {
+    const createdBy = String(visit?.created_by || "").trim();
+    if (!collectorById.has(createdBy)) return null;
+    const visitDate = dateOnly(visit?.visit_date || visit?.saved_at);
+    if (!ISO_DATE.test(visitDate)) return null;
+    return {
+      id: String(visit?.id || ""),
+      customer_code: String(visit?.customer_code || "").trim(),
+      customer_name: String(visit?.customer_name || "").trim(),
+      amount_received: toNumber(visit?.amount_received),
+      visit_outcome: visit?.visit_outcome || "FUNDS_RECEIVED",
+      visit_date: visitDate,
+      saved_at: visit?.saved_at || "",
+      created_by: createdBy,
+    };
+  }).filter((visit) => visit && visit.id && visit.amount_received > 0);
+
+  const { matched } = reconcileAppReceiptsToTally({ appVisits, tallyReceipts });
+  const assignments = new Map();
+  (matched || []).forEach((row) => {
+    const collector = collectorById.get(String(row?.visit?.created_by || "").trim());
+    if (!collector) return;
+    const key = receiptAssignmentKey(
+      row?.tally?.customer_code,
+      row?.tally?.receipt_date,
+      row?.tally?.vch_no,
+    );
+    if (!assignments.has(key)) assignments.set(key, collector);
+  });
+  return assignments;
+}
+
 /**
  * Full incentive report for a month.
  *
@@ -688,12 +795,19 @@ function roundSummary(summary) {
  * @param {Array<string>|null} options.salesmanCodes Restrict output to these codes.
  * @param {Map|null} options.monthlySalesBySalesman All-history `code -> month -> net sales`.
  *   Falls back to the (shorter) span derivable from `customers`.
+ * @param {Array} options.collectorVisits Collection visits by collector profiles.
+ * @param {Array} options.collectors `{ id, salesman_code, salesman_name }`
+ * @param {boolean} options.includeZeroCollectors Keep a selected collector at zero
+ *   when none of their visits matched a Tally receipt.
  */
 export function buildSalesmanIncentiveReport({
   month,
   customers = [],
   salesmanCodes = null,
   monthlySalesBySalesman = null,
+  collectorVisits = [],
+  collectors = [],
+  includeZeroCollectors = false,
 } = {}) {
   const monthKey = parseIncentiveMonth(month);
   const range = incentiveMonthRange(monthKey);
@@ -781,6 +895,79 @@ export function buildSalesmanIncentiveReport({
       || left.salesman_code.localeCompare(right.salesman_code)
     ));
 
+  const assignments = matchCollectorReceiptAssignments({
+    customers,
+    visits: collectorVisits,
+    collectors,
+  });
+  const collectorSummaries = new Map();
+  const collectorDetail = [];
+
+  function collectorSummaryFor(code, name) {
+    if (!collectorSummaries.has(code)) {
+      collectorSummaries.set(code, emptySalesmanSummary(code, name || normalizeReportSalesmanName(code)));
+    }
+    return collectorSummaries.get(code);
+  }
+
+  rows
+    .filter((row) => !isExcludedIncentiveSalesman(row))
+    .forEach((row) => {
+      const collector = assignments.get(receiptAssignmentKey(
+        row.customer_code,
+        row.receipt_date,
+        row.vch_no,
+      ));
+      if (!collector) return;
+      if (allowed && !allowed.has(collector.code)) return;
+      const copy = {
+        ...row,
+        salesman_code: collector.code,
+        salesman_name: collector.name,
+        invoice_salesman_code: row.salesman_code,
+        invoice_salesman_name: row.salesman_name,
+        payee_role: "collector",
+      };
+      collectorDetail.push(copy);
+      addRowToSummary(collectorSummaryFor(collector.code, collector.name), copy);
+    });
+
+  if (includeZeroCollectors) {
+    (Array.isArray(collectors) ? collectors : []).forEach((collector) => {
+      const code = normalizeReportSalesmanCode(collector?.salesman_code);
+      const name = normalizeReportSalesmanName(collector?.salesman_name) || code;
+      if (!code || collectorSummaries.has(code)) return;
+      if (allowed && !allowed.has(code)) return;
+      if (isExcludedIncentiveSalesman({ salesman_code: code, salesman_name: name })) return;
+      collectorSummaryFor(code, name);
+    });
+  }
+
+  const collectorPeople = [...collectorSummaries.values()]
+    .map((summary) => ({ ...roundSummary(summary), payee_role: "collector" }))
+    .sort((left, right) => (
+      right.total_incentive - left.total_incentive
+      || left.salesman_code.localeCompare(right.salesman_code)
+    ));
+
+  collectorDetail.sort((left, right) => (
+    left.receipt_date.localeCompare(right.receipt_date)
+    || left.customer_code.localeCompare(right.customer_code)
+    || left.invoice_date.localeCompare(right.invoice_date)
+  ));
+
+  const collectorTotals = collectorPeople.reduce((carry, summary) => {
+    carry.collected_amount += summary.collected_amount;
+    carry.base += summary.base;
+    carry.collection_incentive += summary.collection_incentive;
+    carry.receipt_count += summary.receipt_count;
+    INCENTIVE_TIER_KEYS.forEach((key) => {
+      carry.tier_base[key] += summary.tier_base[key];
+      carry.tier_incentive[key] += summary.tier_incentive[key];
+    });
+    return carry;
+  }, emptySalesmanSummary());
+
   const totals = salesmen.reduce((carry, summary) => {
     carry.collected_amount += summary.collected_amount;
     carry.cash_base += summary.cash_base;
@@ -815,5 +1002,8 @@ export function buildSalesmanIncentiveReport({
     salesmen,
     rows: visibleRows,
     totals: roundSummary(totals),
+    collectors: collectorPeople,
+    collectorRows: collectorDetail,
+    collectorTotals: { ...roundSummary(collectorTotals), payee_role: "collector" },
   };
 }

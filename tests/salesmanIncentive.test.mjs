@@ -8,6 +8,7 @@ import {
   buildInvoiceCategoryProfiles,
   buildSalesmanIncentiveReport,
   classifyIncentiveCategory,
+  mergeIncentivePeopleOptions,
   collectIncentiveTeamCodes,
   collectionIncentiveTier,
   computeGrowthIncentive,
@@ -800,4 +801,85 @@ test("management incentive scope remains company-wide", () => {
     requestedCodes: ["SOYEB", "ali"],
   });
   assert.deepEqual(several.salesmanCodes, ["SOYEB", "ALI"]);
+});
+
+test("collector incentive uses the same collection rates and leaves the salesman credit in place", () => {
+  const customers = [{
+    customerCode: "C001",
+    customerName: "Alpha Trading",
+    transactions: [
+      ...MIXED_INVOICE,
+      salesLine({ transaction_date: "2026-04-10", voucher_number: "S/2", sales_amount: 1000 }),
+    ],
+    receipts: [{ receipt_date: "2026-04-01", amount: 230, vch_no: "R/9" }],
+  }];
+  const collectors = [{ id: "user-1", salesman_code: "SM001", salesman_name: "Ahmed Hadia" }];
+  const collectorVisits = [{
+    id: "visit-1",
+    customer_code: "C001",
+    amount_received: 230,
+    visit_date: "2026-04-01",
+    visit_outcome: "FUNDS_RECEIVED",
+    created_by: "user-1",
+  }];
+
+  const report = buildSalesmanIncentiveReport({
+    month: "2026-04",
+    customers,
+    collectors,
+    collectorVisits,
+  });
+
+  assert.equal(report.salesmen[0].salesman_code, "S01");
+  assert.equal(report.salesmen[0].collection_incentive, 1.25);
+  assert.equal(report.salesmen[0].growth_incentive > 0, true);
+  assert.equal(report.collectors.length, 1);
+  assert.equal(report.collectors[0].salesman_code, "SM001");
+  assert.equal(report.collectors[0].salesman_name, "Ahmed Hadia");
+  assert.equal(report.collectors[0].collection_incentive, 1.25);
+  assert.equal(report.collectors[0].growth_incentive, 0);
+  assert.equal(report.collectors[0].total_incentive, 1.25);
+  assert.equal(report.collectorRows[0].invoice_salesman_code, "S01");
+  assert.equal(report.totals.collection_incentive, 1.25);
+  assert.equal(report.collectorTotals.collection_incentive, 1.25);
+
+  const collectorOnly = buildSalesmanIncentiveReport({
+    month: "2026-04",
+    customers,
+    salesmanCodes: ["SM001"],
+    collectors,
+    collectorVisits,
+    includeZeroCollectors: true,
+  });
+  assert.equal(collectorOnly.salesmen.length, 0);
+  assert.equal(collectorOnly.collectors[0].salesman_code, "SM001");
+  assert.equal(collectorOnly.collectors[0].collection_incentive, 1.25);
+
+  const salesmanOnly = buildSalesmanIncentiveReport({
+    month: "2026-04",
+    customers,
+    salesmanCodes: ["S01"],
+    collectors,
+    collectorVisits,
+  });
+  assert.equal(salesmanOnly.salesmen.length, 1);
+  assert.deepEqual(salesmanOnly.collectors, []);
+
+  const unmatched = buildSalesmanIncentiveReport({
+    month: "2026-04",
+    customers,
+    collectors,
+    collectorVisits: [{ ...collectorVisits[0], id: "visit-2", amount_received: 10 }],
+    includeZeroCollectors: true,
+    salesmanCodes: ["SM001"],
+  });
+  assert.equal(unmatched.collectors[0].collection_incentive, 0);
+  assert.equal(unmatched.collectorRows.length, 0);
+
+  const options = mergeIncentivePeopleOptions(
+    [{ salesman_code: "S01", salesman_name: "Ali" }],
+    collectors,
+  );
+  assert.equal(options.find((row) => row.salesman_code === "SM001").kind, "collector");
+  assert.equal(options.find((row) => row.salesman_code === "S01").kind, "salesman");
 });

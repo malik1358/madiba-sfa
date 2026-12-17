@@ -1,5 +1,6 @@
 import { loadReceiptRowsByCustomer } from "./collectionAvgDays.js";
-import { customerAccountCodesMatch, resolveCustomerAccountCode } from "./outstanding.js";
+import { isCollectionOnlyAccess } from "./moduleAccess.js";
+import { customerAccountCodesMatch, resolveCustomerAccountCode, toNumber } from "./outstanding.js";
 import {
   normalizeReportSalesmanCode,
   normalizeReportSalesmanName,
@@ -12,6 +13,8 @@ import {
   parseIncentiveMonth,
   shiftIncentiveMonth,
 } from "./salesmanIncentive.js";
+import { DEFAULT_DATE_WINDOW_DAYS } from "./receiptsNotInTally.js";
+import { addKsaCalendarDays, getKsaDateString, ksaDayBounds } from "./workdayActivity.js";
 
 const SALES_SELECT = [
   "transaction_date",
@@ -141,16 +144,137 @@ async function loadSalesRows(admin, { customerCodes = null } = {}) {
  * past invoice with the customer master's current owner, so a reassigned
  * customer's old sales were credited to the new owner as their "best month".
  */
+/** Active collector profiles (role collector, collection-only, or a CL code). */
+export async function listIncentiveCollectorProfiles(admin) {
+  try {
+    const { data, error } = await admin
+      .from("profiles")
+      .select("id,role,salesman_code,salesman_name");
+    if (error) throw error;
+
+    const seen = new Set();
+    return (Array.isArray(data) ? data : [])
+      .filter((row) => isCollectionOnlyAccess({
+        role: row?.role,
+        salesmanCode: row?.salesman_code,
+      }))
+      .map((row) => ({
+        id: String(row.id || "").trim(),
+        salesman_code: normalizeReportSalesmanCode(row.salesman_code) || String(row.id || "").trim(),
+        salesman_name: normalizeReportSalesmanName(row.salesman_name)
+          || normalizeReportSalesmanName(row.salesman_code),
+        kind: "collector",
+      }))
+      .filter((row) => {
+        if (!row.id || !row.salesman_code || seen.has(row.salesman_code)) return false;
+        if (isExcludedIncentiveSalesman(row)) return false;
+        seen.add(row.salesman_code);
+        return true;
+      })
+      .sort((left, right) => left.salesman_code.localeCompare(right.salesman_code));
+  } catch (error) {
+    console.error("Unable to list incentive collectors:", error);
+    return [];
+  }
+}
+
+function visitCustomerCodes(visits) {
+  const codes = new Set();
+  (visits || []).forEach((visit) => {
+    const raw = String(visit?.customer_code || "").trim();
+    if (!raw) return;
+    codes.add(raw);
+    const canonical = canonicalCode(raw);
+    if (canonical) codes.add(canonical);
+  });
+  return [...codes];
+}
+
+/** Collector visits in the incentive month, plus the receipt-match date window. */
+async function loadCollectorVisits(admin, collectors, monthKey) {
+  const ids = [...new Set((collectors || []).map((row) => String(row?.id || "").trim()).filter(Boolean))];
+  if (!ids.length) return [];
+
+  const range = incentiveMonthRange(monthKey);
+  const fromDate = addKsaCalendarDays(range.from, -DEFAULT_DATE_WINDOW_DAYS);
+  const toDate = addKsaCalendarDays(range.to, DEFAULT_DATE_WINDOW_DAYS);
+  const { startIso } = ksaDayBounds(fromDate);
+  const { endIso } = ksaDayBounds(toDate);
+  const rows = [];
+  let from = 0;
+
+  while (true) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data, error } = await admin
+      .from("collection_visits")
+      .select("id,customer_code,amount_received,visit_outcome,saved_at,created_by")
+      .in("created_by", ids)
+      .gte("saved_at", startIso)
+      .lte("saved_at", endIso)
+      .order("saved_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const page = Array.isArray(data) ? data : [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return rows
+    .filter((row) => toNumber(row.amount_received) > 0)
+    .map((row) => ({
+      id: row.id,
+      customer_code: row.customer_code,
+      amount_received: row.amount_received,
+      visit_outcome: row.visit_outcome || "FUNDS_RECEIVED",
+      saved_at: row.saved_at,
+      created_by: row.created_by,
+      visit_date: getKsaDateString(new Date(row.saved_at)),
+    }))
+    .filter((row) => row.visit_date);
+}
+
 export async function buildSalesmanIncentiveReportFromDb(admin, {
   month,
   salesmanCodes = [],
+  includeCollectors = false,
 } = {}) {
   const monthKey = parseIncentiveMonth(month);
   const requested = [...new Set((salesmanCodes || []).map((code) => normalizeReportSalesmanCode(code)).filter(Boolean))];
 
-  const customerCodes = requested.length
-    ? await loadCustomerCodesForSalesmen(admin, requested)
-    : null;
+  let collectorProfiles = [];
+  if (includeCollectors) {
+    collectorProfiles = await listIncentiveCollectorProfiles(admin);
+  }
+  const collectorCodeSet = new Set(collectorProfiles.map((row) => row.salesman_code));
+  const wantsCollectors = includeCollectors && (
+    !requested.length || requested.some((code) => collectorCodeSet.has(code))
+  );
+  const selectedCollectors = wantsCollectors
+    ? collectorProfiles.filter((row) => !requested.length || requested.includes(row.salesman_code))
+    : [];
+
+  let collectorVisits = [];
+  if (selectedCollectors.length) {
+    try {
+      collectorVisits = await loadCollectorVisits(admin, selectedCollectors, monthKey);
+    } catch (error) {
+      console.error("Unable to load collector visits for incentive:", error);
+      collectorVisits = [];
+    }
+  }
+
+  // A collector does not own the invoices. Load the customers they visited,
+  // plus any selected salesman's own customers. "All" still reads the full ledger.
+  let customerCodes = null;
+  if (requested.length) {
+    const salesmanRequested = requested.filter((code) => !collectorCodeSet.has(code));
+    const fromSalesmen = salesmanRequested.length
+      ? await loadCustomerCodesForSalesmen(admin, salesmanRequested)
+      : [];
+    customerCodes = [...new Set([...fromSalesmen, ...visitCustomerCodes(collectorVisits)])];
+  }
 
   const [salesRows, receiptsByCustomer] = await Promise.all([
     loadSalesRows(admin, { customerCodes }),
@@ -181,6 +305,9 @@ export async function buildSalesmanIncentiveReportFromDb(admin, {
     customers,
     salesmanCodes: requested.length ? requested : null,
     // No monthlySalesBySalesman: history comes from the invoice rows above.
+    collectorVisits,
+    collectors: selectedCollectors,
+    includeZeroCollectors: requested.length > 0 && selectedCollectors.length > 0,
   });
 
   const range = incentiveMonthRange(monthKey);

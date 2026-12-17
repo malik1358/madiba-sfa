@@ -5,7 +5,9 @@ import { isMissingSchemaColumn } from "./performanceKpis.js";
 import { sumOrderLineValue } from "./collectionDaySummary.js";
 import {
   buildMonthlyAttendanceReport,
+  isKsaFriday,
   isMonthlyAttendanceSubject,
+  resolveCompanyIdleDates,
   resolveMonthlyAttendanceDates,
 } from "./monthlyAttendanceReport.js";
 import { resolveProspectCustomerCode } from "./prospects.js";
@@ -19,6 +21,14 @@ const ACTIVITY_ENTRY_TYPES = [
   "LUNCH_BREAK_OUT",
   "LUNCH_BREAK_IN",
   "END_OF_DAY",
+];
+
+/** Field work that shows the company was open. Lunch or logout alone does not. */
+const COMPANY_WORK_ENTRY_TYPES = [
+  "MORNING_ATTENDANCE",
+  "VISIT_REPORT",
+  "PROSPECT_FOLLOW_UP",
+  "ORDER_SUBMITTED",
 ];
 
 function normalizeCode(value) {
@@ -236,7 +246,80 @@ async function loadCollectionRows(admin, userId, startIso, endIso) {
   }
 }
 
-export async function buildMonthlyAttendanceReportForUser(admin, { userId, month, today = getKsaDateString() } = {}) {
+async function mapPool(items, limit, fn) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await fn(items[index]);
+    }
+  }
+  const workers = Math.min(Math.max(limit, 1), items.length);
+  if (workers > 0) {
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+  }
+  return results;
+}
+
+async function dayHasFieldWork(admin, date, userIds) {
+  const { startIso, endIso } = ksaDayBounds(date);
+  for (const chunk of chunkList(userIds, 80)) {
+    const activity = await admin
+      .from("daily_activity_logs")
+      .select("id")
+      .in("user_id", chunk)
+      .in("entry_type", COMPANY_WORK_ENTRY_TYPES)
+      .gte("created_at", startIso)
+      .lte("created_at", endIso)
+      .limit(1);
+    if (activity.error) {
+      if (isMissingTableError(activity.error)) return false;
+      throw activity.error;
+    }
+    if ((activity.data || []).length > 0) return true;
+
+    const collections = await admin
+      .from("collection_visits")
+      .select("id")
+      .in("created_by", chunk)
+      .gte("saved_at", startIso)
+      .lte("saved_at", endIso)
+      .limit(1);
+    if (collections.error) {
+      if (isMissingTableError(collections.error) || isMissingSchemaColumn(collections.error)) continue;
+      throw collections.error;
+    }
+    if ((collections.data || []).length > 0) return true;
+  }
+  return false;
+}
+
+/** Non-Friday dates before today when no salesman or collector worked. A failed lookup keeps that day. */
+export async function loadCompanyIdleDates(admin, dates = [], today = getKsaDateString()) {
+  const candidates = (dates || []).filter((date) => date < today && !isKsaFriday(date));
+  if (!candidates.length) return [];
+  const subjects = await listMonthlyAttendanceSubjects(admin);
+  const userIds = subjects.map((subject) => subject.userId).filter(Boolean);
+  if (!userIds.length) return [];
+  const checks = await mapPool(candidates, 6, async (date) => {
+    try {
+      return { date, worked: await dayHasFieldWork(admin, date, userIds) };
+    } catch {
+      return { date, worked: true };
+    }
+  });
+  const worked = checks.filter((check) => check.worked).map((check) => check.date);
+  return resolveCompanyIdleDates(dates, worked, today);
+}
+
+export async function buildMonthlyAttendanceReportForUser(admin, {
+  userId,
+  month,
+  today = getKsaDateString(),
+  excludeHolidays = false,
+} = {}) {
   const profile = await loadProfile(admin, userId);
   if (!isMonthlyAttendanceSubject(profile)) {
     throw new Error("Choose a salesman or collector.");
@@ -262,7 +345,7 @@ export async function buildMonthlyAttendanceReportForUser(admin, { userId, month
   const widenedEnd = new Date(endIso);
   widenedEnd.setUTCDate(widenedEnd.getUTCDate() + 1);
 
-  const [activityRows, collectionRows] = await Promise.all([
+  const [activityRows, collectionRows, companyIdleDates] = await Promise.all([
     fetchPaged(
       admin,
       "daily_activity_logs",
@@ -278,6 +361,9 @@ export async function buildMonthlyAttendanceReportForUser(admin, { userId, month
       throw error;
     }),
     loadCollectionRows(admin, userId, startIso, endIso),
+    excludeHolidays
+      ? loadCompanyIdleDates(admin, window.dates, today)
+      : Promise.resolve([]),
   ]);
 
   const activityEntries = (activityRows || [])
@@ -310,6 +396,8 @@ export async function buildMonthlyAttendanceReportForUser(admin, { userId, month
       user: monthlyAttendanceUserSummary(profile),
       dates: window.dates,
       entriesByDate,
+      companyIdleDates,
+      excludeHolidays,
     }),
     throughDate: window.throughDate,
   };

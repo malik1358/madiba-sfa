@@ -107,6 +107,7 @@ export async function GET(request) {
       userId,
       month,
       today,
+      excludeHolidays: true,
     });
 
     return Response.json({ success: true, report, availableUsers });

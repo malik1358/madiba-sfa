@@ -10,7 +10,7 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { fetchJsonWithTimeout, resolveAuthSession, startReportSafetyTimer } from "../../lib/authSession";
 import { excelFilterCellText } from "../../lib/biExcelFilters";
-import { averageMonthlyAttendanceRows, ksaWeekdayName } from "../../lib/monthlyAttendanceReport";
+import { averageMonthlyAttendanceRows, isKsaFriday, ksaWeekdayName } from "../../lib/monthlyAttendanceReport";
 import { formatWorkingHours, getKsaDateString } from "../../lib/workdayActivity";
 import { getSupabaseClient } from "../../lib/supabase";
 import { usePopupMessages } from "../../hooks/usePopupMessages";
@@ -34,8 +34,8 @@ const TEXT = {
   },
   noUsers: { en: "No salesman or collector is available.", ar: "لا يوجد مندوب أو محصل." },
   note: {
-    en: "Working hours follow the Daily Visit Report: non-far customer stops from 08:00 KSA around lunch, excluding unlogged gaps longer than 2 hours. Customer visits are distinct customers with a visit, collection, or submitted order. Collection amount is money received. Order amount is submitted order value, once per order. A day with no login still appears. Average leaves out Fridays.",
-    ar: "ساعات العمل تتبع تقرير الزيارات اليومي: التوقفات القريبة من العميل من 08:00 بتوقيت السعودية حول الغداء، مع استبعاد الفجوات غير المسجلة الأطول من ساعتين. زيارات العملاء هي العملاء المختلفون الذين لديهم زيارة أو تحصيل أو طلب مُرسل. مبلغ التحصيل هو المبلغ المستلم. مبلغ الطلب هو قيمة الطلب المُرسل، مرة واحدة لكل طلب. يظهر اليوم حتى بدون تسجيل دخول. المتوسط لا يشمل أيام الجمعة.",
+    en: "Working hours follow the Daily Visit Report: non-far customer stops from 08:00 KSA around lunch, excluding unlogged gaps longer than 2 hours. Customer visits are distinct customers with a visit, collection, or submitted order. Collection amount is money received. Order amount is submitted order value, once per order. A day with no login still appears, except Friday and any finished day when no salesman or collector worked. Those holidays are left out of the list, the total, and the average.",
+    ar: "ساعات العمل تتبع تقرير الزيارات اليومي: التوقفات القريبة من العميل من 08:00 بتوقيت السعودية حول الغداء، مع استبعاد الفجوات غير المسجلة الأطول من ساعتين. زيارات العملاء هي العملاء المختلفون الذين لديهم زيارة أو تحصيل أو طلب مُرسل. مبلغ التحصيل هو المبلغ المستلم. مبلغ الطلب هو قيمة الطلب المُرسل، مرة واحدة لكل طلب. يظهر اليوم حتى بدون تسجيل دخول، ما عدا الجمعة وأي يوم انتهى ولم يعمل فيه أي مندوب أو محصل. هذه العطل لا تدخل في القائمة ولا في الإجمالي ولا في المتوسط.",
   },
   attendedDays: { en: "Days logged in", ar: "أيام تسجيل الدخول" },
   totalWorkingHours: { en: "Working hours", ar: "ساعات العمل" },
@@ -87,6 +87,23 @@ function compareTone(current, previous) {
   return "";
 }
 
+function excludedHolidayNote(report, language = "en") {
+  const fridays = Number(report?.excludedDays?.fridays || 0);
+  const holidays = Number(report?.excludedDays?.companyHolidays || 0);
+  if (!fridays && !holidays) return "";
+  const ar = String(language || "").toLowerCase().startsWith("ar");
+  if (ar) {
+    if (fridays && holidays) return `غير محتسب: ${fridays} جمعة و${holidays} عطلة لم يعمل فيها أحد.`;
+    if (fridays) return `غير محتسب: ${fridays} جمعة.`;
+    return `غير محتسب: ${holidays} عطلة لم يعمل فيها أحد.`;
+  }
+  const fridayText = `${fridays} ${fridays === 1 ? "Friday" : "Fridays"}`;
+  const holidayText = `${holidays} ${holidays === 1 ? "company holiday" : "company holidays"}`;
+  if (fridays && holidays) return `Left out ${fridayText} and ${holidayText}.`;
+  if (fridays) return `Left out ${fridayText}.`;
+  return `Left out ${holidayText}.`;
+}
+
 function filterValue(row, key, language) {
   if (key === "date") return formatReportDate(row.date, language);
   if (key === "workingHours") return row.workingHoursLabel || formatHours(row.workingHoursMinutes);
@@ -113,9 +130,17 @@ export default function MonthlyAttendancePage() {
 
   const allowed = Boolean(access?.canAccess?.("monthlyAttendance"));
   const rows = useMemo(
-    () => (Array.isArray(report?.rows) ? report.rows : []),
+    () => (Array.isArray(report?.rows) ? report.rows : []).filter((row) => !isKsaFriday(row?.date) && !row?.holiday),
     [report],
   );
+  const monthTotals = useMemo(() => rows.reduce((totals, row) => ({
+    attendedDays: totals.attendedDays + (row.attended ? 1 : 0),
+    minutes: totals.minutes + Number(row.workingHoursMinutes || 0),
+    visits: totals.visits + Number(row.customerVisits || 0),
+    collection: totals.collection + Number(row.collectionAmount || 0),
+    orders: totals.orders + Number(row.orderAmount || 0),
+  }), { attendedDays: 0, minutes: 0, visits: 0, collection: 0, orders: 0 }), [rows]);
+  const holidayNote = excludedHolidayNote(report, language);
   const {
     filters,
     options,
@@ -265,6 +290,7 @@ export default function MonthlyAttendancePage() {
           ) : null}
 
           {allowed ? <p className="moduleHint">{t("note")}</p> : null}
+          {allowed && holidayNote ? <p className="moduleHint">{holidayNote}</p> : null}
           {allowed && loading ? <p>{t("loading")}</p> : null}
 
           {allowed && !loading && report ? (
@@ -272,23 +298,23 @@ export default function MonthlyAttendancePage() {
               <div className="moduleMetricGrid">
                 <section className="moduleMetricCard">
                   <span>{t("attendedDays")}</span>
-                  <strong>{report.totals?.attendedDays || 0}</strong>
+                  <strong>{monthTotals.attendedDays}</strong>
                 </section>
                 <section className="moduleMetricCard">
                   <span>{t("totalWorkingHours")}</span>
-                  <strong>{formatHours(report.totals?.totalWorkingMinutes)}</strong>
+                  <strong>{formatHours(monthTotals.minutes)}</strong>
                 </section>
                 <section className="moduleMetricCard">
                   <span>{t("totalVisits")}</span>
-                  <strong>{report.totals?.totalCustomerVisits || 0}</strong>
+                  <strong>{monthTotals.visits}</strong>
                 </section>
                 <section className="moduleMetricCard">
                   <span>{t("totalCollection")}</span>
-                  <strong>{formatAmount(report.totals?.totalCollectionAmount)}</strong>
+                  <strong>{formatAmount(monthTotals.collection)}</strong>
                 </section>
                 <section className="moduleMetricCard">
                   <span>{t("totalOrders")}</span>
-                  <strong>{formatAmount(report.totals?.totalOrderAmount)}</strong>
+                  <strong>{formatAmount(monthTotals.orders)}</strong>
                 </section>
               </div>
 

@@ -7,6 +7,7 @@ import {
   OFFLINE_DATA_REFRESH_EVENT,
   refreshOfflineDeviceData,
 } from "../lib/offlineDataRefresh";
+import { reportOfflineOrderQueueHeartbeat } from "../lib/offlineOrderQueueHeartbeat";
 import { getSupabaseClient } from "../lib/supabase";
 import { startCataloguePhotoSync } from "../lib/catalogueOfflineClient";
 import { WORKDAY_GATE_READY_EVENT } from "../lib/morningAttendance";
@@ -135,7 +136,17 @@ export default function PwaShell() {
 
     async function syncNow() {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      await processOfflineQueue(getAccessToken);
+      const accessToken = await getAccessToken();
+      await processOfflineQueue(async () => accessToken);
+      if (!accessToken) return;
+      try {
+        await reportOfflineOrderQueueHeartbeat({
+          accessToken,
+          deviceLabel: typeof navigator !== "undefined" ? String(navigator.userAgent || "").slice(0, 80) : "",
+        });
+      } catch {
+        // Heartbeat is best-effort only.
+      }
     }
 
     syncNow();

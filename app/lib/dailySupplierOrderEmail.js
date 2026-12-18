@@ -6,7 +6,7 @@ import {
   DEFAULT_MISSING_INVOICE_EMAIL_TO,
   hasUploadedInvoice,
   invoiceStatusLabel,
-  isInvoiceNotUploadedStatus,
+  isExcludedFromMissingInvoiceEmail,
   isTestCustomerOrder,
   MISSING_INVOICE_CREATED_FROM,
   parseInvoiceMeta,
@@ -60,8 +60,16 @@ export function supplierOrderDisplayName(order = {}, profile = null) {
   return name || code || "Unknown salesman";
 }
 
+/**
+ * Older submitted orders stay on the daily confirmation until billing settles.
+ * Open chase queues (Pending for approval / invoice creation / credit /
+ * overdue / salesman / quotation) count as awaiting — not only blank or
+ * legacy "Invoice not uploaded". Settled statuses (Invoice made, Rejected,
+ * stock unavailable, waiting stock transfer) drop off.
+ */
 export function isAwaitingBillingUpdate(meta) {
-  return isInvoiceNotUploadedStatus(meta) && !hasUploadedInvoice(meta);
+  if (hasUploadedInvoice(meta)) return false;
+  return !isExcludedFromMissingInvoiceEmail(meta);
 }
 
 export function orderRaisedAtMs(order = {}) {

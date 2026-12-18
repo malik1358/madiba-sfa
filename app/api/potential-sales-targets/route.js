@@ -4,6 +4,7 @@ import {
   isPotentialSalesTarget,
   potentialSalesTargetMatchesSalesman,
   potentialSalesTargetMonthKeys,
+  potentialSalesTargetLastVisitDate,
   potentialSalesTargetSalesmanCode,
   potentialSalesTargetVisitedWithinDays,
 } from "../../lib/potentialSalesTargets.js";
@@ -135,7 +136,7 @@ export async function GET(request) {
       records: scopedRecords,
       todayKey,
       includeBrowserDetails: true,
-      profiles: allowedProfiles,
+      profiles: allProfiles,
     });
     const eligibleTargets = targets
       .filter((row) => isPotentialSalesTarget(row, { todayKey }))
@@ -169,7 +170,7 @@ export async function GET(request) {
           ...row,
           salesman_code: salesmanCode,
           salesman_name: String(salesman?.salesman_name || row.salesman_name || salesmanCode || "").trim(),
-          last_visit_date_by_salesman: row.last_visit_by_salesman?.[normalizeCode(salesmanCode)] || "",
+          last_visit_date_by_salesman: potentialSalesTargetLastVisitDate(row),
         };
       });
     const monthKeys = potentialSalesTargetMonthKeys(todayKey);

@@ -72,7 +72,6 @@ export function buildPotentialSalesTargetsSection({
     .filter((row) => !potentialSalesTargetVisitedWithinDays(row, {
       todayKey,
       days: visitGapDays,
-      salesmanCode: potentialSalesTargetSalesmanCode(row),
     }))
     .sort((left, right) => (Number(right.potential_sale_expected) || 0) - (Number(left.potential_sale_expected) || 0)
       || String(left.last_invoice_date || left.latest_transaction_date)
@@ -83,9 +82,7 @@ export function buildPotentialSalesTargetsSection({
   const headers = ["Customer Code", "Customer", "City / Area", "Last Visit Date", "Last Invoice", "Days Since Invoice", "Outstanding (SAR)", "Potential Sale Expected (SAR)"];
   const values = (row) => {
     const date = parseOutstandingSheetDate(row.last_invoice_date || row.latest_transaction_date);
-    const lastVisit = parseOutstandingSheetDate(
-      row.last_visit_by_salesman?.[potentialSalesTargetSalesmanCode(row)],
-    ) || "-";
+    const lastVisit = potentialSalesTargetLastVisitDate(row) || "-";
     const days = daysSincePotentialSalesTargetInvoice(row, todayKey);
     const potentialSaleExpected = Number(row.potential_sale_expected) || 0;
     return [row.customer_code, row.customer_name, [row.city, row.area].filter(Boolean).join(" / ") || "-", lastVisit, date, days, money(row.total_outstanding), money(potentialSaleExpected)];
@@ -219,14 +216,20 @@ export function potentialSalesTargetMatchesSalesman(row = {}, salesmanCode = "")
   return potentialSalesTargetSalesmanCode(row) === selected;
 }
 
+export function potentialSalesTargetLastVisitDate(row = {}) {
+  return Object.values(row.last_visit_by_salesman || {})
+    .map((value) => parseOutstandingSheetDate(value))
+    .filter(Boolean)
+    .sort()
+    .at(-1) || "";
+}
+
 export function potentialSalesTargetVisitedWithinDays(row = {}, {
   todayKey = getKsaDateString(),
   days = 8,
-  salesmanCode = potentialSalesTargetSalesmanCode(row),
 } = {}) {
-  const selected = String(salesmanCode || "").trim().toUpperCase().replace(/\s+/g, " ");
-  const lastVisitDate = parseOutstandingSheetDate(row.last_visit_by_salesman?.[selected]);
-  if (!selected || !lastVisitDate) return false;
+  const lastVisitDate = potentialSalesTargetLastVisitDate(row);
+  if (!lastVisitDate) return false;
   const cutoff = addKsaCalendarDays(todayKey, -Math.max(0, Number(days) || 0));
   return lastVisitDate >= cutoff && lastVisitDate <= todayKey;
 }
@@ -267,7 +270,8 @@ export function buildPotentialSalesTargetLastVisitMap({ customers = [], collecti
   const latest = new Map();
   const remember = (customerCode, userId, dateValue, location) => {
     const customer = potentialTargetAccountCode(customerCode);
-    const salesman = salesmanByUserId.get(String(userId || "")) || "";
+    const knownSalesman = salesmanByUserId.get(String(userId || "")) || "";
+    const salesman = knownSalesman || (userId ? `USER ${userId}` : "");
     const date = parseOutstandingSheetDate(dateValue);
     if (!customer || !salesman || !date) return;
     const master = customerByCode.get(customer);

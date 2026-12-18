@@ -33,6 +33,7 @@ const potentialSalesTargetsRoute = readFileSync(
 test("potential target API builds salesman options from the loaded allProfiles variable", () => {
   assert.match(potentialSalesTargetsRoute, /const \[allProfiles, records\] = await Promise\.all\(/);
   assert.match(potentialSalesTargetsRoute, /salesmanOptionsForTargets\(\s*eligibleTargets,\s*allProfiles,/);
+  assert.match(potentialSalesTargetsRoute, /profiles:\s*allProfiles/);
   assert.doesNotMatch(potentialSalesTargetsRoute, /salesmanOptionsForTargets\(\s*eligibleTargets,\s*profiles,/);
 });
 
@@ -145,6 +146,11 @@ test("potential target email section omits visits within the last eight KSA days
   assert.equal(neverVisited.customerCount, 1);
   assert.match(older.text, /OLDER/);
   assert.match(neverVisited.text, /NEVER/);
+  const visitedBySomeoneElse = buildPotentialSalesTargetsSection({
+    todayKey,
+    rows: [{ ...base, customer_code: "OTHER", last_visit_by_salesman: { SM003: "2026-10-12" } }],
+  });
+  assert.equal(visitedBySomeoneElse.customerCount, 0);
 });
 
 test("expected sale uses the recent three-month peak then falls back to six completed months", () => {
@@ -457,24 +463,27 @@ test("last visit dates are keyed by customer and the visiting salesman's profile
   assert.equal(potentialSalesTargetMatchesSalesman({ salesman_code: "SM002" }, "SM001"), false);
 });
 
-test("standalone targets exclude visits today through eight days ago by the same salesman", () => {
+test("standalone targets exclude a visit by anyone today through eight days ago", () => {
   const row = {
-    salesman_code: "SM001",
+    salesman_code: "MOHOMED SABRY",
     last_visit_by_salesman: {
-      SM001: "2026-10-01",
+      SM003: "2026-10-01",
       SM002: "2026-10-09",
     },
   };
   assert.equal(potentialSalesTargetVisitedWithinDays(row, { todayKey: "2026-10-09" }), true);
   assert.equal(potentialSalesTargetVisitedWithinDays({
-    ...row,
-    last_visit_by_salesman: { ...row.last_visit_by_salesman, SM001: "2026-09-30" },
+    salesman_code: "MOHOMED SABRY",
+    last_visit_by_salesman: { SM003: "2026-09-30" },
   }, { todayKey: "2026-10-09" }), false);
-  assert.equal(potentialSalesTargetVisitedWithinDays(row, { todayKey: "2026-10-09", salesmanCode: "SM002" }), true);
   assert.equal(potentialSalesTargetVisitedWithinDays({
     salesman_code: "SM001",
-    last_visit_by_salesman: { SM001: "2026-10-09" },
-  }, { todayKey: "2026-10-09", salesmanCode: "SM002" }), false);
+    last_visit_by_salesman: { SM002: "2026-10-09" },
+  }, { todayKey: "2026-10-09" }), true);
+  assert.equal(potentialSalesTargetVisitedWithinDays({
+    salesman_code: "SM001",
+    last_visit_by_salesman: {},
+  }, { todayKey: "2026-10-09" }), false);
 });
 
 test("standalone target last visits ignore GPS-confirmed FAR visits and retain near visits", () => {
@@ -502,6 +511,56 @@ test("standalone target last visits ignore GPS-confirmed FAR visits and retain n
   assert.equal(dates.has("2001::SM001"), false);
   assert.equal(dates.get("2002::SM001"), "2026-10-03");
   assert.equal(dates.get("2003::SM001"), "2026-10-04");
+});
+
+test("a visit saved under a different login code still drops the customer", async () => {
+  const dataByTable = {
+    customers: [{
+      customer_code: "1709",
+      customer_name: "Metro Prices for Luxury Goods Establishment",
+      current_salesman_code: "MOHOMED SABRY",
+      is_active: true,
+      latest_transaction_date: "2026-11-18",
+      latitude: 24.548191,
+      longitude: 46.513925,
+    }],
+    active_sales: [],
+    collection_visits: [],
+    daily_activity_logs: [{
+      user_id: "sabry",
+      entry_type: "VISIT_REPORT",
+      created_at: "2026-12-14T18:26:34.583Z",
+      note: JSON.stringify({
+        customer_code: "1709",
+        captured_at: "2026-12-14T18:26:34.583Z",
+        location: { latitude: 24.548278, longitude: 46.513879 },
+      }),
+    }],
+  };
+  const admin = { from(table) {
+    const query = {
+      select() { return this; }, eq() { return this; }, gt() { return this; }, lte() { return this; },
+      in() { return this; }, order() { return this; }, gte() { return this; }, lt() { return this; },
+      async range() { return { data: dataByTable[table] || [], error: null }; },
+    };
+    return query;
+  } };
+  const rows = await loadPotentialSalesTargetCustomers(admin, {
+    records: [{
+      customer_code: "1709",
+      invoices: [{ pending_amount: 1055.7, invoice_date: "2026-11-18" }],
+    }],
+    todayKey: "2026-12-16",
+    includeVisitDetails: true,
+    profiles: [
+      { id: "ghost", salesman_code: "MOHOMED SABRY", salesman_name: "MOHOMED SABRY", is_active: false },
+      { id: "sabry", salesman_code: "SM003", salesman_name: "mohomed sabry" },
+    ],
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].last_visit_by_salesman.SM003, "2026-12-14");
+  const section = buildPotentialSalesTargetsSection({ rows, todayKey: "2026-12-16" });
+  assert.equal(section.customerCount, 0);
 });
 
 test("full potential target digest separates every salesman and their customer rows", () => {

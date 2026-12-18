@@ -18,6 +18,22 @@ function dateOnly(value) {
   return parseOutstandingSheetDate(value) || String(value || "").slice(0, 10);
 }
 
+function visitsByCustomer(lastVisitDates) {
+  const byCustomer = new Map();
+  for (const [key, date] of lastVisitDates) {
+    if (!date) continue;
+    const splitAt = String(key).lastIndexOf("::");
+    if (splitAt <= 0) continue;
+    const code = String(key).slice(0, splitAt);
+    const salesman = String(key).slice(splitAt + 2);
+    if (!code || !salesman) continue;
+    const visits = byCustomer.get(code) || {};
+    visits[salesman] = date;
+    byCustomer.set(code, visits);
+  }
+  return byCustomer;
+}
+
 async function loadSubmittedOrderDates(admin, customerCodes) {
   const latestByCode = new Map();
   const queryCodes = [...new Set(customerCodes.flatMap(promoterCoverageCustomerCodeVariants))];
@@ -91,21 +107,16 @@ async function loadBrowserVisitData(admin, customers, profiles = []) {
   }
 
   const activityLogs = [];
-  const maxActivityRows = 50000;
-  const actorIds = [...new Set((profiles || []).map((profile) => String(profile.id || "")).filter(Boolean))];
-  for (let start = 0; start < actorIds.length && activityLogs.length < maxActivityRows; start += 100) {
-    const actorBatch = actorIds.slice(start, start + 100);
-    for (let offset = 0; offset < maxActivityRows - activityLogs.length; offset += PAGE_SIZE) {
-      const { data, error } = await admin.from("daily_activity_logs")
-        .select("user_id,entry_type,note,created_at")
-        .in("user_id", actorBatch)
-        .in("entry_type", ["VISIT_REPORT", "PROSPECT_FOLLOW_UP"])
-        .order("created_at", { ascending: false })
-        .range(offset, Math.min(offset + PAGE_SIZE, maxActivityRows - activityLogs.length) - 1);
-      if (error) throw error;
-      activityLogs.push(...(data || []));
-      if ((data || []).length < PAGE_SIZE) break;
-    }
+  const maxActivityRows = 20000;
+  for (let offset = 0; offset < maxActivityRows; offset += PAGE_SIZE) {
+    const { data, error } = await admin.from("daily_activity_logs")
+      .select("user_id,entry_type,note,created_at")
+      .in("entry_type", ["VISIT_REPORT", "PROSPECT_FOLLOW_UP"])
+      .order("created_at", { ascending: false })
+      .range(offset, Math.min(offset + PAGE_SIZE, maxActivityRows) - 1);
+    if (error) throw error;
+    activityLogs.push(...(data || []));
+    if ((data || []).length < PAGE_SIZE) break;
   }
 
   return buildPotentialSalesTargetLastVisitMap({ customers, collectionVisits, activityLogs, profiles });
@@ -185,6 +196,7 @@ export async function loadPotentialSalesTargetCustomers(admin, {
     String(profile.salesman_code || "").trim().toUpperCase().replace(/\s+/g, " "),
     profile,
   ]));
+  const visitsForCode = visitsByCustomer(lastVisitDates);
 
   return candidates.map((customer) => {
     const code = potentialTargetAccountCode(customer.customer_code);
@@ -202,9 +214,7 @@ export async function loadPotentialSalesTargetCustomers(admin, {
     const invoiceDate = dates.at(-1) || "";
     const orderDate = submittedOrderDates.get(code) || "";
     const salesByMonth = expectedSaleMonthlySales.get(code) || {};
-    const visitBySalesman = salesmanCode
-      ? { [salesmanCode]: lastVisitDates.get(`${code}::${salesmanCode}`) || "" }
-      : {};
+    const visitBySalesman = visitsForCode.get(code) || {};
     return {
       ...record,
       ...customer,

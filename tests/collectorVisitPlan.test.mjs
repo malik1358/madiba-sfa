@@ -173,7 +173,10 @@ test("one invoice above 60 days keeps every outstanding invoice on the customer"
   assert.ok(summary.over60 >= 500);
   assert.equal(summary.total, 625);
   assert.ok(summary.invoices[0].overdueDays > 60);
-  assert.ok(invoiceOverdueDays({ due_date: "2026-09-01" }, "2026-12-13") > 60);
+  assert.equal(
+    invoiceOverdueDays({ invoice_date: "2026-10-06", due_date: "2026-11-05" }, "2026-12-17"),
+    72,
+  );
 });
 
 test("61-90 alone is off the collector list and an old over-60 cycle is rebuilt", () => {

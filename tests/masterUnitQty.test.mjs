@@ -16,6 +16,7 @@ import {
   parsePackingMasterConv,
   pickOrderUnit,
   stepOrderQtyInUnit,
+  canonicalizeMasterUnitOrientation,
   toMasterStockQty,
   unitsMatch,
 } from "../app/lib/masterUnitQty.js";
@@ -29,6 +30,17 @@ test("unitsMatch treats carton aliases as equal", () => {
   assert.equal(unitsMatch("Ctn", "CTN"), true);
   assert.equal(unitsMatch("Ctn", "carton"), true);
   assert.equal(unitsMatch("RM", "Ctn"), false);
+});
+
+test("canonicalizeMasterUnitOrientation flips inverted RIM/Ctn pairs", () => {
+  assert.deepEqual(
+    canonicalizeMasterUnitOrientation({ masterUom: "RIM", baseUom: "Ctn", conv: 5 }),
+    { masterUom: "Ctn", baseUom: "RIM", conv: 5 },
+  );
+  assert.deepEqual(
+    canonicalizeMasterUnitOrientation({ masterUom: "Ctn", baseUom: "RM", conv: 5 }),
+    { masterUom: "Ctn", baseUom: "RM", conv: 5 },
+  );
 });
 
 test("toMasterStockQty converts base stock to master with 0 decimals", () => {
@@ -73,6 +85,20 @@ test("buildMasterUnitConvMap prefers multi-unit conversion rows", () => {
   ]);
   assert.equal(map.A000057.conv, 5);
   assert.equal(map.A000057.masterUom, "Ctn");
+});
+
+test("buildMasterUnitConvMap canonicalizes inverted paper RIM/Ctn rows", () => {
+  const map = buildMasterUnitConvMap([
+    {
+      tally_item_code: "A003234",
+      tally_alt_uom: "RIM",
+      tally_base_uom: "Ctn",
+      tally_master_unit_conv: 5,
+    },
+  ]);
+  assert.equal(map.A003234.masterUom, "Ctn");
+  assert.equal(map.A003234.baseUom, "RIM");
+  assert.equal(map.A003234.conv, 5);
 });
 
 test("parsePackingMasterConv reads CTN OF N Pack OF M PC", () => {

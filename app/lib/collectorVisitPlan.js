@@ -101,16 +101,17 @@ export function collectorVisitBranch(salesman, city = "") {
   return "riyadh";
 }
 
+/** Days from the invoice date to the plan date. The due date is not used. */
 export function invoiceOverdueDays(invoice, asOfDate) {
+  const invoiceDate = String(invoice?.invoice_date || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
+    const age = ksaDateDiffDays(asOfDate, invoiceDate);
+    if (age != null) return age;
+  }
   const due = String(invoice?.due_date || "").slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
     const days = ksaDateDiffDays(asOfDate, due);
     if (days != null) return days;
-  }
-  const invoiceDate = String(invoice?.invoice_date || "").slice(0, 10);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
-    const age = ksaDateDiffDays(asOfDate, invoiceDate);
-    if (age != null) return age - 30;
   }
   return Number(invoice?.overdue_days) || 0;
 }
@@ -717,7 +718,7 @@ export function countsTowardCollectorMinimum(customer, minimum = COLLECTOR_VISIT
   return Number(customer?.over90) >= minimum;
 }
 
-/** Days past the due date on the open invoices, same figure as the plan's Days column. */
+/** Days from the invoice date on the open invoices, same figure as the plan's Days column. */
 export function oldestCollectorInvoiceDays(customer) {
   return (customer?.invoices || []).reduce((max, invoice) => {
     const days = Number(invoice?.overdueDays);
@@ -725,11 +726,7 @@ export function oldestCollectorInvoiceDays(customer) {
   }, 0);
 }
 
-/**
- * Short-morning fill. The aging file's 61-90 bucket is invoice age, so a bill
- * 72 days old can sit there while it is only 42 days past due. The Days column
- * is days past due, and that is what decides this fill.
- */
+/** Short-morning fill. More than 60 days from the invoice date, and nothing above 90. */
 export function qualifiesForCollectorOver60Fill(customer) {
   if (Number(customer?.over90) > 0) return false;
   return oldestCollectorInvoiceDays(customer) > 60;
@@ -761,9 +758,8 @@ function takeDueCustomers(stops, candidates, claimed, visitDate, compare, accept
  * higher. A shorter morning borrows the nearest unused customer whose above-90
  * balance is SAR 1,000 or more. If the visit list is still under 13, it adds
  * the nearest due customers whose oldest open invoice is more than 60 days
- * past due and who have nothing above 90 days. A 61-90 aging-file bucket is
- * not enough when that bill is still 60 days past due or less.
- * Customers at 60 days past due or below stay off.
+ * from its invoice date and who have nothing above 90 days.
+ * Customers at 60 days from the invoice date or below stay off.
  */
 export function planCollectorDays({
   days,
@@ -904,7 +900,7 @@ export function buildCollectorVisitPlanEmail({
         Outstanding <strong>SAR ${money(stop.total)}</strong>,
         of which above 90 days <strong>SAR ${money(stop.over90)}</strong>
         (61–90 ${money(stop.bucket6190)}, 91–120 ${money(stop.bucket91120)}, above 120 ${money(stop.bucket120)})${far}
-        ${stop.addedReason === "over60" ? "<br>Oldest open invoice is more than 60 days past due, added because this morning still had fewer than 13 visits." : ""}
+        ${stop.addedReason === "over60" ? "<br>Oldest open invoice is more than 60 days from its invoice date, added because this morning still had fewer than 13 visits." : ""}
         ${stop.addedReason === "over90" || (stop.added && stop.addedReason !== "over60") ? "<br>Above 90 days of at least SAR 1,000, brought from another area so this morning has 13 such visits." : ""}
       </p>
       <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
@@ -912,7 +908,7 @@ export function buildCollectorVisitPlanEmail({
           <tr style="background:#0f4c5c;color:#fff;">
             <th style="padding:6px 8px;text-align:left;">Invoice</th>
             <th style="padding:6px 8px;text-align:left;">Date</th>
-            <th style="padding:6px 8px;text-align:right;">Days over</th>
+            <th style="padding:6px 8px;text-align:right;">Days from invoice</th>
             <th style="padding:6px 8px;text-align:right;">Outstanding</th>
           </tr>
         </thead>
@@ -932,7 +928,7 @@ export function buildCollectorVisitPlanEmail({
     : "";
   const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
     <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
-    <p>The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, even if the total outstanding is higher, but it does not count toward the 13. Nearby zones are used until there are 13 of SAR 1,000 or more above 90 days. If the list is still under 13 visits, customers whose oldest open invoice is more than 60 days past due are added until it reaches 13. A 61-90 aging-file balance that is not yet 60 days past due stays off. People seen or collected in the last 7 days wait. The longest wait is first.</p>
+    <p>The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, even if the total outstanding is higher, but it does not count toward the 13. Nearby zones are used until there are 13 of SAR 1,000 or more above 90 days. If the list is still under 13 visits, customers whose oldest open invoice is more than 60 days from its invoice date are added until it reaches 13. Days are counted from the invoice date, not the due date. People seen or collected in the last 7 days wait. The longest wait is first.</p>
     <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
       <thead>
@@ -955,7 +951,7 @@ export function buildCollectorVisitPlanEmail({
       const invoices = (stop.invoices || []).map((invoice) => (
         `  ${invoice.refNo || "—"} ${invoice.invoiceDate || ""} ${invoice.overdueDays} days SAR ${money(invoice.pending)}`
       )).join("\n");
-      const fill = stop.addedReason === "over60" ? " | more than 60 days past due, added because this morning was under 13" : "";
+      const fill = stop.addedReason === "over60" ? " | more than 60 days from the invoice date, added because this morning was under 13" : "";
       return `${index + 1}. ${stop.code} ${stop.name || ""} | SAR ${money(stop.total)} | above 90 SAR ${money(stop.over90)}${fill}\n${invoices}`;
     }),
     heldLines.length ? `Not tomorrow:\n${heldLines.join("\n")}` : "",

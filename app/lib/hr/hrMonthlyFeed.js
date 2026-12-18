@@ -98,6 +98,17 @@ export function canPrefillHrPayrollMonth(month, today = getKsaDateString()) {
   return { ok: true, reason: "", ...period, today: asOf };
 }
 
+/**
+ * Payroll-cycle dates used for average working hours.
+ * A future cycle is empty. An open cycle stops at today so later days are not zeros.
+ */
+export function hrPayrollDatesThroughToday(month, today = getKsaDateString()) {
+  const { fromDate, toDate } = hrPayrollPeriodForMonth(month);
+  const asOf = String(today || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || asOf < fromDate) return [];
+  return listHrPayrollPeriodDates(fromDate, asOf < toDate ? asOf : toDate);
+}
+
 /** Every KSA calendar date from fromDate to toDate inclusive. */
 export function listHrPayrollPeriodDates(fromDate, toDate) {
   const start = String(fromDate || "").trim().slice(0, 10);

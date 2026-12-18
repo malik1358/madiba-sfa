@@ -188,7 +188,7 @@ Handlers live under `app/api/**/route.js`. Most create a service-role client, ve
 - `/api/mobile-snapshot`, `/api/offline-data-version`, `/api/push-tokens`
 - `/api/app-config`, `/api/build-info`, `/api/user-activity`
 - `/api/working-hours` — attendance columns plus daily salesman working hours from near-visit lunch segments; the daily salesman resume reuses this report calculation
-- `/api/monthly-attendance` — one salesman or collector for a KSA month (through today when the month is current). Salesmen and collectors see themselves. Admin, manager, invoice-maker, and report-user pick one salesman or collector. No migration.
+- `/api/monthly-attendance` — one salesman or collector for a KSA month (through today when the month is current). Salesmen and collectors see themselves. Admin, manager, invoice-maker, and report-user pick one salesman or collector. Fridays and completed days when no salesman or collector worked are left out of this screen. HR prefill still receives every non-Friday day. No migration.
 - `/api/daily-visit-report`, `/api/daily-visit-report/email`, `/api/inactivity-email-log` — browser GET access is management-report roles and collectors for all users, or a salesman reporting-chain head for self plus nested subordinates (`resolveVisitReportAudience` / `resolveSubordinateUserIds`). The email cycle also appends each salesman's open Potential Bad Debts table (legal transfers omitted) using `loadDebtReports`, carried into boss/company digests with that salesman's report.
 
 **Cron** (`app/api/cron/*`, auth via `CRON_SECRET`)
@@ -224,7 +224,7 @@ Hierarchy is not a table. Each auth user’s `user_metadata` / `app_metadata` ma
 
 ## Sales scope
 
-`GET /api/user/sales-scope` (and `app/lib/salesScope.js`) builds the list of salesman codes a user may see, plus `sharedCustomerCodes` from `customer_shares` for the caller. `resolveSalesScopeForUserId` is wrapped in a 60s in-process TTL + in-flight coalesce (`app/lib/salesScopeResolveCache.js`) so typeahead and concurrent API calls on a warm instance do not re-run Auth `listUsers` and the full profile hierarchy every time. Auth metadata contributes only self identity (`authSalesmanCodeCandidates`); `head_salesman_*` is the boss and is not added to `visibleSalesmanCodes` (promoters still see their head via the peer/members branch). Downstream routes call helpers such as `ensureCustomerVisibleToScope` (`app/lib/customerAccess.js`). A customer is visible when any of these is true:
+`GET /api/user/sales-scope` (and `app/lib/salesScope.js`) builds the list of salesman codes a user may see, plus `sharedCustomerCodes` from `customer_shares` for the caller. `resolveSalesScopeForUserId` is wrapped in a 60s in-process TTL + in-flight coalesce (`app/lib/salesScopeResolveCache.js`) so typeahead and concurrent API calls on a warm instance do not re-run Auth `listUsers` and the full profile hierarchy every time. Auth metadata contributes only self identity (`authSalesmanCodeCandidates`); `head_salesman_*` is the boss and is not added to `visibleSalesmanCodes` (promoters still see their head via the peer/members branch). Optional email→profile fuzzy codes (`fuzzyMatchedProfileCodes` in `mutualSalesmanGroups.js`) require a local-part of at least 4 characters and exact/prefix identity only — short substring includes must not expand one salesman into peers’ books. Downstream routes call helpers such as `ensureCustomerVisibleToScope` (`app/lib/customerAccess.js`). A customer is visible when any of these is true:
 
 - The caller has all-access (admin/manager paths inside the scope builder).
 - `current_salesman_code` or `previous_salesman_code` matches the scope (assignment helpers).
@@ -232,6 +232,8 @@ Hierarchy is not a table. Each auth user’s `user_metadata` / `app_metadata` ma
 - The customer appears on `active_sales` for a visible salesman.
 - The customer appears on the outstanding dataset for a visible salesman.
 - The code is a prospect owned by a visible salesman.
+
+Field list screens (My Sales Invoices, outstanding summary, receipts by customer, customer lookup by mobile, customer documents, promoter coverage) must filter to `visibleSalesmanCodes` / `ensureCustomerVisibleToScope`. `hasAllAccess` lets company-wide roles request any code; the default unfiltered dump is only when the scope has no team code list. Invoice-maker / Soyeb keep team-sized `visibleSalesmanCodes` and must not receive a company-wide invoice dump by default. Customer History must not grant access from an unscoped `sales_raw` existence check.
 
 Outstanding salesman cells often use a staff-code prefix (`ST107 Mr Belal`). Scope matching strips `ST`/`SM`/`CL`/… prefixes and token-matches the person name so profile code `BELAL` still owns that book. Payment Collections also treats a master-owned customer as in-scope when the upload salesman is that same person, even if invoice-salesman preference would otherwise hide the master owner. `/api/customers/lookup?code=` passes `sharedCustomerCodes` like the `q=` search path.
 
@@ -333,7 +335,7 @@ Vercel deploys production from `main` only (`vercel.json` `git.deploymentEnabled
 ## HR Management
 
 - Pure helpers in `app/lib/hr/`: `hrAccess.js` (gates), `hrEmployees.js` (validation/row mapping), `hrMonthlyFeed.js` (totals, import parsing, attendance ledger, payroll summaries), `hrLeave.js`, `hrServer.js` (service-role auth + loaders + attendance prefill via `monthlyAttendanceReportServer.js`), `hrClient.js` (authed fetch, xlsx template/read in the browser).
-- Routes: `/api/hr/employees` (GET/POST/PUT), `/api/hr/monthly` (GET; POST actions `save|import|prefill|finalize|reopen`), `/api/hr/leave` (GET/POST/PUT/DELETE), `/api/hr/payroll-summary` (GET). Each verifies the bearer token, loads the profile, then `checkHrAccess(role, "read"|"write"|"payroll")`. Missing tables return 503 `migrationRequired`.
+- Routes: `/api/hr/employees` (GET/POST/PUT), `/api/hr/monthly` (GET; POST actions `save|import|prefill|finalize|reopen`), `/api/hr/leave` (GET/POST/PUT/DELETE), `/api/hr/payroll-summary` (GET). Each verifies the bearer token, loads the profile, then `checkHrAccess(role, "read"|"write"|"payroll")`. Missing tables return 503 `migrationRequired`. `GET /api/hr/monthly` also returns `averageWorkingHours` (`employeeId`, `minutes`, `dayCount`) for linked salesman and collector logins over the 26–25 cycle through today. A failure there is `averageWorkingHoursError` and does not block the payroll rows. No migration.
 - Excel import: the browser parses the sheet with `xlsx` and posts header-keyed rows; the server re-parses with `parseHrMonthlyImportRows` (server is authoritative).
 - Pages `app/management/hr-{employees,monthly,leave,payroll-summary}` use `ExportableTable` + `BiExcelHead`/`useBiExcelFilters`, Total footers, and up/down/current cell classes. Nav group `hr` sits before `admin`; module keys `hrEmployees`, `hrMonthly`, `hrLeave`, `hrPayrollSummary`.
 

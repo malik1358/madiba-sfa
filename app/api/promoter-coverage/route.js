@@ -10,7 +10,9 @@ import { isCreditNoteTransaction } from "../../lib/paymentBehavior.js";
 import { OUTSTANDING_DATASET_KEY, resolveOutstandingCustomerOwnership } from "../../lib/outstanding.js";
 import { buildSalesmanScopeMatchers } from "../../lib/mutualSalesmanGroups.js";
 import { resolvePeersUnderSameHeadUserIds } from "../../lib/salesHierarchy.js";
+import { canViewManagementReports } from "../../lib/moduleAccess.js";
 import { getKsaDateString, ksaDayBounds } from "../../lib/workdayActivity.js";
+import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -29,6 +31,39 @@ function escapeIlikePattern(value) {
 
 function isPromoter(role) {
   return ["product-promoter", "product_promoter"].includes(String(role || "").trim().toLowerCase());
+}
+
+function viewerOwnsPromoterHead(viewerProfile, promoterAuthUser, visibleSalesmanCodes = []) {
+  const metadata = promoterAuthUser?.user_metadata || promoterAuthUser?.app_metadata || {};
+  const headCode = normalizeCode(metadata.head_salesman_code);
+  const headName = normalizeCode(metadata.head_salesman_name);
+  const visible = new Set((visibleSalesmanCodes || []).map(normalizeCode).filter(Boolean));
+  if (headCode && visible.has(headCode)) return true;
+  if (headName && visible.has(headName)) return true;
+  const viewerKeys = new Set([
+    normalizeCode(viewerProfile?.salesman_code),
+    normalizeCode(viewerProfile?.salesman_name),
+  ].filter(Boolean));
+  return (headCode && viewerKeys.has(headCode)) || (headName && viewerKeys.has(headName));
+}
+
+function filterAllowedPromoters({
+  viewerProfile,
+  viewerUserId,
+  promoterProfiles,
+  authUsers,
+  visibleSalesmanCodes,
+}) {
+  if (canViewManagementReports(viewerProfile?.role)) {
+    return promoterProfiles;
+  }
+  if (isPromoter(viewerProfile?.role)) {
+    return promoterProfiles.filter((candidate) => candidate.id === viewerUserId);
+  }
+  const authById = new Map((authUsers || []).map((entry) => [entry.id, entry]));
+  return promoterProfiles.filter((candidate) => (
+    viewerOwnsPromoterHead(viewerProfile, authById.get(candidate.id), visibleSalesmanCodes)
+  ));
 }
 
 function shiftMonth(monthKey, offset) {
@@ -188,7 +223,16 @@ export async function GET(request) {
 
     const profiles = profilesResult.data || [];
     const authUsers = usersResult.data?.users || [];
-    const promoterProfiles = profiles.filter((candidate) => isPromoter(candidate.role));
+    const salesScope = canViewManagementReports(profile.role)
+      ? { hasAllAccess: true, visibleSalesmanCodes: [] }
+      : await resolveSalesScopeForUserId(admin, user.id);
+    const promoterProfiles = filterAllowedPromoters({
+      viewerProfile: profile,
+      viewerUserId: user.id,
+      promoterProfiles: profiles.filter((candidate) => isPromoter(candidate.role)),
+      authUsers,
+      visibleSalesmanCodes: salesScope.visibleSalesmanCodes || [],
+    });
     const promoterOptions = promoterProfiles.map((candidate) => ({
       userId: candidate.id,
       salesmanCode: String(candidate.salesman_code || "").trim(),
@@ -208,7 +252,12 @@ export async function GET(request) {
 
     const promoterProfile = promoterProfiles.find((candidate) => candidate.id === selectedPromoterId);
     if (!promoterProfile) {
-      return Response.json({ success: false, error: "Select a valid product promoter." }, { status: 400 });
+      return Response.json({
+        success: false,
+        error: requestedPromoterId
+          ? "You do not have access to that product promoter."
+          : "Select a valid product promoter.",
+      }, { status: requestedPromoterId ? 403 : 400 });
     }
     const promoterAuthUser = authUsers.find((candidate) => candidate.id === selectedPromoterId);
     if (!promoterAuthUser) {

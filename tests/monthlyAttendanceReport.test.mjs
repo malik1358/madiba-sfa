@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import {
   averageMonthlyAttendance,
   averageMonthlyAttendanceRows,
+  averageWorkingHoursFromDayRows,
   isKsaFriday,
+  resolveCompanyIdleDates,
   ksaWeekdayName,
   buildMonthlyAttendanceDayRow,
   buildMonthlyAttendanceReport,
@@ -143,6 +145,45 @@ test("average is the total divided by every listed day, including zeros", () => 
   });
 });
 
+test("Fridays and company-wide idle days are left out of the month", () => {
+  const dates = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"];
+  assert.deepEqual(
+    resolveCompanyIdleDates(dates, ["2026-10-01", "2026-10-03"], "2026-10-05"),
+    ["2026-10-04"],
+  );
+  assert.deepEqual(resolveCompanyIdleDates(dates, [], "2026-10-05"), []);
+  assert.deepEqual(
+    resolveCompanyIdleDates(dates, ["2026-10-01"], "2026-10-04"),
+    ["2026-10-03"],
+  );
+
+  const report = buildMonthlyAttendanceReport({
+    month: "2026-10",
+    dates,
+    companyIdleDates: ["2026-10-04"],
+    excludeHolidays: true,
+    entriesByDate: {
+      "2026-10-01": [
+        { savedAt: "2026-10-01T05:00:00.000Z", transactionType: "MORNING_ATTENDANCE" },
+        { savedAt: "2026-10-01T06:00:00.000Z", transactionType: "VISIT_REPORT", customerCode: "C1", isFarFromCustomer: false },
+        { savedAt: "2026-10-01T07:00:00.000Z", transactionType: "VISIT_REPORT", customerCode: "C3", isFarFromCustomer: false },
+      ],
+      "2026-10-02": [
+        { savedAt: "2026-10-02T05:00:00.000Z", transactionType: "MORNING_ATTENDANCE" },
+        { savedAt: "2026-10-02T06:00:00.000Z", transactionType: "VISIT_REPORT", customerCode: "C2", isFarFromCustomer: false },
+        { savedAt: "2026-10-02T08:00:00.000Z", transactionType: "VISIT_REPORT", customerCode: "C4", isFarFromCustomer: false },
+      ],
+    },
+  });
+
+  assert.deepEqual(report.rows.map((row) => row.date), ["2026-10-01", "2026-10-03"]);
+  assert.equal(report.excludedDays.fridays, 1);
+  assert.equal(report.excludedDays.companyHolidays, 1);
+  assert.equal(report.totals.dayCount, 2);
+  assert.equal(report.totals.totalWorkingMinutes, 60);
+  assert.equal(report.rows[1].workingHoursMinutes, 0);
+});
+
 test("average leaves out KSA Fridays and dates can show the weekday", () => {
   assert.equal(isKsaFriday("2026-10-02"), true);
   assert.equal(isKsaFriday("2026-10-08"), false);
@@ -157,6 +198,23 @@ test("average leaves out KSA Fridays and dates can show the weekday", () => {
   assert.equal(average.customerVisits, 4);
   assert.equal(average.collectionAmount, 100);
   assert.equal(average.orderAmount, 50);
+  const withHoliday = averageMonthlyAttendanceRows([
+    { date: "2026-10-08", workingHoursMinutes: 100, customerVisits: 2, collectionAmount: 0, orderAmount: 0 },
+    { date: "2026-10-04", holiday: true, workingHoursMinutes: 400, customerVisits: 9, collectionAmount: 0, orderAmount: 0 },
+    { date: "2026-10-05", workingHoursMinutes: 300, customerVisits: 8, collectionAmount: 0, orderAmount: 0 },
+  ], { companyIdleDates: ["2026-10-05"] });
+  assert.equal(withHoliday.workingMinutes, 100);
+  assert.equal(withHoliday.customerVisits, 2);
+
+  const hours = averageWorkingHoursFromDayRows([
+    { date: "2026-10-01", workingHoursMinutes: 480 },
+    { date: "2026-10-02", workingHoursMinutes: 900 },
+    { date: "2026-10-03", workingHoursMinutes: 0 },
+    { date: "2026-10-04", workingHoursMinutes: 600 },
+  ], { companyIdleDates: ["2026-10-04"] });
+  assert.equal(hours.dayCount, 2);
+  assert.equal(hours.minutes, 240);
+  assert.deepEqual(averageWorkingHoursFromDayRows([]), { minutes: null, dayCount: 0 });
 });
 
 test("salesmen and collectors can open monthly attendance; promoters cannot", () => {

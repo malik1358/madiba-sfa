@@ -17,12 +17,15 @@ import {
   resolveOutstandingBucketLabels,
   syncOutstandingCustomerFromInvoices,
 } from "../../lib/outstanding";
+import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { filterOutstandingForSalesScope } from "../../lib/businessDashboardAccess.js";
 import { hashOfflineDataContent, publishOfflineDataUpdate } from "../../lib/offlineDataBroadcast.js";
 import { storeUploadedExcel } from "../../lib/uploadFilesStorage.js";
 import { runOutstandingReconcileCycle } from "../../lib/outstandingReconcileEmailServer.js";
 import { rebuildReceivableDaysDataset } from "../../lib/receivableDaysServer.js";
 import { scheduleKpiUploadSummaryEmail } from "../../lib/kpiUploadSummaryEmailServer.js";
 import { shouldRejectOutstandingUpload } from "../../lib/outstandingDatasetGuard.js";
+import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -66,6 +69,8 @@ async function resolveProfile(admin, token) {
   return {
     id: profile.id,
     role: String(profile.role || "").toLowerCase(),
+    salesman_code: profile.salesman_code || "",
+    salesman_name: profile.salesman_name || "",
   };
 }
 
@@ -116,8 +121,16 @@ export async function GET(request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    await resolveProfile(admin, authHeader.replace("Bearer ", ""));
+    const profile = await resolveProfile(admin, authHeader.replace("Bearer ", ""));
     const dataset = await readDataset(admin);
+    const salesScope = await resolveSalesScopeForUserId(admin, profile.id);
+    const scope = withSalesScopeMatchers(salesScope);
+    const scopedDataset = scope.hasAllAccess
+      ? dataset
+      : {
+        ...dataset,
+        rows: filterOutstandingForSalesScope(dataset, scope, { scoped: true }).rows,
+      };
 
     const url = new URL(request.url);
     const customerCode = String(url.searchParams.get("customerCode") || "").trim();
@@ -128,7 +141,7 @@ export async function GET(request) {
 
     // Keep only fields needed by the queue, including its >60-day total.
     if (wantSummary && !customerCode && !customerName) {
-      const customers = (dataset.rows || []).map(buildOutstandingSummaryCustomer);
+      const customers = (scopedDataset.rows || []).map(buildOutstandingSummaryCustomer);
 
       return NextResponse.json({
         success: true,
@@ -137,12 +150,27 @@ export async function GET(request) {
         canDownload: Boolean(String(dataset.filePath || "").trim()),
         bucketLabels: dataset.bucketLabels,
         customers,
-        rowsCount: dataset.rows.length,
+        rowsCount: scopedDataset.rows.length,
       });
     }
 
+    if ((customerCode || customerName) && !scope.hasAllAccess) {
+      const matchedForGate = findOutstandingForCustomer(scopedDataset, customerCode, customerName)
+        || findOutstandingForCustomer(dataset, customerCode, customerName);
+      const gateCode = String(matchedForGate?.customer_code || customerCode || "").trim();
+      if (!gateCode) {
+        return NextResponse.json({ success: false, error: "You do not have access to this customer." }, { status: 403 });
+      }
+      try {
+        await ensureCustomerVisibleToScope(admin, gateCode, scope);
+      } catch (accessError) {
+        const message = String(accessError?.message || "You do not have access to this customer.");
+        return NextResponse.json({ success: false, error: message }, { status: 403 });
+      }
+    }
+
     const matchedCustomer = (customerCode || customerName)
-      ? findOutstandingForCustomer(dataset, customerCode, customerName)
+      ? findOutstandingForCustomer(scopedDataset, customerCode, customerName)
       : null;
     const hasInvoiceRowsInDataset = Array.isArray(dataset.invoices) && dataset.invoices.length > 0;
     // Hydrate from the uploaded workbook so each invoice keeps its Salesman cell,
@@ -170,7 +198,7 @@ export async function GET(request) {
       customer,
       customerInvoices,
       needsInvoiceRowsReupload: !hasInvoiceRowsInDataset,
-      rowsCount: dataset.rows.length,
+      rowsCount: scopedDataset.rows.length,
     });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message || "Unable to load outstanding data." }, { status: 500 });

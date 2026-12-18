@@ -69,6 +69,11 @@ export function resolveInvoiceSalesmanCodes(scope, requestedCode) {
     throw new Error("You do not have access to that salesman's invoices.");
   }
 
+  // Default list always prefers the caller's team codes. `hasAllAccess` only
+  // unlocks an unfiltered company dump when the scope has no team list (true
+  // company-wide roles whose members were expanded into visibleSalesmanCodes
+  // already return that full list here — invoice-maker/Soyeb stay on their team).
+  if (visible.length) return visible;
   if (scope?.hasAllAccess) return null;
   return visible;
 }

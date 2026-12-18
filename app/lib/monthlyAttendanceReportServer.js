@@ -4,8 +4,12 @@ import { formatCollectorDisplayName, parseGpsFromActivityNote } from "./geo.js";
 import { isMissingSchemaColumn } from "./performanceKpis.js";
 import { sumOrderLineValue } from "./collectionDaySummary.js";
 import {
+  averageWorkingHoursFromDayRows,
+  buildMonthlyAttendanceDayRow,
   buildMonthlyAttendanceReport,
+  isKsaFriday,
   isMonthlyAttendanceSubject,
+  resolveCompanyIdleDates,
   resolveMonthlyAttendanceDates,
 } from "./monthlyAttendanceReport.js";
 import { resolveProspectCustomerCode } from "./prospects.js";
@@ -19,6 +23,14 @@ const ACTIVITY_ENTRY_TYPES = [
   "LUNCH_BREAK_OUT",
   "LUNCH_BREAK_IN",
   "END_OF_DAY",
+];
+
+/** Field work that shows the company was open. Lunch or logout alone does not. */
+const COMPANY_WORK_ENTRY_TYPES = [
+  "MORNING_ATTENDANCE",
+  "VISIT_REPORT",
+  "PROSPECT_FOLLOW_UP",
+  "ORDER_SUBMITTED",
 ];
 
 function normalizeCode(value) {
@@ -47,6 +59,23 @@ function chunkList(items, size) {
     chunks.push(items.slice(index, index + size));
   }
   return chunks;
+}
+
+async function fetchPagedForUsers(admin, table, select, userColumn, userIds, applyFilters) {
+  const rows = [];
+  for (const chunk of chunkList(userIds, 8)) {
+    let from = 0;
+    while (from <= 20000) {
+      let query = admin.from(table).select(select).in(userColumn, chunk).range(from, from + 999);
+      query = applyFilters(query);
+      const { data, error } = await query;
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+      from += 1000;
+    }
+  }
+  return rows;
 }
 
 async function fetchPaged(admin, table, select, applyFilters) {
@@ -236,7 +265,80 @@ async function loadCollectionRows(admin, userId, startIso, endIso) {
   }
 }
 
-export async function buildMonthlyAttendanceReportForUser(admin, { userId, month, today = getKsaDateString() } = {}) {
+async function mapPool(items, limit, fn) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await fn(items[index]);
+    }
+  }
+  const workers = Math.min(Math.max(limit, 1), items.length);
+  if (workers > 0) {
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+  }
+  return results;
+}
+
+async function dayHasFieldWork(admin, date, userIds) {
+  const { startIso, endIso } = ksaDayBounds(date);
+  for (const chunk of chunkList(userIds, 80)) {
+    const activity = await admin
+      .from("daily_activity_logs")
+      .select("id")
+      .in("user_id", chunk)
+      .in("entry_type", COMPANY_WORK_ENTRY_TYPES)
+      .gte("created_at", startIso)
+      .lte("created_at", endIso)
+      .limit(1);
+    if (activity.error) {
+      if (isMissingTableError(activity.error)) return false;
+      throw activity.error;
+    }
+    if ((activity.data || []).length > 0) return true;
+
+    const collections = await admin
+      .from("collection_visits")
+      .select("id")
+      .in("created_by", chunk)
+      .gte("saved_at", startIso)
+      .lte("saved_at", endIso)
+      .limit(1);
+    if (collections.error) {
+      if (isMissingTableError(collections.error) || isMissingSchemaColumn(collections.error)) continue;
+      throw collections.error;
+    }
+    if ((collections.data || []).length > 0) return true;
+  }
+  return false;
+}
+
+/** Non-Friday dates before today when no salesman or collector worked. A failed lookup keeps that day. */
+export async function loadCompanyIdleDates(admin, dates = [], today = getKsaDateString()) {
+  const candidates = (dates || []).filter((date) => date < today && !isKsaFriday(date));
+  if (!candidates.length) return [];
+  const subjects = await listMonthlyAttendanceSubjects(admin);
+  const userIds = subjects.map((subject) => subject.userId).filter(Boolean);
+  if (!userIds.length) return [];
+  const checks = await mapPool(candidates, 6, async (date) => {
+    try {
+      return { date, worked: await dayHasFieldWork(admin, date, userIds) };
+    } catch {
+      return { date, worked: true };
+    }
+  });
+  const worked = checks.filter((check) => check.worked).map((check) => check.date);
+  return resolveCompanyIdleDates(dates, worked, today);
+}
+
+export async function buildMonthlyAttendanceReportForUser(admin, {
+  userId,
+  month,
+  today = getKsaDateString(),
+  excludeHolidays = false,
+} = {}) {
   const profile = await loadProfile(admin, userId);
   if (!isMonthlyAttendanceSubject(profile)) {
     throw new Error("Choose a salesman or collector.");
@@ -262,7 +364,7 @@ export async function buildMonthlyAttendanceReportForUser(admin, { userId, month
   const widenedEnd = new Date(endIso);
   widenedEnd.setUTCDate(widenedEnd.getUTCDate() + 1);
 
-  const [activityRows, collectionRows] = await Promise.all([
+  const [activityRows, collectionRows, companyIdleDates] = await Promise.all([
     fetchPaged(
       admin,
       "daily_activity_logs",
@@ -278,6 +380,9 @@ export async function buildMonthlyAttendanceReportForUser(admin, { userId, month
       throw error;
     }),
     loadCollectionRows(admin, userId, startIso, endIso),
+    excludeHolidays
+      ? loadCompanyIdleDates(admin, window.dates, today)
+      : Promise.resolve([]),
   ]);
 
   const activityEntries = (activityRows || [])
@@ -310,7 +415,123 @@ export async function buildMonthlyAttendanceReportForUser(admin, { userId, month
       user: monthlyAttendanceUserSummary(profile),
       dates: window.dates,
       entriesByDate,
+      companyIdleDates,
+      excludeHolidays,
     }),
     throughDate: window.throughDate,
   };
+}
+
+async function loadCollectionRowsForUsers(admin, userIds, startIso, endIso) {
+  const apply = (query) => query
+    .gte("saved_at", startIso)
+    .lte("saved_at", endIso)
+    .order("saved_at", { ascending: true });
+  try {
+    return await fetchPagedForUsers(
+      admin,
+      "collection_visits",
+      "id,customer_code,amount_received,saved_at,latitude,longitude,created_by",
+      "created_by",
+      userIds,
+      apply,
+    );
+  } catch (error) {
+    if (isMissingTableError(error)) return [];
+    if (!isMissingSchemaColumn(error)) throw error;
+  }
+  try {
+    return await fetchPagedForUsers(
+      admin,
+      "collection_visits",
+      "id,customer_code,amount_received,saved_at,created_by",
+      "created_by",
+      userIds,
+      apply,
+    );
+  } catch (error) {
+    if (isMissingTableError(error) || isMissingSchemaColumn(error)) return [];
+    throw error;
+  }
+}
+
+/**
+ * Average field working hours for many salesman/collector logins over an explicit date list.
+ * Same near-visit days as Monthly Attendance. Fridays and company-idle days are left out.
+ */
+export async function loadAverageWorkingHoursForUsers(admin, {
+  userIds = [],
+  dates = [],
+  today = getKsaDateString(),
+} = {}) {
+  const ids = [...new Set((userIds || []).map((id) => String(id || "").trim()).filter(Boolean))];
+  const periodDates = [...new Set((dates || []).map((date) => String(date || "").trim()))]
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+    .sort();
+  if (!ids.length || !periodDates.length) return [];
+
+  const dateSet = new Set(periodDates);
+  const { startIso } = ksaDayBounds(periodDates[0]);
+  const { endIso } = ksaDayBounds(periodDates[periodDates.length - 1]);
+  const widenedStart = new Date(startIso);
+  widenedStart.setUTCDate(widenedStart.getUTCDate() - 1);
+  const widenedEnd = new Date(endIso);
+  widenedEnd.setUTCDate(widenedEnd.getUTCDate() + 1);
+
+  const [activityRows, collectionRows, companyIdleDates] = await Promise.all([
+    fetchPagedForUsers(
+      admin,
+      "daily_activity_logs",
+      "id,user_id,entry_type,note,created_at",
+      "user_id",
+      ids,
+      (query) => query
+        .in("entry_type", ACTIVITY_ENTRY_TYPES)
+        .gte("created_at", widenedStart.toISOString())
+        .lte("created_at", widenedEnd.toISOString())
+        .order("created_at", { ascending: true }),
+    ).catch((error) => {
+      if (isMissingTableError(error)) return [];
+      throw error;
+    }),
+    loadCollectionRowsForUsers(admin, ids, startIso, endIso),
+    loadCompanyIdleDates(admin, periodDates, today),
+  ]);
+
+  const idSet = new Set(ids);
+  const activityEntries = (activityRows || [])
+    .map((row) => ({ ...activityEntry(row), userId: String(row.user_id || "") }))
+    .filter((entry) => idSet.has(entry.userId) && dateSet.has(entry.ksaDate));
+  const collectionEntries = (collectionRows || [])
+    .map((row) => ({ ...collectionEntry(row), userId: String(row.created_by || "") }))
+    .filter((entry) => idSet.has(entry.userId) && dateSet.has(entry.ksaDate));
+
+  const orderIds = [...new Set(activityEntries.map((entry) => entry.orderId).filter(Boolean))];
+  const customerCodes = [...new Set(
+    [...activityEntries, ...collectionEntries].map((entry) => entry.customerCode).filter(Boolean),
+  )];
+  const [customerMap, orderValues] = await Promise.all([
+    loadCustomers(admin, customerCodes),
+    loadOrderValues(admin, orderIds),
+  ]);
+
+  const entriesByUser = new Map();
+  [...activityEntries, ...collectionEntries].forEach((entry) => {
+    const orderValue = entry.orderId ? Number(orderValues.get(entry.orderId) || 0) : 0;
+    const marked = markFar({ ...entry, orderValue }, customerMap);
+    if (!entriesByUser.has(entry.userId)) entriesByUser.set(entry.userId, {});
+    const byDate = entriesByUser.get(entry.userId);
+    if (!byDate[entry.ksaDate]) byDate[entry.ksaDate] = [];
+    byDate[entry.ksaDate].push(marked);
+  });
+
+  return ids.map((userId) => {
+    const byDate = entriesByUser.get(userId) || {};
+    const rows = periodDates.map((date) => buildMonthlyAttendanceDayRow({
+      date,
+      entries: byDate[date] || [],
+    }));
+    const summary = averageWorkingHoursFromDayRows(rows, { companyIdleDates });
+    return { userId, minutes: summary.minutes, dayCount: summary.dayCount };
+  });
 }

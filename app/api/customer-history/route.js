@@ -20,8 +20,13 @@ import {
   authSalesmanCodeCandidates,
   buildSalesmanScopeMatchers,
   expandMutualGroupScopeIdentities,
+  fuzzyMatchedProfileCodes,
   mergeMutualGroupProfiles,
 } from "../../lib/mutualSalesmanGroups.js";
+import {
+  ensureCustomerVisibleToScope,
+  withSalesScopeMatchers,
+} from "../../lib/customerAccess.js";
 import {
   customerSalesmanAssignmentMatchesScope,
   resolvePeersUnderSameHeadUserIds,
@@ -77,11 +82,6 @@ function isProductPromoterRole(role) {
   return normalized === "product-promoter" || normalized === "product_promoter";
 }
 
-function extractEmailLocalPart(email) {
-  const raw = String(email || "").trim().toLowerCase();
-  return raw.includes("@") ? raw.split("@")[0] : raw;
-}
-
 function normalizeLooseToken(value) {
   return String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]+/g, "");
 }
@@ -122,23 +122,6 @@ function profileCodeCandidates(profile) {
 
 function authCodeCandidates(authUser) {
   return authSalesmanCodeCandidates(authUser);
-}
-
-function fuzzyMatchedProfileCodes(allProfiles, authUser) {
-  const localPart = extractEmailLocalPart(authUser?.email);
-  const localToken = normalizeLooseToken(localPart);
-  if (!localToken) return [];
-
-  return allProfiles
-    .filter((profile) => {
-      const nameToken = normalizeLooseToken(profile?.salesman_name);
-      const codeToken = normalizeLooseToken(profile?.salesman_code);
-      return (
-        (nameToken && (nameToken.includes(localToken) || localToken.includes(nameToken)))
-        || (codeToken && (codeToken.includes(localToken) || localToken.includes(codeToken)))
-      );
-    })
-    .flatMap((profile) => profileCodeCandidates(profile));
 }
 
 function cacheKeyFor(customerCode, scope, { fullHistory = false } = {}) {
@@ -505,6 +488,23 @@ async function resolveScope(admin, token) {
 }
 
 async function ensureCustomerVisible(admin, customerCode, customerName, scope) {
+  const matchedScope = withSalesScopeMatchers({
+    ...scope,
+    sharedCustomerCodes: scope.sharedCustomerCodes || [],
+  });
+
+  // Prefer the shared gate (assignment, shares, scoped history, outstanding).
+  // Keep identity-pattern / name fallbacks below for Belal-style salesman cells.
+  try {
+    return await ensureCustomerVisibleToScope(admin, customerCode, matchedScope);
+  } catch (sharedError) {
+    if (matchedScope.hasAllAccess) throw sharedError;
+    const message = String(sharedError?.message || "");
+    if (message !== "You do not have access to this customer." && message !== "Customer not found.") {
+      throw sharedError;
+    }
+  }
+
   const { data: customer, error } = await admin
     .from("customers")
     .select("customer_code,current_salesman_code,previous_salesman_code")
@@ -512,42 +512,30 @@ async function ensureCustomerVisible(admin, customerCode, customerName, scope) {
     .maybeSingle();
 
   if (error) throw error;
-  if (!customer) {
-    // Some customer codes can be present in uploaded datasets but missing in customers master.
-    // Allow request to continue; downstream sales query will return empty transactions if no history exists.
-    return {
-      customer_code: customerCode,
-      current_salesman_code: "",
-    };
-  }
 
   async function hasHistoricalSalesAccess(codeCandidate) {
     const scopedSalesmanCodes = scope.visibleSalesmanCodes || [];
-    const baseQuery = () => admin
-      .from("sales_raw")
-      .select("id")
-      .eq("customer_code", codeCandidate)
-      .limit(1);
-
     if (scopedSalesmanCodes.length > 0) {
-      const { data: scopedRows, error: scopedError } = await baseQuery().in("salesman_code", scopedSalesmanCodes);
+      const { data: scopedRows, error: scopedError } = await admin
+        .from("sales_raw")
+        .select("id")
+        .eq("customer_code", codeCandidate)
+        .in("salesman_code", scopedSalesmanCodes)
+        .limit(1);
       if (scopedError) throw scopedError;
       if (Array.isArray(scopedRows) && scopedRows[0]?.id) return true;
     }
 
     if (scope.identitySearchPatterns.length > 0) {
-      const matched = await customerHasMatchingSalesman(
+      return customerHasMatchingSalesman(
         admin,
         "sales_raw",
         codeCandidate,
         scope.identitySearchPatterns,
       );
-      if (matched) return true;
     }
 
-    const { data: rawRows, error: rawError } = await baseQuery();
-    if (rawError) throw rawError;
-    return Boolean(Array.isArray(rawRows) && rawRows[0]?.id);
+    return false;
   }
 
   async function hasHistoricalNameAccess(nameCandidate) {
@@ -557,73 +545,73 @@ async function ensureCustomerVisible(admin, customerCode, customerName, scope) {
     if (!looseLike) return false;
 
     const scopedSalesmanCodes = scope.visibleSalesmanCodes || [];
-    const baseQuery = () => admin
+    if (!scopedSalesmanCodes.length) return false;
+
+    const { data: scopedRows, error: scopedError } = await admin
       .from("sales_raw")
       .select("id")
       .ilike("customer_name", looseLike)
+      .in("salesman_code", scopedSalesmanCodes)
+      .limit(1);
+    if (scopedError) throw scopedError;
+    return Boolean(Array.isArray(scopedRows) && scopedRows[0]?.id);
+  }
+
+  if (assignedSalesmanCodes(customer).some((code) => customerSalesmanAssignmentMatchesScope(code, scope))) {
+    return customer;
+  }
+
+  const normalizedInput = normalizeCode(customerCode);
+  const leadingCodeMatch = normalizedInput.match(/^([A-Z0-9]+)/);
+  const leadingCode = normalizeCode(leadingCodeMatch?.[1] || "");
+  const codeCandidates = [...new Set([normalizedInput, leadingCode].filter(Boolean))];
+
+  let hasHistoryAccess = false;
+  for (const codeCandidate of codeCandidates) {
+    const { data: historyRow, error: historyError } = await admin
+      .from("active_sales")
+      .select("id")
+      .eq("customer_code", codeCandidate)
+      .in("salesman_code", scope.visibleSalesmanCodes || [])
       .limit(1);
 
-    if (scopedSalesmanCodes.length > 0) {
-      const { data: scopedRows, error: scopedError } = await baseQuery().in("salesman_code", scopedSalesmanCodes);
-      if (scopedError) throw scopedError;
-      if (Array.isArray(scopedRows) && scopedRows[0]?.id) return true;
-    }
-
-    const { data: rawRows, error: rawError } = await baseQuery();
-    if (rawError) throw rawError;
-    return Boolean(Array.isArray(rawRows) && rawRows[0]?.id);
-  }
-
-  if (!scope.hasAllAccess && !assignedSalesmanCodes(customer).some((code) => customerSalesmanAssignmentMatchesScope(code, scope))) {
-    const normalizedInput = normalizeCode(customerCode);
-    const leadingCodeMatch = normalizedInput.match(/^([A-Z0-9]+)/);
-    const leadingCode = normalizeCode(leadingCodeMatch?.[1] || "");
-    const codeCandidates = [...new Set([normalizedInput, leadingCode].filter(Boolean))];
-
-    let hasHistoryAccess = false;
-    for (const codeCandidate of codeCandidates) {
-      const { data: historyRow, error: historyError } = await admin
-        .from("active_sales")
-        .select("id")
-        .eq("customer_code", codeCandidate)
-        .in("salesman_code", scope.visibleSalesmanCodes || [])
-        .limit(1);
-
-      if (historyError) throw historyError;
-      if (Array.isArray(historyRow) && historyRow[0]?.id) {
-        hasHistoryAccess = true;
-        break;
-      }
-
-      if (!hasHistoryAccess) {
-        hasHistoryAccess = await hasHistoricalSalesAccess(codeCandidate);
-      }
-
-      if (!hasHistoryAccess) {
-        hasHistoryAccess = await hasHistoricalNameAccess(customerName);
-      }
-
-      if (!hasHistoryAccess && scope.identitySearchPatterns.length > 0) {
-        hasHistoryAccess = await customerHasMatchingSalesman(
-          admin,
-          "active_sales",
-          codeCandidate,
-          scope.identitySearchPatterns,
-        );
-        if (hasHistoryAccess) break;
-      }
+    if (historyError) throw historyError;
+    if (Array.isArray(historyRow) && historyRow[0]?.id) {
+      hasHistoryAccess = true;
+      break;
     }
 
     if (!hasHistoryAccess) {
-      hasHistoryAccess = await hasOutstandingCustomerAccess(admin, customerCode, scope);
+      hasHistoryAccess = await hasHistoricalSalesAccess(codeCandidate);
     }
 
     if (!hasHistoryAccess) {
-      throw new Error("You do not have access to this customer.");
+      hasHistoryAccess = await hasHistoricalNameAccess(customerName);
+    }
+
+    if (!hasHistoryAccess && scope.identitySearchPatterns.length > 0) {
+      hasHistoryAccess = await customerHasMatchingSalesman(
+        admin,
+        "active_sales",
+        codeCandidate,
+        scope.identitySearchPatterns,
+      );
+      if (hasHistoryAccess) break;
     }
   }
 
-  return customer;
+  if (!hasHistoryAccess) {
+    hasHistoryAccess = await hasOutstandingCustomerAccess(admin, customerCode, scope);
+  }
+
+  if (!hasHistoryAccess) {
+    throw new Error("You do not have access to this customer.");
+  }
+
+  return customer || {
+    customer_code: customerCode,
+    current_salesman_code: "",
+  };
 }
 
 async function loadCached(admin, cacheKey) {

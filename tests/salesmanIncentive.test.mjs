@@ -8,6 +8,7 @@ import {
   buildInvoiceCategoryProfiles,
   buildSalesmanIncentiveReport,
   classifyIncentiveCategory,
+  collectorIncentiveTier,
   mergeIncentivePeopleOptions,
   collectIncentiveTeamCodes,
   collectionIncentiveTier,
@@ -803,7 +804,13 @@ test("management incentive scope remains company-wide", () => {
   assert.deepEqual(several.salesmanCodes, ["SOYEB", "ALI"]);
 });
 
-test("collector incentive uses the same collection rates and leaves the salesman credit in place", () => {
+test("collector incentive uses age slabs and leaves the salesman credit in place", () => {
+  assert.equal(collectorIncentiveTier(60).rate, 0);
+  assert.equal(collectorIncentiveTier(61).key, "days61to90");
+  assert.equal(collectorIncentiveTier(90).rate, 0.005);
+  assert.equal(collectorIncentiveTier(91).rate, 0.003);
+  assert.equal(collectorIncentiveTier(120).rate, 0.003);
+  assert.equal(collectorIncentiveTier(121).rate, 0.0015);
   const customers = [{
     customerCode: "C001",
     customerName: "Alpha Trading",
@@ -836,12 +843,14 @@ test("collector incentive uses the same collection rates and leaves the salesman
   assert.equal(report.collectors.length, 1);
   assert.equal(report.collectors[0].salesman_code, "SM001");
   assert.equal(report.collectors[0].salesman_name, "Ahmed Hadia");
-  assert.equal(report.collectors[0].collection_incentive, 1.25);
+  assert.equal(report.collectors[0].collection_incentive, 0);
   assert.equal(report.collectors[0].growth_incentive, 0);
-  assert.equal(report.collectors[0].total_incentive, 1.25);
+  assert.equal(report.collectors[0].total_incentive, 0);
+  assert.equal(report.collectors[0].tier_base.within60, 200);
+  assert.equal(report.collectorRows[0].collector_tier, "within60");
   assert.equal(report.collectorRows[0].invoice_salesman_code, "S01");
   assert.equal(report.totals.collection_incentive, 1.25);
-  assert.equal(report.collectorTotals.collection_incentive, 1.25);
+  assert.equal(report.collectorTotals.collection_incentive, 0);
 
   const collectorOnly = buildSalesmanIncentiveReport({
     month: "2026-04",
@@ -853,7 +862,36 @@ test("collector incentive uses the same collection rates and leaves the salesman
   });
   assert.equal(collectorOnly.salesmen.length, 0);
   assert.equal(collectorOnly.collectors[0].salesman_code, "SM001");
-  assert.equal(collectorOnly.collectors[0].collection_incentive, 1.25);
+  assert.equal(collectorOnly.collectors[0].collection_incentive, 0);
+
+  const aged = buildSalesmanIncentiveReport({
+    month: "2026-04",
+    customers: [{
+      customerCode: "C090",
+      customerName: "Aged Trading",
+      transactions: MIXED_INVOICE.map((row) => ({
+        ...row,
+        transaction_date: "2026-01-15",
+        customer_code: "C090",
+      })),
+      receipts: [{ receipt_date: "2026-04-01", amount: 230, vch_no: "R/90" }],
+    }],
+    collectors,
+    collectorVisits: [{
+      id: "visit-90",
+      customer_code: "C090",
+      amount_received: 230,
+      visit_date: "2026-04-01",
+      visit_outcome: "FUNDS_RECEIVED",
+      created_by: "user-1",
+    }],
+  });
+  assert.equal(aged.collectorRows[0].days, 76);
+  assert.equal(aged.collectorRows[0].collector_tier, "days61to90");
+  assert.equal(aged.collectors[0].tier_base.days61to90, 200);
+  assert.equal(aged.collectors[0].tier_incentive.days61to90, 1);
+  assert.equal(aged.collectors[0].total_incentive, 1);
+  assert.equal(aged.salesmen[0].collection_incentive, 0);
 
   const salesmanOnly = buildSalesmanIncentiveReport({
     month: "2026-04",

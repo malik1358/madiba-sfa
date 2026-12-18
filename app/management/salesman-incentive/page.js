@@ -46,8 +46,8 @@ const TEXT = {
   },
   allTeam: { en: "All team", ar: "كل الفريق" },
   rules: {
-    en: "Scheme: office supplies 0.25% when the invoice is collected within 35 days. Electronics and Local together keep 0.40% within 35 days and 0.20% within 60 days. Other categories: 2% within 35 days and 1% within 60 days for receipts dated on/after 1 Dec 2026 (earlier receipts keep 1% / 0.5%). Nothing after 60 days. Building material collections are not eligible and are omitted. Cash deals (RC / DC / JC invoice numbers) earn only 0.20% when cash is received within 3 days (building-material cash deals earn nothing). Plus 0.5% on the amount this month's net sales exceed the salesman's best month ever (building-material sales excluded from growth). Collection-speed days always use the invoice's last payment date (not each installment and not an average). Incentive is still credited in each receipt's month. Collections are matched by cash FIFO per customer over the full ledger, then split by category (office supplies, electronics/local, then other). The incentive base is net (ex-VAT). Zia, Asrar, TRENDYOL, and NOON are excluded from the report. Collectors earn the same collection-speed rates on Tally receipts that match their collection visits. The salesman on the invoice still keeps their own incentive. Collectors do not earn sales-growth incentive.",
-    ar: "النظام: القرطاسية 0.25% خلال 35 يوماً. الإلكترونيات والمحلي معاً 0.40% خلال 35 يوماً و0.20% خلال 60 يوماً. الفئات الأخرى: 2% خلال 35 يوماً و1% خلال 60 يوماً لإيصالات من 1 ديسمبر 2026 (الأقدم تبقى 1% / 0.5%). مواد البناء غير مؤهلة وتُستبعد. أيام سرعة التحصيل تُحسب دائماً من آخر دفعة على الفاتورة. يُحتسب الحافز بتاريخ كل إيصال. أساس الحافز صافٍ بدون ضريبة. زياد وأسرار وترينديول ونون مستبعدون. المحصل يحصل على نفس نسب سرعة التحصيل للإيصالات التي تطابق زيارات تحصيله. حافز المندوب على فاتورته يبقى له. المحصل لا يحصل على حافز النمو.",
+    en: "Scheme: office supplies 0.25% when the invoice is collected within 35 days. Electronics and Local together keep 0.40% within 35 days and 0.20% within 60 days. Other categories: 2% within 35 days and 1% within 60 days for receipts dated on/after 1 Dec 2026 (earlier receipts keep 1% / 0.5%). Nothing after 60 days. Building material collections are not eligible and are omitted. Cash deals (RC / DC / JC invoice numbers) earn only 0.20% when cash is received within 3 days (building-material cash deals earn nothing). Plus 0.5% on the amount this month's net sales exceed the salesman's best month ever (building-material sales excluded from growth). Collection-speed days always use the invoice's last payment date (not each installment and not an average). Incentive is still credited in each receipt's month. Collections are matched by cash FIFO per customer over the full ledger, then split by category (office supplies, electronics/local, then other). The incentive base is net (ex-VAT). Zia, Asrar, TRENDYOL, and NOON are excluded from the report. Collectors use their own age slabs on the same matched receipts: 0% through 60 days, 0.50% for 61-90, 0.30% for 91-120, and 0.15% after 120. Age is the invoice age on that receipt date. The salesman on the invoice still keeps their own incentive.",
+    ar: "النظام: القرطاسية 0.25% خلال 35 يوماً. الإلكترونيات والمحلي معاً 0.40% خلال 35 يوماً و0.20% خلال 60 يوماً. الفئات الأخرى: 2% خلال 35 يوماً و1% خلال 60 يوماً لإيصالات من 1 ديسمبر 2026 (الأقدم تبقى 1% / 0.5%). مواد البناء غير مؤهلة وتُستبعد. أيام سرعة التحصيل تُحسب دائماً من آخر دفعة على الفاتورة. يُحتسب الحافز بتاريخ كل إيصال. أساس الحافز صافٍ بدون ضريبة. زياد وأسرار وترينديول ونون مستبعدون. شرائح المحصل حسب عمر الفاتورة يوم التحصيل: 0% حتى 60 يوماً، 0.50% من 61 إلى 90، 0.30% من 91 إلى 120، و0.15% بعد 120. حافز المندوب على فاتورته يبقى له.",
   },
   totalIncentive: { en: "Total incentive", ar: "إجمالي الحوافز" },
   collectionIncentive: { en: "Collection incentive", ar: "حافز التحصيل" },
@@ -60,9 +60,10 @@ const TEXT = {
   collectorSummary: { en: "Incentive by collector", ar: "الحوافز حسب المحصل" },
   collectorsCount: { en: "Collectors", ar: "المحصلون" },
   collectorRules: {
-    en: "Same collection-speed rates. A collector earns this when a Tally receipt matches their collection visit (same customer, amount within SAR 1, date within 5 days). No sales-growth incentive.",
-    ar: "نفس نسب سرعة التحصيل. يحصل المحصل على الحافز عندما يطابق إيصال تالي زيارة تحصيله (نفس العميل، فرق المبلغ حتى 1 ريال، التاريخ خلال 5 أيام). لا يوجد حافز نمو.",
+    en: "Collector slabs use the invoice age on the receipt date: 0% for 0-60 days, 0.50% for 61-90, 0.30% for 91-120, and 0.15% after 120. Category rates are not used. A Tally receipt must match the collector's visit. The salesman still keeps their own incentive.",
+    ar: "شرائح المحصل حسب عمر الفاتورة يوم الإيصال: 0% حتى 60 يوماً، 0.50% من 61 إلى 90، 0.30% من 91 إلى 120، و0.15% بعد 120. لا تُستخدم نسب الفئات. يجب أن يطابق إيصال تالي زيارة المحصل. حافز المندوب يبقى له.",
   },
+  within60Base: { en: "0-60 days (no incentive)", ar: "0-60 يوم (بدون حافز)" },
   noCollectors: {
     en: "No collector collection matched a Tally receipt this month.",
     ar: "لا يوجد تحصيل لمحصل مطابق لإيصال تالي في هذا الشهر.",
@@ -117,9 +118,21 @@ const TIER_LABELS = {
   otherFast: { en: "Other ≤35d", ar: "أخرى ≤35 يوم" },
   otherSlow: { en: "Other 36-60d", ar: "أخرى 36-60 يوم" },
   late: { en: "Late (no incentive)", ar: "متأخر (بدون حافز)" },
+  within60: { en: "0-60 days", ar: "0-60 يوم" },
+  days61to90: { en: "61-90 days", ar: "61-90 يوم" },
+  days91to120: { en: "91-120 days", ar: "91-120 يوم" },
+  over120: { en: ">120 days", ar: "أكثر من 120 يوم" },
 };
 
-const FALLBACK_TIER_KEYS = Object.keys(TIER_LABELS);
+const FALLBACK_TIER_KEYS = [
+  "cashFast",
+  "officeSuppliesFast",
+  "electronicsFast",
+  "electronicsSlow",
+  "otherFast",
+  "otherSlow",
+  "late",
+];
 
 function formatRate(rate) {
   const value = Number(rate || 0) * 100;
@@ -153,6 +166,7 @@ function deltaCellClass(value) {
 
 /** A detail row belongs to a tier when any of its category portions landed there. */
 function rowMatchesTier(row, tierKey) {
+  if (row?.collector_tier) return row.collector_tier === tierKey;
   return (row.cash_tier === tierKey && row.cash_base > 0)
     || (row.office_tier === tierKey && row.office_base > 0)
     || (row.electronics_tier === tierKey && row.electronics_base > 0)
@@ -455,6 +469,14 @@ export default function SalesmanIncentivePage() {
     ? report.tierKeys
     : FALLBACK_TIER_KEYS;
   const tierLabel = (key) => (TIER_LABELS[key] ? TIER_LABELS[key][language] || TIER_LABELS[key].en : key);
+  const collectorTierKeys = Array.isArray(report?.collectorTierKeys) && report.collectorTierKeys.length
+    ? report.collectorTierKeys
+    : ["within60", "days61to90", "days91to120", "over120"];
+  const formatCollectorRate = (rate) => {
+    const value = Number(rate || 0) * 100;
+    if (!value) return "0%";
+    return `${value.toFixed(2)}%`;
+  };
   const summaryColumnCount = tierKeys.length + 7;
 
   return (
@@ -689,10 +711,6 @@ export default function SalesmanIncentivePage() {
                       <strong>{formatAmount(collectorTotals.total_incentive)}</strong>
                     </section>
                     <section className="moduleMetricCard">
-                      <span>{t("collectionIncentive")}</span>
-                      <strong>{formatAmount(collectorTotals.collection_incentive)}</strong>
-                    </section>
-                    <section className="moduleMetricCard">
                       <span>{t("collected")}</span>
                       <strong>{formatAmount(collectorTotals.collected_amount)}</strong>
                     </section>
@@ -701,7 +719,7 @@ export default function SalesmanIncentivePage() {
                       <strong>{formatAmount(collectorTotals.eligible_base)}</strong>
                     </section>
                     <section className="moduleMetricCard">
-                      <span>{t("lateBase")}</span>
+                      <span>{t("within60Base")}</span>
                       <strong>{formatAmount(collectorTotals.late_base)}</strong>
                     </section>
                   </div>
@@ -715,15 +733,12 @@ export default function SalesmanIncentivePage() {
                         <tr>
                           <th>{t("code")}</th>
                           <th>{t("name")}</th>
-                          {tierKeys.map((key) => (
+                          {collectorTierKeys.map((key) => (
                             <th key={key}>
                               {tierLabel(key)}
-                              {formatRate(report.rates?.[key]) ? (
-                                <div className="moduleCode">{formatRate(report.rates?.[key])}</div>
-                              ) : null}
+                              <div className="moduleCode">{formatCollectorRate(report.collectorRates?.[key])}</div>
                             </th>
                           ))}
-                          <th>{t("collectionIncentive")}</th>
                           <th className="moduleBiTotalCol">{t("totalIncentive")}</th>
                         </tr>
                       </thead>
@@ -732,7 +747,7 @@ export default function SalesmanIncentivePage() {
                           <tr key={row.salesman_code}>
                             <td>{row.salesman_code}</td>
                             <td>{row.salesman_name || "-"}</td>
-                            {tierKeys.map((key) => (
+                            {collectorTierKeys.map((key) => (
                               <td key={key}>
                                 <DrillCell
                                   amount={row.tier_base?.[key]}
@@ -741,7 +756,7 @@ export default function SalesmanIncentivePage() {
                                     ? () => openDrill(row.salesman_code, key, "collector")
                                     : null}
                                 >
-                                  {key !== "late" ? (
+                                  {Number(report.collectorRates?.[key] || 0) > 0 ? (
                                     <div className="moduleCode">
                                       {t("incentive")}: {formatAmount(row.tier_incentive?.[key])}
                                     </div>
@@ -749,13 +764,6 @@ export default function SalesmanIncentivePage() {
                                 </DrillCell>
                               </td>
                             ))}
-                            <td>
-                              <DrillCell
-                                amount={row.collection_incentive}
-                                title={t("drillHint")}
-                                onOpen={row.receipt_count ? () => openDrill(row.salesman_code, "", "collector") : null}
-                              />
-                            </td>
                             <td className="moduleBiTotalCol">
                               <strong>
                                 <DrillCell
@@ -769,7 +777,7 @@ export default function SalesmanIncentivePage() {
                         ))}
                         {collectors.length === 0 && (
                           <tr>
-                            <td colSpan={tierKeys.length + 4}>{t("noCollectors")}</td>
+                            <td colSpan={collectorTierKeys.length + 3}>{t("noCollectors")}</td>
                           </tr>
                         )}
                       </tbody>
@@ -777,7 +785,7 @@ export default function SalesmanIncentivePage() {
                         <tfoot>
                           <tr>
                             <td colSpan={2}><strong>{t("total")}</strong></td>
-                            {tierKeys.map((key) => (
+                            {collectorTierKeys.map((key) => (
                               <td key={key}>
                                 <strong>
                                   <DrillCell
@@ -788,14 +796,13 @@ export default function SalesmanIncentivePage() {
                                       : null}
                                   />
                                 </strong>
-                                {key !== "late" ? (
+                                {Number(report.collectorRates?.[key] || 0) > 0 ? (
                                   <div className="moduleCode">
                                     {t("incentive")}: {formatAmount(collectorTotals.tier_incentive?.[key])}
                                   </div>
                                 ) : null}
                               </td>
                             ))}
-                            <td><strong>{formatAmount(collectorTotals.collection_incentive)}</strong></td>
                             <td className="moduleBiTotalCol"><strong>{formatAmount(collectorTotals.total_incentive)}</strong></td>
                           </tr>
                         </tfoot>

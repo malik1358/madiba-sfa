@@ -312,8 +312,19 @@ async function getAuthUser(admin, token) {
 
 function canAccessOrder(order, scope, userId) {
   if (!order) return false;
-  if (scope?.hasAllAccess) return true;
   if (order.created_by === userId) return true;
+
+  // Prefer reporting-chain visibility when present (Old Pending Orders rule:
+  // self + above + below; not mutual peers / Soyeb company-wide flag alone).
+  if (scope?.pendingOrdersHasAllAccess) return true;
+  if (Array.isArray(scope?.reportingChainUserIds) || Array.isArray(scope?.reportingChainSalesmanCodes)) {
+    if ((scope.reportingChainUserIds || []).includes(order.created_by)) return true;
+    const salesmanCode = normalizeCode(order.salesman_code);
+    return Boolean(salesmanCode)
+      && (scope.reportingChainSalesmanCodes || []).map(normalizeCode).includes(salesmanCode);
+  }
+
+  if (scope?.hasAllAccess) return true;
   if ((scope?.visibleUserIds || []).includes(order.created_by)) return true;
 
   const salesmanCode = normalizeCode(order.salesman_code);

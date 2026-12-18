@@ -1,6 +1,11 @@
 import { buildCollectionQueues } from "../paymentCollections.js";
 import { buildScopeHash, buildSnapshotKey } from "../scopeHash.js";
-import { filterPendingOrdersForScope, PENDING_ORDER_STATUSES, PENDING_ORDERS_SELECT } from "../pendingOrdersQuery.js";
+import {
+  buildPendingOrdersOrFilter,
+  filterPendingOrdersForScope,
+  PENDING_ORDER_STATUSES,
+  PENDING_ORDERS_SELECT,
+} from "../pendingOrdersQuery.js";
 import {
   listActiveMobileSnapshotSettingKeys,
   pruneOrphanMobileFieldSnapshots as pruneOrphanSnapshotsWithMeta,
@@ -36,12 +41,21 @@ function isFieldUserRole(role) {
 }
 
 async function fetchPendingOrdersForScope(admin, salesScope) {
-  const { data, error } = await admin
+  const orFilter = buildPendingOrdersOrFilter(salesScope);
+  if (orFilter === "") return [];
+
+  let query = admin
     .from("sales_orders")
     .select(PENDING_ORDERS_SELECT)
     .in("status", PENDING_ORDER_STATUSES)
     .order("updated_at", { ascending: false })
     .limit(500);
+
+  if (orFilter) {
+    query = query.or(orFilter);
+  }
+
+  const { data, error } = await query;
 
   if (error) throw error;
 

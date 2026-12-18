@@ -1,0 +1,44 @@
+name: HR Present Days
+
+on:
+  schedule:
+    # 20:10 UTC = 23:10 KSA every day. Writes Login-punch present days onto DRAFT payroll rows.
+    - cron: "10 20 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "KSA date YYYY-MM-DD. Empty = today."
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update HR present days
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          INPUT_DATE: ${{ github.event.inputs.date }}
+        run: |
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+          DATE_VALUE="$(printf '%s' "$INPUT_DATE" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          URL="https://madiba-sfa.vercel.app/api/cron/hr-present-days"
+          if [[ -n "$DATE_VALUE" ]]; then
+            URL="${URL}?date=${DATE_VALUE}"
+          fi
+          status_code="$(curl -sS -L --post301 --post302 --post303 --max-time 180 -o response.json -w "%{http_code}" -X POST "$URL" \
+            -H "x-cron-secret: $(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" \
+            -H "Content-Type: application/json" \
+            -d '{}')"
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            echo "HR present days failed with HTTP $status_code"
+            cat response.json
+            exit 1
+          fi
+          echo "HR present days succeeded with HTTP $status_code"
+          cat response.json

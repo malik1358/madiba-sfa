@@ -10,7 +10,9 @@ import {
   computeAbsenceDeduction,
   computeMonthlyTotals,
   defaultMonthlyRecordForEmployee,
+  countHrPresentDays,
   hrPayrollDatesThroughToday,
+  hrPayrollMonthForDate,
   hrPayrollPeriodForMonth,
   isValidHrMonth,
   listHrMonthsBack,
@@ -204,6 +206,16 @@ test("Fridays are holidays in the attendance ledger (Nov 2026 has 4 Fridays)", (
   assert.equal(attendance.absentDays, 26);
   assert.equal(attendance.halfDays, 0);
   assert.equal(attendance.leaveDays, 0);
+});
+
+test("present days count Login punches through today and skip Friday", () => {
+  assert.equal(hrPayrollMonthForDate("2026-12-18"), "2026-12");
+  assert.equal(hrPayrollMonthForDate("2026-12-26"), "2027-01");
+  assert.equal(countHrPresentDays(
+    ["2026-11-26", "2026-11-27", "2026-12-17", "2026-12-18"],
+    ["2026-11-26", "2026-11-27", "2026-12-17"],
+  ), 2);
+  assert.equal(countHrPresentDays([], ["2026-12-17"]), 0);
 });
 
 test("average-hours dates follow the 26–25 cycle and stop at today", () => {

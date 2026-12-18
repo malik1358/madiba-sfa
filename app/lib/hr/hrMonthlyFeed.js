@@ -99,6 +99,32 @@ export function canPrefillHrPayrollMonth(month, today = getKsaDateString()) {
 }
 
 /**
+ * Payroll month label for a KSA date. The 26th starts the next month's cycle.
+ * 2026-12-18 → 2026-12. 2026-12-26 → 2027-01.
+ */
+export function hrPayrollMonthForDate(dateString = getKsaDateString()) {
+  const date = String(dateString || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Invalid date. Use YYYY-MM-DD.");
+  const [year, month, day] = date.split("-").map(Number);
+  if (day < 26) return date.slice(0, 7);
+  const next = new Date(Date.UTC(year, month, 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Non-Friday Login punches inside the payroll dates. Future dates are not in `periodDates`.
+ */
+export function countHrPresentDays(attendedDates = [], periodDates = []) {
+  const attended = new Set((attendedDates || []).map((date) => String(date || "").trim().slice(0, 10)));
+  let presentDays = 0;
+  for (const date of periodDates || []) {
+    if (!attended.has(date) || isKsaFriday(date)) continue;
+    presentDays += 1;
+  }
+  return presentDays;
+}
+
+/**
  * Payroll-cycle dates used for average working hours.
  * A future cycle is empty. An open cycle stops at today so later days are not zeros.
  */

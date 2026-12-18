@@ -20,6 +20,7 @@ import {
   loadHrEmployees,
   loadHrLeaveEntries,
   loadHrMonthlyRecords,
+  loadHrPresentDays,
   readJsonBody,
 } from "../../../lib/hr/hrServer.js";
 
@@ -47,11 +48,22 @@ export async function GET(request) {
     ]);
     let averageWorkingHours = [];
     let averageWorkingHoursError = "";
-    try {
-      averageWorkingHours = await loadHrAverageWorkingHours(admin, employees, month);
-    } catch (hoursError) {
-      averageWorkingHoursError = hoursError?.message || "Unable to load average working hours.";
-    }
+    let presentDays = [];
+    let presentDaysError = "";
+    const [hoursResult, presentResult] = await Promise.all([
+      loadHrAverageWorkingHours(admin, employees, month).then(
+        (rows) => ({ rows, error: "" }),
+        (error) => ({ rows: [], error: error?.message || "Unable to load average working hours." }),
+      ),
+      loadHrPresentDays(admin, employees, month).then(
+        (rows) => ({ rows, error: "" }),
+        (error) => ({ rows: [], error: error?.message || "Unable to load present days." }),
+      ),
+    ]);
+    averageWorkingHours = hoursResult.rows;
+    averageWorkingHoursError = hoursResult.error;
+    presentDays = presentResult.rows;
+    presentDaysError = presentResult.error;
     return Response.json({
       success: true,
       month,
@@ -59,6 +71,8 @@ export async function GET(request) {
       records,
       averageWorkingHours,
       averageWorkingHoursError,
+      presentDays,
+      presentDaysError,
       canWrite: canWriteHr(profile.role),
     });
   } catch (error) {

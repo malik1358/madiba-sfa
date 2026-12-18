@@ -3,10 +3,12 @@ import {
   EOD_STOCK_CITIES,
   EOD_STOCK_DATASET_KEY,
   EOD_STOCK_LOCATIONS,
+  EOD_STOCK_PARSER_VERSION,
   applyEodStockUpload,
   assertOrderLinesWithinEodStock,
   buildEodStockAvailability,
   emptyEodCityUploads,
+  eodStockNeedsParserUpgrade,
   inferEodCityFromFileName,
   mergeEodCityUploads,
   parseEodStockSheets,
@@ -90,8 +92,9 @@ async function parseStoredEodStockFile(admin, filePath, fallbackDate) {
 }
 
 /**
- * Rebuild missing city qty from the latest stored one-city Excel when the snapshot
- * lost sibling cities (legacy date-gated merge) but the file is still in storage.
+ * Rebuild city qty from the latest stored one-city Excel when the snapshot lost
+ * sibling cities (legacy date-gated merge), or when the parser version is stale
+ * (e.g. Closing qty master/base tagging from Alt Units).
  */
 export async function repairEodStockDatasetFromCityFiles(admin, dataset) {
   const source = dataset && typeof dataset === "object" ? dataset : {};
@@ -106,11 +109,12 @@ export async function repairEodStockDatasetFromCityFiles(admin, dataset) {
   // Legacy date-gated merges could leave a city nearly empty (1 plywood line) while
   // the real one-city Excel is still in storage — re-apply when the city looks thin.
   const thinCityThreshold = 25;
+  const forceReparse = eodStockNeedsParserUpgrade(source);
 
   for (const city of EOD_STOCK_LOCATIONS) {
     // Store can be sparse; still re-parse when missing. City warehouses use the thin threshold.
     const threshold = city === "store" ? 1 : thinCityThreshold;
-    if ((counts[city] || 0) >= threshold) continue;
+    if (!forceReparse && (counts[city] || 0) >= threshold) continue;
     const upload = cityUploads[city];
     if (!upload?.filePath) continue;
 
@@ -136,6 +140,7 @@ export async function repairEodStockDatasetFromCityFiles(admin, dataset) {
       ...next,
       stockDate: applied.stockDate,
       previousStockDate: applied.previousStockDate,
+      parserVersion: applied.parserVersion || EOD_STOCK_PARSER_VERSION,
       rows: applied.rows,
       previousRows: applied.previousRows,
       citiesPresent: applied.citiesPresent,
@@ -151,14 +156,24 @@ export async function repairEodStockDatasetFromCityFiles(admin, dataset) {
     const after = summary.cityUploads?.[city];
     return String(before?.filePath || "") !== String(after?.filePath || "");
   });
+  const versionChanged = forceReparse
+    && Number(next.parserVersion || 0) >= EOD_STOCK_PARSER_VERSION
+    && Number(source.parserVersion || 0) < EOD_STOCK_PARSER_VERSION;
+
+  // Mark upgraded even when no city file was present so we do not retry forever.
+  if (forceReparse && repairedCities.length === 0) {
+    next = { ...next, parserVersion: EOD_STOCK_PARSER_VERSION };
+  }
 
   return {
     dataset: {
       ...next,
+      parserVersion: next.parserVersion || EOD_STOCK_PARSER_VERSION,
       cityUploads: summary.cityUploads,
     },
     repairedCities,
-    changed: repairedCities.length > 0 || pointersChanged,
+    changed: repairedCities.length > 0 || pointersChanged || versionChanged
+      || (forceReparse && Number(source.parserVersion || 0) < EOD_STOCK_PARSER_VERSION),
     summary,
   };
 }

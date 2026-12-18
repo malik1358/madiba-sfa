@@ -6,6 +6,7 @@ import {
   assertOrderLinesWithinEodStock,
   availableEodStockQty,
   clampOrderQtyToEodStock,
+  countryEodStockDisplayQty,
   countryEodStockQty,
   filterItemsWithPositiveCountryEodStock,
   hasPositiveCountryEodStockQty,
@@ -17,6 +18,7 @@ import {
   formatEodStockAsOfDate,
   formatEodStockAvailableLabel,
   formatEodStockCityBreakdown,
+  inferClosingQtyIsMaster,
   inferEodCityFromFileName,
   isEodStockOlderThanHours,
   isEodStockQtyOverAvailable,
@@ -105,6 +107,15 @@ test("long godown rows and one sheet per city keep the latest stock date", () =>
   assert.ok(parsed.skippedOtherDates >= 1);
 });
 
+test("inferClosingQtyIsMaster uses Alt Units ratio", () => {
+  assert.equal(inferClosingQtyIsMaster(5019, 25095), true);
+  assert.equal(inferClosingQtyIsMaster(55.8, 279), true);
+  assert.equal(inferClosingQtyIsMaster(14, 0.7), false);
+  assert.equal(inferClosingQtyIsMaster(140, 700), true);
+  assert.equal(inferClosingQtyIsMaster(10, null), null);
+  assert.equal(inferClosingQtyIsMaster(10, 10), null);
+});
+
 test("Tally Location Summary reads Quantity from column B for one city", () => {
   assert.deepEqual(splitEodItemLabel("A004426_MADIBA CIGARETTE LIGHTER"), {
     code: "A004426",
@@ -134,7 +145,9 @@ test("Tally Location Summary reads Quantity from column B for one city", () => {
   assert.deepEqual(riyadh.citiesPresent, ["riyadh"]);
   assert.equal(riyadh.rows.length, 3);
   assert.equal(riyadh.rows.find((row) => row.itemCode === "A004426").cities.riyadh.qty, 14);
+  assert.equal(riyadh.rows.find((row) => row.itemCode === "A004426").unitIsMaster, false);
   assert.equal(riyadh.rows.find((row) => row.itemCode === "A003468").cities.riyadh.qty, -72);
+  assert.equal(riyadh.rows.find((row) => row.itemCode === "A003468").unitIsMaster, false);
   assert.equal(riyadh.rows.find((row) => row.itemCode === "A003622").unit, "PCS");
 
   const dammam = parseEodStockSheets([{
@@ -156,6 +169,7 @@ test("Tally Location Summary reads Quantity from column B for one city", () => {
   assert.equal(dammam.ok, true);
   assert.deepEqual(dammam.citiesPresent, ["dammam"]);
   assert.equal(dammam.rows.find((row) => row.itemCode === "A003234").cities.dammam.qty, 140);
+  assert.equal(dammam.rows.find((row) => row.itemCode === "A003234").unitIsMaster, true);
   assert.equal(dammam.rows.find((row) => row.itemCode === "A003283").cities.dammam.qty, 6);
 
   const wideTally = parseEodStockSheets([{
@@ -179,6 +193,43 @@ test("Tally Location Summary reads Quantity from column B for one city", () => {
   assert.equal(wideTally.rows.find((row) => row.itemCode === "A005353").cities.riyadh.qty, 239);
   assert.equal(wideTally.rows.find((row) => row.itemCode === "A003622").cities.riyadh.qty, 13);
   assert.equal(wideTally.rows.find((row) => row.itemCode === "16-INCH PORTABLE VENTILATION FAN").cities.riyadh.qty, 6);
+});
+
+test("Location Summary Closing cartons stay cartons when Alt Units are reams", () => {
+  const parsed = parseEodStockSheets([{
+    name: "Riyadh-Region",
+    matrix: [
+      ["ABC LTD"],
+      ["Riyadh-Region"],
+      ["Location Summary"],
+      ["1-Jan-26 to 15-Dec-26"],
+      ["Particulars", "1-Jan-26 to 15-Dec-26"],
+      ["", "Opening Balance", "", "Inwards", "", "Closing Balance", ""],
+      ["", "Quantity", "(Alt. Units)", "Quantity", "(Alt. Units)", "Quantity", "(Alt. Units)"],
+      ["A003234_GOLDEN STAR PHOTOCOPY PAPER A4 80 GSM - 5RM/Ctn", "", "", "", "", 55.8, 279],
+      ["A003234_PHOTOCOPY PAPER A4 70GSM 500SHEE/PCK , 5PCK/BOX, GOLDEN STAR", "", "", "", "", 5019, 25095],
+    ],
+  }]);
+  assert.equal(parsed.ok, true);
+  const row = parsed.rows.find((entry) => entry.itemCode === "A003234");
+  assert.equal(row.cities.riyadh.qty, 5074.8);
+  assert.equal(row.unitIsMaster, true);
+
+  const availability = buildEodStockAvailability({
+    stockDate: "2026-12-15",
+    uploadedAt: "2026-12-15T10:00:00.000Z",
+    rows: [row],
+  }, {
+    masterUnits: {
+      // Inverted Tally alt/base — canonicalize + unitIsMaster must still show Closing cartons.
+      A003234: { masterUom: "RIM", baseUom: "Ctn", conv: 5 },
+    },
+  });
+  assert.equal(countryEodStockDisplayQty(availability, "A003234"), 5075);
+  assert.equal(
+    formatEodStockAvailableLabel(5074.8, "en", null, availability, "A003234", Date.parse("2026-12-15T12:00:00.000Z")),
+    "Available: 5,075 Ctn · R:5,075 D:0 J:0",
+  );
 });
 
 test("slash SKU CODE_NAME labels split into short stock codes", () => {

@@ -8,8 +8,10 @@ import {
 import {
   EOD_STOCK_DATASET_KEY,
   buildEodStockAvailability,
+  eodStockNeedsParserUpgrade,
   readEodStockDataset,
 } from "../../../lib/eodStock.js";
+import { repairEodStockDatasetFromCityFiles } from "../../../lib/eodStockServer.js";
 import { loadMasterUnitConvMap } from "../../../lib/masterUnitQtyServer.js";
 import { PRICE_SOURCE_URL } from "../../../lib/priceApiConfig.js";
 import { overlayGoogleSheetItemNames } from "../../../lib/pricePayload.js";
@@ -152,9 +154,30 @@ export async function GET() {
     }).catch(() => ({}));
     let eodStock = buildEodStockAvailability(null, { masterUnits });
     try {
-      eodStock = buildEodStockAvailability(readEodStockDataset(eodStockRow?.setting_value), {
-        masterUnits,
-      });
+      let eodDataset = readEodStockDataset(eodStockRow?.setting_value);
+      if (eodDataset && eodStockNeedsParserUpgrade(eodDataset)) {
+        try {
+          const repaired = await repairEodStockDatasetFromCityFiles(admin, eodDataset);
+          if (repaired.changed) {
+            eodDataset = {
+              ...repaired.dataset,
+              uploadedAt: repaired.dataset.uploadedAt || eodDataset.uploadedAt || new Date().toISOString(),
+              fileName: repaired.dataset.fileName || eodDataset.fileName || "",
+              filePath: repaired.dataset.filePath || eodDataset.filePath || "",
+              uploadedBy: repaired.dataset.uploadedBy || eodDataset.uploadedBy || null,
+            };
+            await admin.from("system_settings").upsert({
+              setting_key: EOD_STOCK_DATASET_KEY,
+              setting_value: JSON.stringify(eodDataset),
+            }, { onConflict: "setting_key" });
+          } else {
+            eodDataset = repaired.dataset;
+          }
+        } catch (repairError) {
+          console.error("Could not upgrade end-of-day stock parser version:", repairError);
+        }
+      }
+      eodStock = buildEodStockAvailability(eodDataset, { masterUnits });
     } catch {
       eodStock = buildEodStockAvailability(null, { masterUnits });
     }

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { isMissingRelationError } from "../schemaGuards.js";
 import { isMonthlyAttendanceSubject } from "../monthlyAttendanceReport.js";
+import { getKsaDateString, ksaDayBounds, ksaEventDate } from "../workdayActivity.js";
 import {
   buildMonthlyAttendanceReportForUser,
   loadAverageWorkingHoursForUsers,
@@ -11,7 +12,9 @@ import { approvedLeaveDatesInRange, rowToLeave } from "./hrLeave.js";
 import {
   applyMasterPayAndAbsence,
   buildAttendanceFromLedger,
+  countHrPresentDays,
   hrPayrollDatesThroughToday,
+  hrPayrollMonthForDate,
   hrPayrollPeriodForMonth,
   rowToMonthlyRecord,
 } from "./hrMonthlyFeed.js";
@@ -160,6 +163,100 @@ export async function buildHrAttendancePrefill(admin, employee, month, leaveEntr
   } catch (error) {
     return { ok: false, reason: error?.message || "Attendance is not available." };
   }
+}
+
+async function fetchMorningAttendanceLogs(admin, userIds, startIso, endIso) {
+  const rows = [];
+  for (let index = 0; index < userIds.length; index += 20) {
+    const chunk = userIds.slice(index, index + 20);
+    let from = 0;
+    while (from <= 20000) {
+      const { data, error } = await admin
+        .from("daily_activity_logs")
+        .select("user_id,note,created_at")
+        .in("user_id", chunk)
+        .eq("entry_type", "MORNING_ATTENDANCE")
+        .gte("created_at", startIso)
+        .lte("created_at", endIso)
+        .range(from, from + 999);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+      from += 1000;
+    }
+  }
+  return rows;
+}
+
+/**
+ * Present days so far in the payroll cycle: one per non-Friday Login punch, through today.
+ * Staff with no linked login are omitted. A linked login with no punches is 0.
+ */
+export async function loadHrPresentDays(admin, employees = [], month, today = getKsaDateString()) {
+  const dates = hrPayrollDatesThroughToday(month, today);
+  if (!dates.length) return [];
+  const linked = (employees || []).filter((employee) => String(employee?.profileId || "").trim());
+  if (!linked.length) return [];
+  const profileIds = [...new Set(linked.map((employee) => String(employee.profileId)))];
+  const dateSet = new Set(dates);
+  const { startIso } = ksaDayBounds(dates[0]);
+  const { endIso } = ksaDayBounds(dates[dates.length - 1]);
+  const widenedStart = new Date(startIso);
+  widenedStart.setUTCDate(widenedStart.getUTCDate() - 1);
+  const widenedEnd = new Date(endIso);
+  widenedEnd.setUTCDate(widenedEnd.getUTCDate() + 1);
+
+  let logs = [];
+  try {
+    logs = await fetchMorningAttendanceLogs(
+      admin,
+      profileIds,
+      widenedStart.toISOString(),
+      widenedEnd.toISOString(),
+    );
+  } catch (error) {
+    if (isMissingRelationError(error)) return [];
+    throw error;
+  }
+
+  const datesByUser = new Map();
+  for (const row of logs) {
+    const date = ksaEventDate(row);
+    const userId = String(row?.user_id || "");
+    if (!userId || !dateSet.has(date)) continue;
+    if (!datesByUser.has(userId)) datesByUser.set(userId, new Set());
+    datesByUser.get(userId).add(date);
+  }
+
+  return linked.map((employee) => ({
+    employeeId: employee.id,
+    presentDays: countHrPresentDays([...(datesByUser.get(String(employee.profileId)) || [])], dates),
+  }));
+}
+
+/** Write today's present-day count onto existing DRAFT rows. FINAL rows and missing rows stay put. */
+export async function syncHrDraftPresentDays(admin, { today = getKsaDateString() } = {}) {
+  const month = hrPayrollMonthForDate(today);
+  const employees = await loadHrEmployees(admin);
+  const [counts, records] = await Promise.all([
+    loadHrPresentDays(admin, employees, month, today),
+    loadHrMonthlyRecords(admin, { month }),
+  ]);
+  const byEmployee = new Map(records.map((record) => [record.employeeId, record]));
+  let updated = 0;
+  for (const row of counts) {
+    const existing = byEmployee.get(row.employeeId);
+    if (!existing || existing.status === "FINAL") continue;
+    if (Number(existing.presentDays) === Number(row.presentDays)) continue;
+    const { error } = await admin
+      .from("hr_monthly_records")
+      .update({ present_days: row.presentDays })
+      .eq("id", existing.id)
+      .eq("status", "DRAFT");
+    if (error) throw error;
+    updated += 1;
+  }
+  return { month, today, counted: counts.length, updated };
 }
 
 async function loadProfilesForAverageHours(admin, profileIds) {

@@ -57,8 +57,8 @@ const TEXT = {
   finalizeAll: { en: "Finalize all drafts", ar: "اعتماد كل المسودات" },
   confirmFinalize: { en: "Finalize every DRAFT for this month? FINAL rows are locked until reopened.", ar: "اعتماد كل المسودات لهذا الشهر؟ الصفوف النهائية مقفلة حتى إعادة فتحها." },
   hint: {
-    en: "Cycle 26→25. Prefill only on/after the 25th. Edit absent/half days to recalculate absence deduction. Advance deduction is editable. Payable includes master transport. Fridays are holidays. Avg hours is the daily mean of field working hours for a linked salesman or collector, through today, leaving out Fridays and days when nobody worked. The total row shows the mean of the visible averages.",
-    ar: "الدورة 26→25. التعبئة من يوم 25 فصاعداً. عدّل الغياب/نصف اليوم لإعادة حساب خصم الغياب. خصم السلفة قابل للتعديل. المستحق يشمل بدل النقل من الملف الأساسي. الجمعة عطلة. متوسط الساعات هو متوسط ساعات العمل الميدانية لمندوب أو محصل مرتبط، حتى اليوم، بدون الجمعة وبدون الأيام التي لم يعمل فيها أحد. صف الإجمالي يعرض متوسط المتوسطات الظاهرة.",
+    en: "Cycle 26→25. Prefill only on/after the 25th. Present days fill themselves from each day's Login punch, through today, and skip Friday. Edit absent/half days to recalculate absence deduction. Advance deduction is editable. Payable includes master transport. Fridays are holidays. Avg hours is the daily mean of field working hours for a linked salesman or collector, through today, leaving out Fridays and days when nobody worked. The total row shows the mean of the visible averages.",
+    ar: "الدورة 26→25. التعبئة من يوم 25 فصاعداً. أيام الحضور تُملأ من تسجيل الدخول كل يوم حتى اليوم، بدون الجمعة. عدّل الغياب/نصف اليوم لإعادة حساب خصم الغياب. خصم السلفة قابل للتعديل. المستحق يشمل بدل النقل من الملف الأساسي. الجمعة عطلة. متوسط الساعات هو متوسط ساعات العمل الميدانية لمندوب أو محصل مرتبط، حتى اليوم، بدون الجمعة وبدون الأيام التي لم يعمل فيها أحد. صف الإجمالي يعرض متوسط المتوسطات الظاهرة.",
   },
   avgHours: { en: "Avg hours", ar: "متوسط الساعات" },
   periodLabel: { en: "Attendance period", ar: "فترة الحضور" },
@@ -102,6 +102,12 @@ function formatAvgHours(entry) {
   return !label || label === "-" ? "0h" : label;
 }
 
+function shownPresentDays(record, live) {
+  if (record?.status === "FINAL") return Number(record.presentDays || 0);
+  if (live && Number.isFinite(Number(live.presentDays))) return Number(live.presentDays);
+  return Number(record?.presentDays || 0);
+}
+
 function hoursTone(current, previous, isCurrentMonth) {
   if (!Number(current?.dayCount)) return "";
   const tone = Number(previous?.dayCount) ? compareTone(current.minutes, previous.minutes) : "";
@@ -123,6 +129,8 @@ export default function HrMonthlyPage() {
   const [previousRecords, setPreviousRecords] = useState([]);
   const [averageHours, setAverageHours] = useState([]);
   const [previousAverageHours, setPreviousAverageHours] = useState([]);
+  const [presentDays, setPresentDays] = useState([]);
+  const [previousPresentDays, setPreviousPresentDays] = useState([]);
   const [hoursNote, setHoursNote] = useState("");
   const [editor, setEditor] = useState(null);
   const [report, setReport] = useState([]);
@@ -143,16 +151,19 @@ export default function HrMonthlyPage() {
       setEmployees(payload.employees || []);
       setRecords(payload.records || []);
       setAverageHours(payload.averageWorkingHours || []);
-      setHoursNote(payload.averageWorkingHoursError || "");
+      setPresentDays(payload.presentDays || []);
+      setHoursNote(payload.averageWorkingHoursError || payload.presentDaysError || "");
       try {
         const previous = await hrFetch(supabase, "/api/hr/monthly", {
           params: { month: listHrMonthsBack(month, 2)[0] },
         });
         setPreviousRecords(previous.records || []);
         setPreviousAverageHours(previous.averageWorkingHours || []);
+        setPreviousPresentDays(previous.presentDays || []);
       } catch {
         setPreviousRecords([]);
         setPreviousAverageHours([]);
+        setPreviousPresentDays([]);
       }
     } catch (err) {
       setError(err.message || "Unable to load the month.");
@@ -175,16 +186,26 @@ export default function HrMonthlyPage() {
     const previousByEmployee = new Map(previousRecords.map((record) => [record.employeeId, record]));
     const hoursByEmployee = new Map(averageHours.map((row) => [row.employeeId, row]));
     const previousHoursByEmployee = new Map(previousAverageHours.map((row) => [row.employeeId, row]));
+    const presentByEmployee = new Map(presentDays.map((row) => [row.employeeId, row]));
+    const previousPresentByEmployee = new Map(previousPresentDays.map((row) => [row.employeeId, row]));
     return employees
       .filter((employee) => employee.status === "ACTIVE" || recordByEmployee.has(employee.id))
-      .map((employee) => ({
-        employee,
-        record: recordByEmployee.get(employee.id) || null,
-        previous: previousByEmployee.get(employee.id) || null,
-        averageHours: hoursByEmployee.get(employee.id) || null,
-        previousAverageHours: previousHoursByEmployee.get(employee.id) || null,
-      }));
-  }, [employees, records, previousRecords, averageHours, previousAverageHours]);
+      .map((employee) => {
+        const record = recordByEmployee.get(employee.id) || null;
+        const previous = previousByEmployee.get(employee.id) || null;
+        return {
+          employee,
+          record,
+          previous,
+          averageHours: hoursByEmployee.get(employee.id) || null,
+          previousAverageHours: previousHoursByEmployee.get(employee.id) || null,
+          presentDaysLive: presentByEmployee.get(employee.id) || null,
+          previousPresentDaysLive: previousPresentByEmployee.get(employee.id) || null,
+          presentDayCount: shownPresentDays(record, presentByEmployee.get(employee.id)),
+          previousPresentDayCount: shownPresentDays(previous, previousPresentByEmployee.get(employee.id)),
+        };
+      });
+  }, [employees, records, previousRecords, averageHours, previousAverageHours, presentDays, previousPresentDays]);
 
   const filterValue = useCallback((row, key) => {
     const record = row.record;
@@ -192,7 +213,7 @@ export default function HrMonthlyPage() {
     if (key === "name") return row.employee.fullName;
     if (key === "status") return !record ? t("notEntered") : record.status === "FINAL" ? t("final") : t("draft");
     if (key === "workingDays") return String(record?.workingDays ?? 0);
-    if (key === "presentDays") return String(record?.presentDays ?? 0);
+    if (key === "presentDays") return String(row.presentDayCount ?? 0);
     if (key === "absentDays") return String(record?.absentDays ?? 0);
     if (key === "halfDays") return String(record?.halfDays ?? 0);
     if (key === "leaveDays") return String(record?.leaveDays ?? 0);
@@ -299,11 +320,15 @@ export default function HrMonthlyPage() {
 
   function openEditor(row) {
     const base = row.record || defaultMonthlyRecordForEmployee(row.employee);
+    const locked = row.record?.status === "FINAL";
     setEditor({
       employee: row.employee,
-      locked: row.record?.status === "FINAL",
+      locked,
       averageHours: row.averageHours,
-      draft: { ...base },
+      draft: {
+        ...base,
+        presentDays: locked ? base.presentDays : row.presentDayCount,
+      },
     });
   }
 
@@ -492,7 +517,7 @@ export default function HrMonthlyPage() {
                             {!record ? t("notEntered") : record.status === "FINAL" ? t("final") : t("draft")}
                           </td>
                           <td>{record?.workingDays ?? 0}</td>
-                          <td>{record?.presentDays ?? 0}</td>
+                          <td className={compareTone(row.presentDayCount, row.previousPresentDayCount)}>{row.presentDayCount}</td>
                           <td className={Number(record?.absentDays || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{record?.absentDays ?? 0}</td>
                           <td className={Number(record?.halfDays || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{record?.halfDays ?? 0}</td>
                           <td>{record?.leaveDays ?? 0}</td>

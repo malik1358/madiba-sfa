@@ -60,6 +60,31 @@ export const INCENTIVE_TIER_KEYS = [
   "late",
 ];
 
+/**
+ * Collector slabs are by the age of the invoice on the day it was collected.
+ * 0-60 days pays nothing because the salesman scheme already covers that window.
+ */
+export const COLLECTOR_INCENTIVE_TIER_KEYS = [
+  "within60",
+  "days61to90",
+  "days91to120",
+  "over120",
+];
+
+export const COLLECTOR_INCENTIVE_RATES = {
+  within60: 0,
+  days61to90: 0.005,
+  days91to120: 0.003,
+  over120: 0.0015,
+};
+
+export const COLLECTOR_INCENTIVE_TIER_LABELS = {
+  within60: { en: "0-60 days", ar: "0-60 يوم" },
+  days61to90: { en: "61-90 days", ar: "61-90 يوم" },
+  days91to120: { en: "91-120 days", ar: "91-120 يوم" },
+  over120: { en: ">120 days", ar: "أكثر من 120 يوم" },
+};
+
 export const INCENTIVE_TIER_LABELS = {
   cashFast: { en: "Cash ≤3d", ar: "نقدي ≤3 أيام" },
   officeSuppliesFast: { en: "Office ≤35d", ar: "قرطاسية ≤35 يوم" },
@@ -341,6 +366,20 @@ export function collectionIncentiveTier(days, { category = "other", cashDeal = f
   if (value <= INCENTIVE_FAST_DAYS) return { key: "otherFast", rate: rates.otherFast };
   if (value <= INCENTIVE_SLOW_DAYS) return { key: "otherSlow", rate: rates.otherSlow };
   return { ...LATE_TIER };
+}
+
+/**
+ * Collector slab for one collected chunk.
+ * `days` is the invoice age on this receipt date, not the invoice's last payment.
+ */
+export function collectorIncentiveTier(days) {
+  const value = Number(days);
+  if (!Number.isFinite(value) || value < 0 || value <= 60) {
+    return { key: "within60", rate: COLLECTOR_INCENTIVE_RATES.within60 };
+  }
+  if (value <= 90) return { key: "days61to90", rate: COLLECTOR_INCENTIVE_RATES.days61to90 };
+  if (value <= 120) return { key: "days91to120", rate: COLLECTOR_INCENTIVE_RATES.days91to120 };
+  return { key: "over120", rate: COLLECTOR_INCENTIVE_RATES.over120 };
 }
 
 /**
@@ -705,6 +744,87 @@ function roundSummary(summary) {
   };
 }
 
+function emptyCollectorTierBase() {
+  return COLLECTOR_INCENTIVE_TIER_KEYS.reduce((carry, key) => {
+    carry[key] = 0;
+    return carry;
+  }, {});
+}
+
+function emptyCollectorSummary(code = "", name = "") {
+  return {
+    ...emptySalesmanSummary(code, name),
+    payee_role: "collector",
+    tier_base: emptyCollectorTierBase(),
+    tier_incentive: emptyCollectorTierBase(),
+  };
+}
+
+/**
+ * Re-price a settled salesman row with the collector age slabs.
+ * The base stays the ex-VAT eligible amount (building material already removed).
+ * Category rates are not used. Age is this receipt's own date, so a later
+ * installment cannot move an earlier collection into another slab.
+ */
+export function applyCollectorIncentiveSlab(row = {}) {
+  const days = incentiveDaysBetween(row.receipt_date, row.invoice_date);
+  const tier = collectorIncentiveTier(days);
+  const base = toNumber(row.base);
+  return {
+    ...row,
+    days: days == null ? null : days,
+    collector_tier: tier.key,
+    primary_tier: tier.key,
+    collector_rate: tier.rate,
+    incentive: round2(base * tier.rate),
+    payee_role: "collector",
+  };
+}
+
+function addCollectorRowToSummary(summary, row) {
+  const base = toNumber(row.base);
+  summary.collected_amount += toNumber(row.collected_amount);
+  summary.base += base;
+  summary.collection_incentive += base * toNumber(row.collector_rate);
+  summary.receipt_count += 1;
+  const key = row.collector_tier;
+  if (summary.tier_base[key] == null) return;
+  summary.tier_base[key] += base;
+  summary.tier_incentive[key] += base * toNumber(row.collector_rate);
+}
+
+function roundCollectorSummary(summary) {
+  const tierBase = COLLECTOR_INCENTIVE_TIER_KEYS.reduce((carry, key) => {
+    carry[key] = round2(summary.tier_base[key]);
+    return carry;
+  }, {});
+  const tierIncentive = COLLECTOR_INCENTIVE_TIER_KEYS.reduce((carry, key) => {
+    carry[key] = round2(summary.tier_incentive[key]);
+    return carry;
+  }, {});
+  const eligibleBase = round2(
+    COLLECTOR_INCENTIVE_TIER_KEYS
+      .filter((key) => key !== "within60")
+      .reduce((total, key) => total + tierBase[key], 0),
+  );
+  const collectionIncentive = round2(
+    COLLECTOR_INCENTIVE_TIER_KEYS.reduce((total, key) => total + tierIncentive[key], 0),
+  );
+  return {
+    ...summary,
+    collected_amount: round2(summary.collected_amount),
+    base: round2(summary.base),
+    tier_base: tierBase,
+    tier_incentive: tierIncentive,
+    eligible_base: eligibleBase,
+    late_base: tierBase.within60,
+    collection_incentive: collectionIncentive,
+    growth_incentive: 0,
+    total_incentive: collectionIncentive,
+    payee_role: "collector",
+  };
+}
+
 function receiptAssignmentKey(customerCode, receiptDate, vchNo) {
   return [
     String(customerCode || "").trim().toUpperCase(),
@@ -905,7 +1025,7 @@ export function buildSalesmanIncentiveReport({
 
   function collectorSummaryFor(code, name) {
     if (!collectorSummaries.has(code)) {
-      collectorSummaries.set(code, emptySalesmanSummary(code, name || normalizeReportSalesmanName(code)));
+      collectorSummaries.set(code, emptyCollectorSummary(code, name || normalizeReportSalesmanName(code)));
     }
     return collectorSummaries.get(code);
   }
@@ -920,16 +1040,15 @@ export function buildSalesmanIncentiveReport({
       ));
       if (!collector) return;
       if (allowed && !allowed.has(collector.code)) return;
-      const copy = {
+      const copy = applyCollectorIncentiveSlab({
         ...row,
         salesman_code: collector.code,
         salesman_name: collector.name,
         invoice_salesman_code: row.salesman_code,
         invoice_salesman_name: row.salesman_name,
-        payee_role: "collector",
-      };
+      });
       collectorDetail.push(copy);
-      addRowToSummary(collectorSummaryFor(collector.code, collector.name), copy);
+      addCollectorRowToSummary(collectorSummaryFor(collector.code, collector.name), copy);
     });
 
   if (includeZeroCollectors) {
@@ -944,7 +1063,7 @@ export function buildSalesmanIncentiveReport({
   }
 
   const collectorPeople = [...collectorSummaries.values()]
-    .map((summary) => ({ ...roundSummary(summary), payee_role: "collector" }))
+    .map(roundCollectorSummary)
     .sort((left, right) => (
       right.total_incentive - left.total_incentive
       || left.salesman_code.localeCompare(right.salesman_code)
@@ -961,12 +1080,12 @@ export function buildSalesmanIncentiveReport({
     carry.base += summary.base;
     carry.collection_incentive += summary.collection_incentive;
     carry.receipt_count += summary.receipt_count;
-    INCENTIVE_TIER_KEYS.forEach((key) => {
+    COLLECTOR_INCENTIVE_TIER_KEYS.forEach((key) => {
       carry.tier_base[key] += summary.tier_base[key];
       carry.tier_incentive[key] += summary.tier_incentive[key];
     });
     return carry;
-  }, emptySalesmanSummary());
+  }, emptyCollectorSummary());
 
   const totals = salesmen.reduce((carry, summary) => {
     carry.collected_amount += summary.collected_amount;
@@ -1002,8 +1121,10 @@ export function buildSalesmanIncentiveReport({
     salesmen,
     rows: visibleRows,
     totals: roundSummary(totals),
+    collectorTierKeys: COLLECTOR_INCENTIVE_TIER_KEYS,
+    collectorRates: COLLECTOR_INCENTIVE_RATES,
     collectors: collectorPeople,
     collectorRows: collectorDetail,
-    collectorTotals: { ...roundSummary(collectorTotals), payee_role: "collector" },
+    collectorTotals: roundCollectorSummary(collectorTotals),
   };
 }

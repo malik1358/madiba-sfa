@@ -70,6 +70,7 @@ export const MODULES = {
   orderedNotInSales: { href: "/management/ordered-not-in-sales", label: "Ordered Not in Sales" },
   localRepeatOrder: { href: "/management/local-repeat-order", label: "Repeat Order (Local)" },
   invoiceUploadTiming: { href: "/management/invoice-upload-timing", label: "Invoice Upload Timing" },
+  orderInvoiceBoard: { href: "/management/order-invoice-board", label: "Order to Invoice" },
   interCityStockTransfer: { href: "/management/inter-city-stock-transfer", label: "Inter-city Stock Transfer" },
   hrEmployees: { href: "/management/hr-employees", label: "HR Employees" },
   hrMonthly: { href: "/management/hr-monthly", label: "HR Monthly Feed" },
@@ -169,7 +170,7 @@ export const NAV_GROUPS = [
   {
     key: "warehouse",
     label: "Warehouse",
-    modules: ["stockTake", "eodStock", "orderedNotInSales", "localRepeatOrder", "invoiceUploadTiming", "interCityStockTransfer"],
+    modules: ["stockTake", "eodStock", "orderedNotInSales", "localRepeatOrder", "invoiceUploadTiming", "orderInvoiceBoard", "interCityStockTransfer"],
   },
   {
     key: "hr",
@@ -438,6 +439,7 @@ export function buildModuleAccess(context = {}) {
       orderedNotInSales: hasManagementReportAccess,
       localRepeatOrder: hasManagementReportAccess,
       invoiceUploadTiming: hasManagementReportAccess,
+      orderInvoiceBoard: hasManagementReportAccess,
       interCityStockTransfer: hasManagementReportAccess,
       stockTake: stockTakeAccess,
       // HR: admin/report-user/manager open the staff screens (writes are admin|manager only, see hrAccess.js).
@@ -713,6 +715,7 @@ export const MODULE_LABELS = {
   orderedNotInSales: { en: "Ordered Not in Sales", ar: "مطلوب وغير مباع" },
   localRepeatOrder: { en: "Repeat Order (Local)", ar: "طلب تكرار (محلي)" },
   invoiceUploadTiming: { en: "Invoice Upload Timing", ar: "توقيت رفع الفواتير" },
+  orderInvoiceBoard: { en: "Order to Invoice", ar: "من الطلب إلى الفاتورة" },
   interCityStockTransfer: { en: "Inter-city Stock Transfer", ar: "نقل المخزون بين المدن" },
   stockTake: { en: "Stock Take", ar: "جرد المخزون" },
   hrEmployees: { en: "HR Employees", ar: "موظفو الموارد البشرية" },

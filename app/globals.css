@@ -4218,6 +4218,34 @@ table.auditMatrix td.auditTrendSame {
   font-weight: 800;
 }
 
+.orderInvoiceBoardCards .moduleMetricCard em {
+  color: #52616b;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.orderInvoiceBoardCard--invoiced { border-top: 3px solid #0f766e; }
+.orderInvoiceBoardCard--pending { border-top: 3px solid #b45309; }
+.orderInvoiceBoardCard--late { border-top: 3px solid #be185d; }
+.orderInvoiceBoardCard--approval { border-top: 3px solid #7c3aed; }
+.orderInvoiceBoardCard--received { border-top: 3px solid #0f4c5c; }
+
+.orderInvoiceBoardPeople {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 16px;
+  color: #073f4c;
+  font-weight: 700;
+}
+
+.moduleTable tbody tr.orderInvoiceBoardLate td,
+.moduleTable tbody tr.orderInvoiceBoardLate:nth-child(even) td,
+.moduleTable tbody tr.orderInvoiceBoardLate:hover td {
+  background: #fce7f3;
+}
+
 .moduleFilterRow {
   display: grid;
   grid-template-columns: 1fr 1fr;

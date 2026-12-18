@@ -27,6 +27,7 @@ import {
   isSalesOrderQueueItem,
   requeueFailedOfflineItems,
 } from "../lib/offlineSyncQueue";
+import { reportOfflineOrderQueueHeartbeat } from "../lib/offlineOrderQueueHeartbeat";
 import { resolveAuthSession } from "../lib/authSession";
 import { getSupabaseClient } from "../lib/supabase";
 
@@ -105,6 +106,14 @@ export default function GlobalAppStatus({ environment, buildId, buildTime = "" }
           const session = await resolveAuthSession(supabase, 4000);
           if (session?.access_token) {
             await processOfflineQueue(async () => session.access_token);
+            try {
+              await reportOfflineOrderQueueHeartbeat({
+                accessToken: session.access_token,
+                deviceLabel: typeof navigator !== "undefined" ? String(navigator.userAgent || "").slice(0, 80) : "",
+              });
+            } catch {
+              // Heartbeat is best-effort only.
+            }
           }
         }
       } catch {

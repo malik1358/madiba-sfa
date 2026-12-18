@@ -255,6 +255,9 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `customer_inactive_meta:<code>` | Inactive-with-outstanding flags |
 | `visit_report_latest:<code>` / `visit_report_history:<code>:` | Field visit reports |
 | `order_invoice_meta:<id>` | Invoice status and PDF metadata. Quotation fields (`quotationValidUntil` KSA `YYYY-MM-DD`, `quotationWorkingDays` 2 or 3, `quotationIssueDate`, `quotationCreatedAt`, `quotationCreatedBy`) are set by Make Quotation without requiring status `Quotation submitted waiting for the payment`. Status changes also append `statusHistory` (max 50): `{ at, by, from, to, mode? }` via `applyInvoiceStatusHistory` so chase-queue escapes can be audited later |
+| `salesman_order_seq:<PREFIX>` | Last reserved salesman order sequence for that letter prefix (JSON `{ lastSequence, updatedAt }`). Advanced by `nextNumber=1` before a `sales_orders` row exists. Used by the unsynced-orders email to spot allotted numbers that never landed. |
+| `offline_order_queue_heartbeat:<userId>` | Latest phone report of sales orders still only in that device’s offline queue (`pending[]` with orderNumber / customer / attempts / queuedAtMs). Written by `POST /api/offline-order-queue-heartbeat`. |
+| `unsynced_sales_orders_email:<YYYY-MM-DD>` | Daily claim for the unsynced sales-orders digest (`sending` then `sent` with gap/phone counts). |
 | `order_history_latest:<id>` / `order_history:<id>:` | Order edit history |
 | `order_pricing_meta:<id>` | Pricing snapshot on the order (`paymentType`, `pricingRegion`, `pricingType`; refresh adds `refreshedAt` / `refreshedBy`) |
 | `missing_invoice_email_last_sent_at` | Email dedupe JSON: `lastSentAt`, `lastMidnightKsaDate`, `lastDailySummaryIndiaDate` (India calendar date for Soyeb/Fazlur end-of-day summary) |

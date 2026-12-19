@@ -9,9 +9,7 @@ import {
   normalizeWhatsappSummaryText,
   prepareWhatsappAttachmentShare,
   shareTextAndFilesOnWhatsapp,
-  shouldOmitWebShareText,
   toWhatsappShareFile,
-  waitForAndroidShareReturn,
   whatsappCacheFileName,
   wrapWhatsappSummaryLines,
 } from "../app/lib/whatsappShare.js";
@@ -90,8 +88,6 @@ test("whatsapp cache names use extensions Android WhatsApp accepts", () => {
   assert.equal(whatsappCacheFileName({ type: "image/jpeg", name: "receipt copy (1).heic" }, 0), "attachment-1.jpg");
   assert.equal(whatsappCacheFileName({ type: "application/pdf", name: "receipt.pdf" }, 1), "attachment-2.pdf");
   assert.equal(whatsappCacheFileName({ type: "image/png", name: "payment.png" }, 2), "attachment-3.png");
-  assert.equal(shouldOmitWebShareText("Mozilla/5.0 (Linux; Android 14; Pixel)"), true);
-  assert.equal(shouldOmitWebShareText("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"), false);
 });
 
 test("toWhatsappShareFile names unnamed blobs for WhatsApp attachments", () => {
@@ -333,40 +329,26 @@ test("downloadWhatsappShareFiles triggers one browser download per file", async 
   }
 });
 
-test("Android web share sends the collection file, then opens the summary text", async () => {
+test("Android web share sends the collection file and summary together", async () => {
   const previousWindow = globalThis.window;
   const previousDocument = globalThis.document;
   const previousNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   let shared = null;
-  const openedUrls = [];
 
-  globalThis.window = {
-    open(url) {
-      openedUrls.push(url);
-      return {};
-    },
-    setTimeout: globalThis.setTimeout.bind(globalThis),
-  };
+  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis) };
   globalThis.document = {
-    visibilityState: "visible",
     body: { appendChild() {}, removeChild() {} },
     createElement(tag) {
       if (tag === "canvas") {
         return createShareCanvasDocument().createElement("canvas");
       }
       return {
-        href: "",
-        target: "",
-        rel: "",
         value: "",
         style: {},
         setAttribute() {},
         focus() {},
         select() {},
         setSelectionRange() {},
-        click() {
-          if (this.href) openedUrls.push(this.href);
-        },
       };
     },
     execCommand() {
@@ -379,7 +361,7 @@ test("Android web share sends the collection file, then opens the summary text",
     value: {
       userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8)",
       clipboard: { writeText: async () => {} },
-      canShare: () => true,
+      canShare: (payload) => Boolean(payload?.files?.length),
       share: async (payload) => {
         shared = payload;
       },
@@ -393,19 +375,14 @@ test("Android web share sends the collection file, then opens the summary text",
     const result = await shareTextAndFilesOnWhatsapp("Collection visit summary", [file], {
       title: "Summary",
       loadImage: async () => ({ width: 640, height: 480 }),
-      androidFollowUpDelayMs: 0,
     });
     assert.equal(result.success, true);
     assert.equal(result.method, "web-share-files");
     assert.equal(result.textCopied, true);
     assert.equal(result.embeddedSummary, false);
-    assert.equal(result.textFollowUp, true);
-    // Android omits caption text so WhatsApp keeps the receipt, then sends the summary separately.
-    assert.equal(shared.text, undefined);
+    assert.equal(shared.text, "Collection visit summary");
     assert.equal(shared.files.length, 1);
     assert.equal(shared.files[0].name, "receipt.jpg");
-    assert.equal(openedUrls.some((url) => String(url).startsWith("whatsapp://send?text=")), true);
-    assert.equal(openedUrls.some((url) => String(url).includes("Collection%20visit%20summary")), true);
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
@@ -416,36 +393,6 @@ test("Android web share sends the collection file, then opens the summary text",
     } else {
       delete globalThis.navigator;
     }
-  }
-});
-
-test("waitForAndroidShareReturn continues after the app becomes visible again", async () => {
-  const previousDocument = globalThis.document;
-  const listeners = new Set();
-  globalThis.document = {
-    visibilityState: "hidden",
-    addEventListener(type, handler) {
-      if (type === "visibilitychange") listeners.add(handler);
-    },
-    removeEventListener(type, handler) {
-      if (type === "visibilitychange") listeners.delete(handler);
-    },
-  };
-
-  try {
-    const pending = waitForAndroidShareReturn({
-      androidFollowUpDelayMs: 0,
-      androidFollowUpTimeoutMs: 1000,
-    });
-    await Promise.resolve();
-    assert.equal(listeners.size, 1);
-    globalThis.document.visibilityState = "visible";
-    for (const handler of [...listeners]) handler();
-    await pending;
-    assert.equal(listeners.size, 0);
-  } finally {
-    if (previousDocument === undefined) delete globalThis.document;
-    else globalThis.document = previousDocument;
   }
 });
 

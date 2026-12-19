@@ -25,6 +25,7 @@ import {
   over60FromBuckets,
   over90FromBuckets,
   planCollectorDays,
+  qualifiesForCollectorOver60Fill,
   rememberCollectorPlanSentDay,
   resolveCollectorNightRun,
   resolveCollectorPlanActualRun,
@@ -335,7 +336,11 @@ async function assembleCollectorVisitPlan(admin, date, {
       .filter((customer) => (
         customer.branch === "riyadh"
         && !customer.legal
-        && (Number(customer.over90) > 0 || Number(customer.over60) > 0)
+        && (
+          Number(customer.over90) > 0
+          || Number(customer.over60) > 0
+          || qualifiesForCollectorOver60Fill(customer)
+        )
       ))
       .map((customer) => [customer.code, customer]),
   );
@@ -354,6 +359,7 @@ async function assembleCollectorVisitPlan(admin, date, {
   const planned = planCollectorDays({
     days: cycle.days || [],
     customersByCode: byCode,
+    claimFromDate: date,
   });
   markFarStops(planned);
   return { loaded, pool, cycle, planned, rebuilt };

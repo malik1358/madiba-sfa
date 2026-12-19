@@ -348,6 +348,62 @@ test("a morning still under 13 visits adds above-60 customers and does not fill 
   assert.ok(fills.every((stop) => (stop.invoices || []).some((invoice) => invoice.overdueDays > 60)));
 });
 
+test("a finished morning does not keep its missed stops away from a later morning under 13", () => {
+  const byCode = new Map();
+  byCode.set("MISSED", {
+    code: "MISSED",
+    over90: 4000,
+    over60: 4000,
+    total: 4000,
+    lat: 24.71,
+    lng: 46.71,
+    lastVisit: "2026-12-01",
+    lastCollection: "2026-12-01",
+  });
+  for (let index = 0; index < 3; index += 1) {
+    byCode.set(`D${index}`, {
+      code: `D${index}`,
+      over90: 2500,
+      over60: 2500,
+      total: 2500,
+      lat: 24.62,
+      lng: 46.72,
+      lastVisit: "2026-11-01",
+      lastCollection: "",
+    });
+  }
+  for (let index = 0; index < 12; index += 1) {
+    byCode.set(`F${index}`, {
+      code: `F${index}`,
+      over90: 0,
+      over60: 800,
+      total: 800,
+      lat: 24.63 + (index * 0.001),
+      lng: 46.72,
+      lastVisit: "2026-11-15",
+      lastCollection: "",
+      invoices: [{ refNo: `OLD${index}`, overdueDays: 74, pending: 800 }],
+    });
+  }
+  const days = [
+    { date: "2026-12-17", zone: 3, area: "Utayqah", customerCodes: ["MISSED"], farCodes: [] },
+    { date: "2026-12-19", zone: 4, area: "Ad Dirah", customerCodes: ["D0", "D1", "D2"], farCodes: [] },
+  ];
+  const heldBack = planCollectorDays({ days, customersByCode: byCode });
+  assert.equal(heldBack[1].stops.length < 13, true);
+  assert.equal(heldBack[1].stops.some((stop) => stop.code === "MISSED"), false);
+
+  const planned = planCollectorDays({
+    days,
+    customersByCode: byCode,
+    claimFromDate: "2026-12-19",
+  });
+  const saturday = planned.find((day) => day.date === "2026-12-19");
+  assert.equal(saturday.stops.length, 13);
+  assert.equal(saturday.stops.some((stop) => stop.code === "MISSED"), true);
+  assert.equal(saturday.stops.filter((stop) => stop.addedReason === "over60").length, 9);
+});
+
 test("a morning that already has 13 above-90 balances of SAR 1000 or more does not borrow, and keeps smaller stops", () => {
   const byCode = new Map();
   const codes = [];

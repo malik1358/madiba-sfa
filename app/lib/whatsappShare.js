@@ -64,7 +64,6 @@ function logWhatsappShareResult(result, context = "whatsapp-share") {
       textCopied: Boolean(result.textCopied),
       embeddedSummary: Boolean(result.embeddedSummary),
       filesDownloaded: Boolean(result.filesDownloaded),
-      textFollowUp: result.textFollowUp == null ? null : Boolean(result.textFollowUp),
     };
     if (result.success) {
       console.info("[whatsapp-share]", detail);
@@ -128,87 +127,6 @@ function normalizeShareFiles(files = []) {
   return (files || [])
     .map((file, index) => toWhatsappShareFile(file, `attachment-${index + 1}.jpg`))
     .filter(Boolean);
-}
-
-export function shouldOmitWebShareText(userAgent = "") {
-  return /android/i.test(String(userAgent || ""));
-}
-
-function shareDelay(ms) {
-  const waitMs = Math.max(0, Number(ms) || 0);
-  if (waitMs === 0) return Promise.resolve();
-  return new Promise((resolve) => {
-    const host = typeof window !== "undefined" ? window : globalThis;
-    const timer = typeof host.setTimeout === "function" ? host.setTimeout.bind(host) : setTimeout;
-    timer(resolve, waitMs);
-  });
-}
-
-function isShareDocumentHidden() {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
-}
-
-/**
- * Android WhatsApp keeps the receipt only when the file is shared without a
- * caption. After that share returns, wait until MADIBA is in front again so the
- * summary can open as its own WhatsApp message.
- */
-export async function waitForAndroidShareReturn(options = {}) {
-  const settleMs = options.androidFollowUpDelayMs == null
-    ? 450
-    : Math.max(0, Number(options.androidFollowUpDelayMs) || 0);
-  const timeoutMs = options.androidFollowUpTimeoutMs == null
-    ? 180000
-    : Math.max(1, Number(options.androidFollowUpTimeoutMs) || 1);
-
-  await shareDelay(settleMs);
-
-  if (!isShareDocumentHidden() && settleMs > 0) {
-    // The chooser can resolve just before WhatsApp takes the foreground.
-    await shareDelay(Math.min(settleMs, 800));
-  }
-
-  if (isShareDocumentHidden()) {
-    await new Promise((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-          document.removeEventListener("visibilitychange", onChange);
-        }
-        resolve();
-      };
-      const onChange = () => {
-        if (!isShareDocumentHidden()) finish();
-      };
-      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-        document.addEventListener("visibilitychange", onChange);
-      }
-      const host = typeof window !== "undefined" ? window : globalThis;
-      const timer = typeof host.setTimeout === "function" ? host.setTimeout.bind(host) : setTimeout;
-      timer(finish, timeoutMs);
-    });
-  }
-
-  await shareDelay(settleMs > 0 ? 250 : 0);
-}
-
-async function shareAndroidSummaryFollowUp(text, options = {}) {
-  const message = normalizeWhatsappSummaryText(text).trim();
-  if (!message) {
-    return { success: false, reason: "empty" };
-  }
-
-  await waitForAndroidShareReturn(options);
-
-  const direct = openWhatsappDirect(message, { shareComposerOnly: true });
-  if (direct?.success) return direct;
-
-  return shareTextOnWhatsapp(message, {
-    ...options,
-    preferWhatsappUrl: true,
-  });
 }
 
 export function whatsappCacheFileName(file, index = 0) {
@@ -553,9 +471,6 @@ async function sharePreparedFilesOnWeb(files, { title, message, includeText }) {
     if (!filesOk && !payloadOk) {
       throw new Error("files-not-supported");
     }
-    if (payload.text && filesOk && !payloadOk) {
-      delete payload.text;
-    }
   }
 
   await navigator.share(payload);
@@ -731,39 +646,16 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
     }, "share-text-files");
   }
 
-  // Android WhatsApp often drops the file or smashes the caption when both are
-  // shared together. Share the photo first, then send the summary as its own
-  // WhatsApp message. Clipboard copy remains a backup if that follow-up fails.
-  const omitShareText = shouldOmitWebShareText(
-    typeof navigator !== "undefined" ? navigator.userAgent : "",
-  );
-  const fileShareText = omitShareText ? "" : shareMessage;
-
-  async function completeFileShare(method) {
-    if (!omitShareText || !originalMessage) {
-      return successResult(method);
-    }
-
-    const followUp = await shareAndroidSummaryFollowUp(originalMessage, options);
-    return logWhatsappShareResult({
-      success: true,
-      method,
-      textCopied: true,
-      embeddedSummary: false,
-      textFollowUp: Boolean(followUp?.success),
-      textFollowUpMethod: followUp?.method || null,
-    }, "share-text-files");
-  }
-
+  // Keep the receipt/photo and the visit summary in the same WhatsApp share.
   if (await canUseNativeFileShare()) {
     try {
       await shareFilesViaCapacitor(
         shareFiles,
-        fileShareText,
+        shareMessage,
         dialogTitle,
         title,
       );
-      return completeFileShare("capacitor-share-files");
+      return successResult("capacitor-share-files");
     } catch (error) {
       if (cancelledShare(error)) {
         return logWhatsappShareResult({ success: false, reason: "cancelled" }, "share-text-files");
@@ -777,9 +669,9 @@ export async function shareTextAndFilesOnWhatsapp(text, files = [], options = {}
       await sharePreparedFilesOnWeb(shareFiles, {
         title,
         message: shareMessage,
-        includeText: Boolean(fileShareText),
+        includeText: Boolean(shareMessage),
       });
-      return completeFileShare("web-share-files");
+      return successResult("web-share-files");
     } catch (error) {
       if (cancelledShare(error)) {
         return logWhatsappShareResult({ success: false, reason: "cancelled" }, "share-text-files");

@@ -766,16 +766,21 @@ export function planCollectorDays({
   customersByCode,
   minStops = COLLECTOR_VISIT_MIN_STOPS,
   minOutstanding = COLLECTOR_VISIT_MIN_OUTSTANDING,
+  claimFromDate = "",
 } = {}) {
   const centroids = (days || []).map((day) => centroidOfCodes(day.customerCodes, customersByCode));
   const above90Pool = [...(customersByCode?.values?.() || [])].filter((customer) => (
     Number(customer?.over90) > 0
   ));
   const claimed = new Set();
+  const reserveFrom = String(claimFromDate || "").slice(0, 10);
   return (days || []).map((day, index) => {
     const split = splitCollectorDay(customersByCode, day.customerCodes, day.date);
     const stops = [...split.stops];
-    stops.forEach((stop) => claimed.add(stop.code));
+    // Days already finished stay on the week table, but a missed stop must
+    // still be free to fill a later morning that is under 13.
+    const reserve = !reserveFrom || String(day.date || "") >= reserveFrom;
+    if (reserve) stops.forEach((stop) => claimed.add(stop.code));
     const center = centroids[index];
     const nearest = (left, right) => {
       const dist = distanceKm(left, center) - distanceKm(right, center);
@@ -783,6 +788,7 @@ export function planCollectorDays({
       return compareCollectorStops(day.date)(left, right);
     };
     if (countedStops(stops, minOutstanding) < minStops) {
+      const beforeBorrow = stops.length;
       takeDueCustomers(
         stops,
         above90Pool,
@@ -792,8 +798,9 @@ export function planCollectorDays({
         (customer) => Number(customer.over90) > 0 && countsTowardCollectorMinimum(customer, minOutstanding),
         () => countedStops(stops, minOutstanding) >= minStops,
       );
-      for (let stopIndex = split.stops.length; stopIndex < stops.length; stopIndex += 1) {
+      for (let stopIndex = beforeBorrow; stopIndex < stops.length; stopIndex += 1) {
         stops[stopIndex] = { ...stops[stopIndex], added: true, addedReason: "over90" };
+        if (!reserve) claimed.delete(stops[stopIndex].code);
       }
     }
     if (stops.length < minStops) {
@@ -809,6 +816,7 @@ export function planCollectorDays({
       );
       for (let stopIndex = beforeOver60; stopIndex < stops.length; stopIndex += 1) {
         stops[stopIndex] = { ...stops[stopIndex], added: true, addedReason: "over60" };
+        if (!reserve) claimed.delete(stops[stopIndex].code);
       }
     }
     return {

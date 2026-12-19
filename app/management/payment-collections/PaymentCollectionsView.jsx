@@ -71,6 +71,7 @@ import {
 import {
   matchesCollectionCustomerQuery,
   mergeLegalMatchesIntoDueRows,
+  shouldAutoLookupCollectionCustomer,
 } from "../../lib/collectionQueueSearch";
 import { prepareReceiptUploadFile, prepareUploadFile } from "../../lib/compressUploadFile";
 import { createClientSubmissionId } from "../../lib/collectionSubmission";
@@ -156,6 +157,14 @@ const TEXT = {
   advanceLookupFailed: {
     en: "Could not open that customer for collection.",
     ar: "تعذر فتح هذا العميل للتحصيل.",
+  },
+  advanceNameNotFound: {
+    en: "No customer matches that name.",
+    ar: "لا يوجد عميل مطابق لهذا الاسم.",
+  },
+  advanceNameAmbiguous: {
+    en: "Several customers match that name. Type the customer code.",
+    ar: "أكثر من عميل يطابق هذا الاسم. اكتب كود العميل.",
   },
   advanceBadge: { en: "Advance / no outstanding", ar: "دفعة مقدمة / بدون مستحقات" },
   machineOpenBadge: { en: "Receivable from settlement (not in Tally OS)", ar: "مستحق من التسوية (غير موجود في ملف المستحقات)" },
@@ -1321,6 +1330,8 @@ export default function PaymentCollectionsView({ view = "due" }) {
       return t("msgUnsupportedPhoto");
     }
     if (text.includes("Customer record is missing")) return t("msgCustomerMissing");
+    if (text.includes("No customer matches that name")) return t("advanceNameNotFound");
+    if (text.includes("Several customers match that name")) return t("advanceNameAmbiguous");
     if (text.includes("Unable to update legal transfer status")) return t("msgLegalUpdateFailed");
     return text;
   };
@@ -1556,7 +1567,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
     }
   }
 
-  async function lookupAdvanceCustomerForFilter(rawQuery = customerFilter, { openRow = true } = {}) {
+  async function lookupAdvanceCustomerForFilter(rawQuery = customerFilter, { openRow = true, silent = false } = {}) {
     const query = String(rawQuery || "").trim();
     if (!query) return null;
 
@@ -1570,11 +1581,11 @@ export default function PaymentCollectionsView({ view = "due" }) {
 
     const supabase = getSupabaseClient();
     if (!supabase) {
-      showPopup({ message: t("msgSupabaseMissing"), variant: "error" });
+      if (!silent) showPopup({ message: t("msgSupabaseMissing"), variant: "error" });
       return null;
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      showPopup({ message: t("advanceLookupFailed"), variant: "error" });
+      if (!silent) showPopup({ message: t("advanceLookupFailed"), variant: "error" });
       return null;
     }
 
@@ -1609,10 +1620,12 @@ export default function PaymentCollectionsView({ view = "due" }) {
       setError("");
       return advanceRow;
     } catch (err) {
-      showPopup({
-        message: localizeApiMessage(err?.message || t("advanceLookupFailed")),
-        variant: "error",
-      });
+      if (!silent) {
+        showPopup({
+          message: localizeApiMessage(err?.message || t("advanceLookupFailed")),
+          variant: "error",
+        });
+      }
       return null;
     } finally {
       setAdvanceLookupBusy(false);
@@ -1968,7 +1981,10 @@ export default function PaymentCollectionsView({ view = "due" }) {
     const timer = window.setTimeout(() => {
       if (advanceLookupAttemptedRef.current === query) return;
       advanceLookupAttemptedRef.current = query;
-      void lookupAdvanceCustomerForFilter(query, { openRow: true });
+      void lookupAdvanceCustomerForFilter(query, {
+        openRow: true,
+        silent: !shouldAutoLookupCollectionCustomer(query),
+      });
     }, 450);
     return () => window.clearTimeout(timer);
   }, [

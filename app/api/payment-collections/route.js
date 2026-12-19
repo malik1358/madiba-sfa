@@ -13,6 +13,7 @@ import {
   redactCollectionVisitScheduleForViewer,
 } from "../../lib/paymentCollections.js";
 import { collectionCustomerAccessScope, ensureCustomerVisibleToScope } from "../../lib/customerAccess.js";
+import { resolveCollectionLookupCustomerCode } from "../../lib/collectionCustomerLookup.js";
 import {
   enrichCollectionRecordsWithAvgDays,
   loadReceiptRowsByCustomer,
@@ -1081,11 +1082,12 @@ export async function GET(request) {
 
     const scope = await getSalesScope(admin, user.id);
     const requestUrl = new URL(request.url);
-    const requestedCustomerCode = canonicalCustomerCode(
+    const requestedCustomerQuery = String(
       requestUrl.searchParams.get("customer_code")
       || requestUrl.searchParams.get("customer")
       || "",
-    );
+    ).trim();
+    const requestedCustomerCode = canonicalCustomerCode(requestedCustomerQuery);
     const records = await fetchOutstandingAndCollectionRecords(admin, scope);
     let enrichedRecords = records;
     try {
@@ -1096,20 +1098,34 @@ export async function GET(request) {
     let queues = buildCollectionQueues(enrichedRecords);
     let advanceCustomer = null;
 
-    if (requestedCustomerCode) {
-      const alreadyQueued = findScopedCollectionRecord([
+    if (requestedCustomerQuery) {
+      const queuedRows = [
         ...(queues.dueCustomers || []),
         ...(queues.notDueCustomers || []),
         ...(queues.legalCustomers || []),
-      ], requestedCustomerCode);
+      ];
+      const alreadyQueued = requestedCustomerCode
+        ? findScopedCollectionRecord(queuedRows, requestedCustomerCode)
+        : null;
       if (alreadyQueued) {
         advanceCustomer = alreadyQueued;
       } else {
-        advanceCustomer = await resolveAdvanceCollectionQueueCustomer(
+        const lookupCode = await resolveCollectionLookupCustomerCode(
           admin,
           scope,
-          requestedCustomerCode,
+          requestedCustomerQuery,
+          queuedRows,
         );
+        const queuedByLookup = findScopedCollectionRecord(queuedRows, lookupCode);
+        if (queuedByLookup) {
+          advanceCustomer = queuedByLookup;
+        } else {
+          advanceCustomer = await resolveAdvanceCollectionQueueCustomer(
+            admin,
+            scope,
+            lookupCode,
+          );
+        }
         if (advanceCustomer) {
           queues = injectAdvanceCustomerIntoQueues(queues, advanceCustomer);
         }

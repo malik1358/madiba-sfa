@@ -1,4 +1,19 @@
-import { extractLeadingCustomerCodeAndName } from "./outstanding.js";
+import { extractLeadingCustomerCodeAndName, resolveCustomerAccountCode } from "./outstanding.js";
+
+function looksLikeCollectionCustomerCode(value) {
+  return /^[0-9]{3,6}[A-Za-z]?$/i.test(String(value || "").trim());
+}
+
+export function collectionLookupLooksLikeCode(query) {
+  const raw = String(query || "").trim();
+  if (!raw) return false;
+  if (looksLikeCollectionCustomerCode(raw)) return true;
+  return looksLikeCollectionCustomerCode(resolveCustomerAccountCode(raw));
+}
+
+export function shouldAutoLookupCollectionCustomer(query) {
+  return collectionLookupLooksLikeCode(query);
+}
 
 export function matchesCollectionCustomerQuery(row, customerFilter) {
   const customerQuery = String(customerFilter || "").trim().toLowerCase();

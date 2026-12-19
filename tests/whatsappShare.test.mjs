@@ -11,6 +11,7 @@ import {
   shareTextAndFilesOnWhatsapp,
   shouldOmitWebShareText,
   toWhatsappShareFile,
+  waitForAndroidShareReturn,
   whatsappCacheFileName,
   wrapWhatsappSummaryLines,
 } from "../app/lib/whatsappShare.js";
@@ -332,26 +333,40 @@ test("downloadWhatsappShareFiles triggers one browser download per file", async 
   }
 });
 
-test("Android web share sends the collection file and keeps the summary for paste", async () => {
+test("Android web share sends the collection file, then opens the summary text", async () => {
   const previousWindow = globalThis.window;
   const previousDocument = globalThis.document;
   const previousNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   let shared = null;
+  const openedUrls = [];
 
-  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis) };
+  globalThis.window = {
+    open(url) {
+      openedUrls.push(url);
+      return {};
+    },
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+  };
   globalThis.document = {
+    visibilityState: "visible",
     body: { appendChild() {}, removeChild() {} },
     createElement(tag) {
       if (tag === "canvas") {
         return createShareCanvasDocument().createElement("canvas");
       }
       return {
+        href: "",
+        target: "",
+        rel: "",
         value: "",
         style: {},
         setAttribute() {},
         focus() {},
         select() {},
         setSelectionRange() {},
+        click() {
+          if (this.href) openedUrls.push(this.href);
+        },
       };
     },
     execCommand() {
@@ -378,15 +393,19 @@ test("Android web share sends the collection file and keeps the summary for past
     const result = await shareTextAndFilesOnWhatsapp("Collection visit summary", [file], {
       title: "Summary",
       loadImage: async () => ({ width: 640, height: 480 }),
+      androidFollowUpDelayMs: 0,
     });
     assert.equal(result.success, true);
     assert.equal(result.method, "web-share-files");
     assert.equal(result.textCopied, true);
     assert.equal(result.embeddedSummary, false);
-    // Android omits caption text so WhatsApp keeps the receipt; paste from clipboard.
+    assert.equal(result.textFollowUp, true);
+    // Android omits caption text so WhatsApp keeps the receipt, then sends the summary separately.
     assert.equal(shared.text, undefined);
     assert.equal(shared.files.length, 1);
     assert.equal(shared.files[0].name, "receipt.jpg");
+    assert.equal(openedUrls.some((url) => String(url).startsWith("whatsapp://send?text=")), true);
+    assert.equal(openedUrls.some((url) => String(url).includes("Collection%20visit%20summary")), true);
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
@@ -397,6 +416,36 @@ test("Android web share sends the collection file and keeps the summary for past
     } else {
       delete globalThis.navigator;
     }
+  }
+});
+
+test("waitForAndroidShareReturn continues after the app becomes visible again", async () => {
+  const previousDocument = globalThis.document;
+  const listeners = new Set();
+  globalThis.document = {
+    visibilityState: "hidden",
+    addEventListener(type, handler) {
+      if (type === "visibilitychange") listeners.add(handler);
+    },
+    removeEventListener(type, handler) {
+      if (type === "visibilitychange") listeners.delete(handler);
+    },
+  };
+
+  try {
+    const pending = waitForAndroidShareReturn({
+      androidFollowUpDelayMs: 0,
+      androidFollowUpTimeoutMs: 1000,
+    });
+    await Promise.resolve();
+    assert.equal(listeners.size, 1);
+    globalThis.document.visibilityState = "visible";
+    for (const handler of [...listeners]) handler();
+    await pending;
+    assert.equal(listeners.size, 0);
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
   }
 });
 

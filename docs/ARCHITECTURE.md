@@ -251,7 +251,7 @@ Both exist in the production schema:
 - `orders` / `order_lines` — older recommendation-style orders tied to `visits`.
 - `sales_orders` / `sales_order_items` — the live order entry path (`/api/sales-orders`).
 
-New field orders go to `sales_orders`. Invoice status is not a column on that table. It is `system_settings.setting_key = order_invoice_meta:<id>`. Order `salesman_code` / `salesman_name` are set from the authenticated maker’s profile in `/api/sales-orders` (not from customer master assignment).
+New field orders go to `sales_orders`. Invoice status is not a column on that table. It is `system_settings.setting_key = order_invoice_meta:<id>`. Order `salesman_code` / `salesman_name` are set from the authenticated maker’s profile in `/api/sales-orders` (not from customer master assignment). Old Pending Orders pages every in-scope `DRAFT` / `SUBMITTED` row (`collectPagedRows` in `pendingOrdersQuery.js`); a latest-500 `updated_at` window hid older chase orders that the missing-invoice email still lists.
 
 ## Imports and the active batch
 

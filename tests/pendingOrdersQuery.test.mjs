@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   buildPendingOrdersOrFilter,
+  collectPagedRows,
   filterPendingOrdersForScope,
   pendingOrdersVisibilityFromScope,
 } from "../app/lib/pendingOrdersQuery.js";
@@ -75,6 +76,21 @@ test("buildPendingOrdersOrFilter is null for company-wide and empty for no ident
     reportingChainUserIds: [],
     reportingChainSalesmanCodes: [],
   }), "");
+});
+
+test("collectPagedRows keeps reading past the old 500-row pending-orders window", async () => {
+  const source = Array.from({ length: 1250 }, (_, index) => ({ id: index + 1 }));
+  const pages = [];
+
+  const rows = await collectPagedRows(async (from, to) => {
+    pages.push([from, to]);
+    return source.slice(from, to + 1);
+  }, { pageSize: 500 });
+
+  assert.equal(rows.length, 1250);
+  assert.deepEqual(pages, [[0, 499], [500, 999], [1000, 1499]]);
+  assert.equal(rows[0].id, 1);
+  assert.equal(rows.at(-1).id, 1250);
 });
 
 test("buildPendingOrdersOrFilter includes salesman codes and creators", () => {

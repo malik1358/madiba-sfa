@@ -121,4 +121,13 @@ test("shouldAcceptPreferredSalesmanOrderNumber rejects stale low sequences", () 
     }),
     false,
   );
+  assert.equal(
+    shouldAcceptPreferredSalesmanOrderNumber({
+      preferredOrderNumber: "BE45",
+      salesmanCode: "BELAL",
+      serverMaxSequence: 47,
+      usedOrderNumbers: ["BE47"],
+    }),
+    true,
+  );
 });

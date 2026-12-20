@@ -5,6 +5,7 @@ import { runInactivityEmailCycle } from "../../../lib/inactivityEmailServer.js";
 import { runInactivityPushCycle } from "../../../lib/inactivityPushServer.js";
 import { flushDeferredTeamEmails } from "../../../lib/deferredTeamEmail.js";
 import { runKpiUploadSummaryEmailCycle } from "../../../lib/kpiUploadSummaryEmailServer.js";
+import { runRecoverUnsyncedSalesOrdersCycle } from "../../../lib/failedSalesOrderSyncServer.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -77,6 +78,20 @@ async function handleRequest(request) {
       }
     }
 
+    let unsyncedOrders = { skipped: true, reason: "not_run", recoveredCount: 0 };
+    try {
+      unsyncedOrders = await runRecoverUnsyncedSalesOrdersCycle(admin, {
+        origin: new URL(request.url).origin,
+        cronSecret: process.env.CRON_SECRET,
+      });
+    } catch (error) {
+      unsyncedOrders = {
+        skipped: false,
+        recoveredCount: 0,
+        error: String(error?.message || error),
+      };
+    }
+
     return NextResponse.json({
       success: true,
       ...push,
@@ -84,6 +99,7 @@ async function handleRequest(request) {
       push,
       deferred,
       kpiUploadSummary,
+      unsyncedOrders,
     });
   } catch (error) {
     const message = error.message || "Inactivity push cycle failed.";

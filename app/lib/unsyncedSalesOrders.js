@@ -1,3 +1,4 @@
+import { sanitizeSalesOrderSyncPayload } from "./failedSalesOrderSync.js";
 import { isLikelyEmail, parseEmailList } from "./mailer.js";
 import {
   formatSalesmanOrderNumber,
@@ -179,7 +180,9 @@ export function normalizeHeartbeatPayload(body = {}, {
     .map((row) => {
       const orderNumber = String(row?.orderNumber || "").trim().toUpperCase();
       const queuedAtMs = Number(row?.queuedAtMs || row?.queuedAt || 0);
+      const payload = sanitizeSalesOrderSyncPayload(row?.payload || {});
       return {
+        queueId: String(row?.queueId || "").trim().slice(0, 80),
         orderNumber,
         customerCode: String(row?.customerCode || "").trim().toUpperCase(),
         customerName: String(row?.customerName || "").trim().slice(0, 120),
@@ -187,6 +190,7 @@ export function normalizeHeartbeatPayload(body = {}, {
         attempts: Math.max(0, Math.floor(Number(row?.attempts) || 0)),
         queuedAtMs: Number.isFinite(queuedAtMs) && queuedAtMs > 0 ? Math.floor(queuedAtMs) : 0,
         lastError: String(row?.lastError || "").trim().slice(0, 240),
+        payload,
       };
     })
     .filter((row) => row.orderNumber || row.customerCode);
@@ -358,8 +362,8 @@ export function buildUnsyncedSalesOrdersEmail({
     ${allClear ? "" : phoneSection}
     <p style="margin:16px 0 0;color:#52656c;font-size:12px">
       Sequence gaps come from allotted salesman order numbers (server reservation / series holes) with no matching <code>sales_orders</code> row.
-      Phone-queue rows come from device heartbeats. An order that never allotted a number and never opened the app online cannot appear here until the phone reports.
-      Ask the salesman to open Pending Orders → <strong>Send pending sync</strong> while online.
+      Phone-queue rows come from device heartbeats. When the phone is online it now sends the queued order payload, and the server saves it automatically.
+      An order that never allotted a number and never opened the app online cannot appear here until the phone reports.
     </p>
   </div>`;
 

@@ -29,6 +29,7 @@ export function dropMissingProspectSelectColumn(select, missingColumn) {
 }
 
 const PROSPECT_LOOKUP_SELECT = "id,salesman_code,company_name,shop_name,customer_name,remarks,status,offline_id";
+const PROSPECT_OFFLINE_LOOKUP_SELECT = "id,salesman_code,company_name,remarks,status,follow_up_date,offline_id,created_by";
 
 async function queryProspectsWithColumnFallback(admin, buildQuery, initialSelect) {
   let select = initialSelect;
@@ -80,34 +81,33 @@ export function parseOfflineProspectIdFromCustomerCode(customerCode) {
   return match?.[1] || "";
 }
 
+function matchProspectByOfflineRemarks(rows, offlineId) {
+  const id = String(offlineId || "").trim().toLowerCase();
+  const list = Array.isArray(rows) ? rows : [];
+  return list.find((row) => extractOfflineIdFromRemarks(row?.remarks).toLowerCase() === id) || null;
+}
+
 export async function findProspectByOfflineId(admin, offlineId) {
   const id = String(offlineId || "").trim();
   if (!id) return null;
 
-  const { data: byColumn, error: columnError } = await admin
-    .from("prospects")
-    .select("id,salesman_code,company_name,remarks,status,follow_up_date,offline_id,created_by")
-    .eq("offline_id", id)
-    .maybeSingle();
-
-  if (!columnError && byColumn?.id) return byColumn;
-
-  if (columnError && /created_by/i.test(String(columnError.message || ""))) {
-    const { data: withoutCreatedBy, error: retryError } = await admin
-      .from("prospects")
-      .select("id,salesman_code,company_name,remarks,status,follow_up_date,offline_id")
-      .eq("offline_id", id)
-      .maybeSingle();
-    if (!retryError && withoutCreatedBy?.id) return withoutCreatedBy;
+  try {
+    const byColumn = await queryProspectsWithColumnFallback(
+      admin,
+      (query) => query.eq("offline_id", id).maybeSingle(),
+      PROSPECT_OFFLINE_LOOKUP_SELECT,
+    );
+    if (byColumn?.id) return byColumn;
+  } catch {
+    // Production prospects store the offline id in remarks, not an offline_id column.
   }
 
-  const { data: byRemarks } = await admin
-    .from("prospects")
-    .select("id,salesman_code,company_name,remarks,status,follow_up_date,offline_id")
-    .ilike("remarks", `%OfflineId: ${id}%`)
-    .limit(5);
-
-  return Array.isArray(byRemarks) && byRemarks.length > 0 ? byRemarks[0] : null;
+  const byRemarks = await queryProspectsWithColumnFallback(
+    admin,
+    (query) => query.ilike("remarks", `%OfflineId: ${id}%`).limit(5),
+    PROSPECT_OFFLINE_LOOKUP_SELECT,
+  );
+  return matchProspectByOfflineRemarks(byRemarks, id);
 }
 
 export async function insertProspectWithColumnFallback(admin, payload) {

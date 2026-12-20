@@ -2,6 +2,34 @@ export const PENDING_ORDER_STATUSES = ["DRAFT", "PENDING", "SUBMITTED"];
 
 export const PENDING_ORDERS_SELECT = "id,order_number,customer_code,customer_name,salesman_code,salesman_name,created_by,created_at,updated_at,status,total_value";
 
+/** PostgREST page size while loading the full Old Pending Orders queue. */
+export const PENDING_ORDERS_PAGE_SIZE = 1000;
+export const PENDING_ORDERS_MAX_ROWS = 20000;
+
+/**
+ * Load every in-scope draft/submitted row. A single `.limit(500)` hid older
+ * chase orders that the missing-invoice email still lists (MOI567 / BE25).
+ */
+export async function collectPagedRows(fetchPage, {
+  pageSize = PENDING_ORDERS_PAGE_SIZE,
+  maxRows = PENDING_ORDERS_MAX_ROWS,
+} = {}) {
+  const rows = [];
+  let from = 0;
+  const size = Math.max(1, Number(pageSize) || PENDING_ORDERS_PAGE_SIZE);
+  const cap = Math.max(size, Number(maxRows) || PENDING_ORDERS_MAX_ROWS);
+
+  while (from < cap) {
+    const page = await fetchPage(from, from + size - 1);
+    const batch = Array.isArray(page) ? page : [];
+    rows.push(...batch);
+    if (batch.length < size) break;
+    from += size;
+  }
+
+  return rows;
+}
+
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase();
 }
@@ -63,8 +91,8 @@ export function filterPendingOrdersForScope(orders, scope) {
 }
 
 /**
- * PostgREST `.or(...)` clause so scoped users do not pull the company-wide
- * latest-500 window and miss their own older team rows.
+ * PostgREST `.or(...)` clause so scoped users only download their reporting-chain
+ * rows. Company-wide roles pass no extra filter and page the full queue.
  */
 export function buildPendingOrdersOrFilter(scope) {
   const visibility = pendingOrdersVisibilityFromScope(scope);

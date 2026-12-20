@@ -2,6 +2,7 @@ import { buildCollectionQueues } from "../paymentCollections.js";
 import { buildScopeHash, buildSnapshotKey } from "../scopeHash.js";
 import {
   buildPendingOrdersOrFilter,
+  collectPagedRows,
   filterPendingOrdersForScope,
   PENDING_ORDER_STATUSES,
   PENDING_ORDERS_SELECT,
@@ -44,22 +45,25 @@ async function fetchPendingOrdersForScope(admin, salesScope) {
   const orFilter = buildPendingOrdersOrFilter(salesScope);
   if (orFilter === "") return [];
 
-  let query = admin
-    .from("sales_orders")
-    .select(PENDING_ORDERS_SELECT)
-    .in("status", PENDING_ORDER_STATUSES)
-    .order("updated_at", { ascending: false })
-    .limit(500);
+  const rows = await collectPagedRows(async (from, to) => {
+    let query = admin
+      .from("sales_orders")
+      .select(PENDING_ORDERS_SELECT)
+      .in("status", PENDING_ORDER_STATUSES)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
 
-  if (orFilter) {
-    query = query.or(orFilter);
-  }
+    if (orFilter) {
+      query = query.or(orFilter);
+    }
 
-  const { data, error } = await query;
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
+  });
 
-  if (error) throw error;
-
-  return filterPendingOrdersForScope(data, salesScope);
+  return filterPendingOrdersForScope(rows, salesScope);
 }
 
 export async function buildMobileFieldSnapshot(admin, userId) {

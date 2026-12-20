@@ -127,16 +127,21 @@ export function nextSalesmanOrderSequence(currentMax = 0) {
   return Math.floor(max) + 1;
 }
 
+/** Keep an unused preferred number when it is a recent series gap, not a stale MOI01. */
+export const PREFERRED_ORDER_NUMBER_GAP_LOOKBACK = 40;
+
 /**
- * Accept a client-preferred series number only when it is ahead of the known
- * server max and not already used. Rejects stale low numbers like MOI01 when
- * the series is already at MOI417.
+ * Accept a client-preferred series number when it is unused and either ahead of
+ * the known server max or an unused hole near the tip (BE45 while the series is
+ * already at BE47). Rejects stale low numbers like MOI01 when the series is
+ * already at MOI417.
  */
 export function shouldAcceptPreferredSalesmanOrderNumber({
   preferredOrderNumber = "",
   salesmanCode = "",
   serverMaxSequence = 0,
   usedOrderNumbers = [],
+  gapLookback = PREFERRED_ORDER_NUMBER_GAP_LOOKBACK,
 } = {}) {
   const preferred = String(preferredOrderNumber || "").trim().toUpperCase();
   if (!preferred || !isSalesmanOrderNumberForCode(preferred, salesmanCode)) {
@@ -154,5 +159,11 @@ export function shouldAcceptPreferredSalesmanOrderNumber({
 
   const serverMax = Number(serverMaxSequence);
   const knownMax = Number.isFinite(serverMax) && serverMax > 0 ? Math.floor(serverMax) : 0;
-  return parsed.sequence > knownMax;
+  if (parsed.sequence > knownMax) return true;
+
+  const lookback = Number(gapLookback);
+  const window = Number.isFinite(lookback) && lookback > 0
+    ? Math.floor(lookback)
+    : PREFERRED_ORDER_NUMBER_GAP_LOOKBACK;
+  return knownMax > 0 && parsed.sequence >= Math.max(1, knownMax - window + 1);
 }

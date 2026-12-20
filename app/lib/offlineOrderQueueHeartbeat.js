@@ -1,4 +1,4 @@
-import { isSalesOrderQueueItem, listOfflineQueue } from "./offlineSyncQueue.js";
+import { isSalesOrderQueueItem, listOfflineQueue, removeOfflineQueueItemById } from "./offlineSyncQueue.js";
 
 /**
  * Tell the server which sales orders are still only on this phone.
@@ -32,6 +32,7 @@ export async function reportOfflineOrderQueueHeartbeat({
     pending: (queueItems || []).map((item) => {
       const body = item?.jsonBody && typeof item.jsonBody === "object" ? item.jsonBody : {};
       return {
+        queueId: String(item?.id || "").trim(),
         orderNumber: String(body.orderNumber || item?.metadata?.orderNumber || "").trim(),
         customerCode: String(body.customerCode || item?.metadata?.customerCode || "").trim(),
         customerName: String(body.customerName || "").trim(),
@@ -39,6 +40,7 @@ export async function reportOfflineOrderQueueHeartbeat({
         attempts: Math.max(0, Math.floor(Number(item?.attempts) || 0)),
         queuedAtMs: Number(item?.createdAt) || 0,
         lastError: String(item?.lastError || "").trim(),
+        payload: body,
       };
     }),
   };
@@ -57,7 +59,15 @@ export async function reportOfflineOrderQueueHeartbeat({
     if (!response.ok || body.success === false) {
       return { skipped: true, reason: body.error || `http_${response.status}` };
     }
-    return { ok: true, pendingCount: body.pendingCount || payload.pending.length };
+    const syncedQueueIds = Array.isArray(body.syncedQueueIds) ? body.syncedQueueIds : [];
+    for (const queueId of syncedQueueIds) {
+      await removeOfflineQueueItemById(queueId).catch(() => false);
+    }
+    return {
+      ok: true,
+      pendingCount: body.pendingCount || payload.pending.length,
+      syncedQueueIds,
+    };
   } catch (error) {
     return { skipped: true, reason: String(error?.message || error || "heartbeat_failed") };
   }

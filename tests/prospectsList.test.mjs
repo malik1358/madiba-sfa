@@ -9,6 +9,7 @@ import {
   dropMissingProspectSelectColumn,
   formatProspectOrderLabel,
   findProspectById,
+  findProspectByOfflineId,
   findProspectForCustomerCode,
   hiddenProspectCustomerCodes,
   isOpenProspectForOrderScreens,
@@ -187,6 +188,50 @@ test("findProspectForCustomerCode loads live and offline prospect codes", async 
   assert.equal(live.id, 64);
   assert.equal((await findProspectForCustomerCode(admin, "PROSPECT-OFF-abc123")).offline_id, "abc123");
   assert.equal(await findProspectForCustomerCode(admin, "1173C"), null);
+});
+
+test("findProspectByOfflineId reads OfflineId from remarks when offline_id is missing", async () => {
+  const admin = {
+    from() {
+      return {
+        select(columns) {
+          this.columns = columns;
+          return this;
+        },
+        eq(field, value) {
+          this.field = field;
+          this.value = value;
+          return this;
+        },
+        ilike(field, value) {
+          this.ilikeField = field;
+          this.ilikeValue = value;
+          return this;
+        },
+        limit() {
+          if (String(this.columns).includes("offline_id")) {
+            return { data: null, error: { message: "column prospects.offline_id does not exist" } };
+          }
+          return {
+            data: [{
+              id: 1962,
+              salesman_code: "BELAL",
+              company_name: "musisat mawtin alkamaliaat",
+              remarks: "Customer Type: Retail\nOfflineId: 818ca84386104fdd",
+            }],
+            error: null,
+          };
+        },
+        maybeSingle() {
+          return { data: null, error: { message: "column prospects.offline_id does not exist" } };
+        },
+      };
+    },
+  };
+
+  const row = await findProspectByOfflineId(admin, "818ca84386104fdd");
+  assert.equal(row.id, 1962);
+  assert.equal(row.company_name, "musisat mawtin alkamaliaat");
 });
 
 test("extractMissingProspectsColumn reads PostgREST missing shop_name errors", () => {

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { ingestHeartbeatSalesOrderPayloads } from "../../lib/failedSalesOrderSyncServer.js";
+import { storeFailedSalesOrderSync } from "../../lib/failedSalesOrderSync.js";
 import { normalizeHeartbeatPayload } from "../../lib/unsyncedSalesOrders.js";
 import { upsertOfflineOrderQueueHeartbeat } from "../../lib/unsyncedSalesOrdersServer.js";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -53,11 +56,41 @@ export async function POST(request) {
       userId: user.id,
     }, { userId: user.id });
 
-    const saved = await upsertOfflineOrderQueueHeartbeat(admin, heartbeat);
+    for (const item of heartbeat.pending) {
+      if (!item?.payload) continue;
+      await storeFailedSalesOrderSync(admin, {
+        userId: user.id,
+        body: item.payload,
+        lastError: item.lastError || "Phone queue heartbeat",
+        source: "heartbeat",
+      }).catch(() => null);
+    }
+
+    const origin = new URL(request.url).origin;
+    const ingested = await ingestHeartbeatSalesOrderPayloads(admin, heartbeat, {
+      origin,
+      cronSecret: process.env.CRON_SECRET,
+    }).catch(() => ({ syncedQueueIds: [], recovered: [] }));
+
+    const remainingPending = heartbeat.pending.filter((item) => (
+      !item.queueId || !ingested.syncedQueueIds.includes(item.queueId)
+    ));
+    const savedHeartbeat = {
+      ...heartbeat,
+      pending: remainingPending.map((item) => ({
+        ...item,
+        payload: undefined,
+      })),
+      pendingCount: remainingPending.length,
+    };
+
+    const saved = await upsertOfflineOrderQueueHeartbeat(admin, savedHeartbeat);
     return NextResponse.json({
       success: true,
       pendingCount: saved.pendingCount,
       reportedAt: heartbeat.reportedAt,
+      syncedQueueIds: ingested.syncedQueueIds,
+      recovered: ingested.recovered,
     });
   } catch (error) {
     const message = String(error?.message || error || "Heartbeat failed");

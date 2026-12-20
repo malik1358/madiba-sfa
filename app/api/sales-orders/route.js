@@ -33,6 +33,12 @@ import {
   resolveOrderSubmissionBlockStatus,
 } from "../../lib/customerOrderBlock.js";
 import { resolveTrustedAvgDaysToPayForCustomer } from "../../lib/customerOrderBlockServer.js";
+import { isCronAuthorized } from "../../lib/cronAuth.js";
+import {
+  clearFailedSalesOrderSync,
+  isRecoverableSalesOrderAction,
+  storeFailedSalesOrderSync,
+} from "../../lib/failedSalesOrderSync.js";
 import {
   formatSalesmanOrderNumber,
   isSalesmanOrderNumberForCode,
@@ -829,18 +835,25 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  let recoveryAdmin = null;
+  let recoveryUserId = "";
+  let recoveryBody = null;
   try {
     if (!supabaseUrl || !serviceKey) {
       return NextResponse.json({ success: false, error: "Server configuration is incomplete." }, { status: 500 });
     }
 
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ success: false, error: "Not authenticated" }, { status: 401 });
-    }
-
+    const authHeader = request.headers.get("authorization") || "";
+    const cronRecovery = isCronAuthorized(request);
     const body = await request.json();
     const action = String(body?.action || "save_draft").trim().toLowerCase();
+    const recoverUserId = String(body?.recoverUserId || "").trim();
+    if (!cronRecovery && !authHeader.startsWith("Bearer ")) {
+      return NextResponse.json({ success: false, error: "Not authenticated" }, { status: 401 });
+    }
+    if (cronRecovery && (!recoverUserId || !isRecoverableSalesOrderAction(action))) {
+      return NextResponse.json({ success: false, error: "Recovery requires a salesman user and a save/submit payload." }, { status: 400 });
+    }
 
     if (action === "repair_order_numbers") {
       const admin = createClient(supabaseUrl, serviceKey, {
@@ -1172,7 +1185,27 @@ export async function POST(request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const user = await getAuthUser(admin, authHeader.replace("Bearer ", ""));
+    let user = null;
+    if (cronRecovery) {
+      const { data, error } = await admin.auth.admin.getUserById(recoverUserId);
+      if (error || !data?.user) {
+        return NextResponse.json({ success: false, error: "Recovery user was not found." }, { status: 404 });
+      }
+      user = data.user;
+    } else {
+      user = await getAuthUser(admin, authHeader.replace("Bearer ", ""));
+    }
+    recoveryAdmin = admin;
+    recoveryUserId = user.id;
+    recoveryBody = body;
+    if (isRecoverableSalesOrderAction(action)) {
+      await storeFailedSalesOrderSync(admin, {
+        userId: user.id,
+        body,
+        lastError: cronRecovery ? "Recovery in progress" : "Save started",
+        source: cronRecovery ? "recovery" : "sales_orders",
+      }).catch(() => null);
+    }
     let replayOrder = null;
     if (requestId) {
       const { data, error } = await admin.from("sales_orders")
@@ -1182,10 +1215,22 @@ export async function POST(request) {
         .maybeSingle();
       if (error) throw error;
       replayOrder = data;
-      if (replayOrder && replayOrder.customer_code !== customerCode) {
+      const replayCustomerCode = replayOrder
+        ? await resolvePersistedCustomerCode(admin, customerCode)
+        : customerCode;
+      if (
+        replayOrder
+        && replayOrder.customer_code !== customerCode
+        && replayOrder.customer_code !== replayCustomerCode
+      ) {
         return NextResponse.json({ success: false, error: "Order request belongs to another customer." }, { status: 409 });
       }
       if (replayOrder?.status === "SUBMITTED") {
+        await clearFailedSalesOrderSync(admin, {
+          userId: user.id,
+          requestId,
+          orderNumber: replayOrder.order_number,
+        }).catch(() => null);
         return NextResponse.json({ success: true, orderId: replayOrder.id,
           orderNumber: replayOrder.order_number, status: replayOrder.status, action });
       }
@@ -1201,12 +1246,14 @@ export async function POST(request) {
     if (blockOverrideError) throw blockOverrideError;
 
     if (action === "submit" || action === "save_draft") {
-      const avgDays = await resolveTrustedAvgDaysToPayForCustomer({
-        request,
-        authHeader,
-        customerCode,
-        customerName,
-      });
+      const avgDays = cronRecovery
+        ? { avgDaysToPay: null, avgDaysToPay6m: null }
+        : await resolveTrustedAvgDaysToPayForCustomer({
+          request,
+          authHeader,
+          customerCode,
+          customerName,
+        });
       const blockStatus = resolveOrderSubmissionBlockStatus({
         ...avgDays,
         override: parseOrderBlockOverride(blockOverrideRow?.setting_value),
@@ -1410,6 +1457,12 @@ export async function POST(request) {
       },
     });
 
+    await clearFailedSalesOrderSync(recoveryAdmin, {
+      userId: recoveryUserId,
+      requestId,
+      orderNumber,
+    }).catch(() => null);
+
     return NextResponse.json({
       success: true,
       orderId,
@@ -1420,6 +1473,14 @@ export async function POST(request) {
       action,
     });
   } catch (error) {
+    if (recoveryAdmin && recoveryUserId && recoveryBody) {
+      await storeFailedSalesOrderSync(recoveryAdmin, {
+        userId: recoveryUserId,
+        body: recoveryBody,
+        lastError: error.message || "Unable to save order.",
+        source: "sales_orders",
+      }).catch(() => null);
+    }
     return NextResponse.json({
       success: false,
       error: error.message || "Unable to save order.",

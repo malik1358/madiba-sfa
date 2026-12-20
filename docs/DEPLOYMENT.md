@@ -45,7 +45,7 @@ local/dev  →  feature or AI branch  →  PR + CI validation  →  main  →  V
 
 - Framework: Next.js. `npm run build` / `npm run start`.
 - **Production only.** There is no cloud staging and no Vercel Preview usage. `vercel.json` → `git.deploymentEnabled` keeps automatic Git deployments on `main` only (`"**": false`, `"main": true`). Feature branches, PRs, and legacy `staging` branches must not create Vercel builds. GitHub Actions `Build` remains the PR validation path.
-- `vercel.json` also registers one cron: `GET/POST` path `/api/cron/inactivity-push` on `*/10 * * * *`. Other schedules are GitHub Actions because Hobby cron limits were a problem for the 8-hour price sync and the KSA midnight jobs.
+- `vercel.json` also registers one cron: `GET/POST` path `/api/cron/inactivity-push` on `*/10 * * * *`. That job also replays stored unsynced sales-order payloads. `/api/cron/recover-unsynced-sales-orders` can be forced with `CRON_SECRET`. Other schedules are GitHub Actions because Hobby cron limits were a problem for the 8-hour price sync and the KSA midnight jobs.
 - Server actions accept bodies up to 20mb (`next.config.mjs`) for uploads.
 - Do not set `APP_ORIGIN` to a unique deployment URL (`*.vercel.app` preview host). Inactivity and late-login links use it. Production example in `.env.example` is `https://madiba-sfa.vercel.app`.
 

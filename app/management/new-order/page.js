@@ -663,6 +663,7 @@ export default function NewOrderPage() {
   const [priceSheetItems, setPriceSheetItems] = useState([]);
   const [historyCategoryLookup, setHistoryCategoryLookup] = useState(new Map());
   const [selectedCustomerCode, setSelectedCustomerCode] = useState("");
+  const [selectedCustomerFallback, setSelectedCustomerFallback] = useState(null);
   const [customerSearch, setCustomerSearch] = useState("");
   const [itemSearch, setItemSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState([]);
@@ -820,10 +821,17 @@ export default function NewOrderPage() {
       .sort((a, b) => String(a.item_name || "").localeCompare(String(b.item_name || "")));
   }, [historyCategoryLookup, itemsMaster, priceSheetItems, priceList]);
 
-  const selectedCustomer = useMemo(
-    () => customers.find((customer) => customer.customer_code === selectedCustomerCode) || null,
-    [customers, selectedCustomerCode]
-  );
+  const selectedCustomer = useMemo(() => {
+    const wanted = normalizeCode(selectedCustomerCode);
+    if (!wanted) return null;
+    const match = customers.find((customer) => normalizeCode(customer.customer_code) === wanted);
+    if (match) return match;
+    // Keep the tapped customer if a later list refresh rewrites code spacing/case.
+    if (selectedCustomerFallback && normalizeCode(selectedCustomerFallback.customer_code) === wanted) {
+      return selectedCustomerFallback;
+    }
+    return null;
+  }, [customers, selectedCustomerCode, selectedCustomerFallback]);
 
   const allowedPricingRegions = useMemo(
     () => (catalogueMode
@@ -861,7 +869,7 @@ export default function NewOrderPage() {
     if (
       loadingCustomerHistory
       || !selectedCustomer
-      || historyCustomerCode !== String(selectedCustomer.customer_code || "").trim()
+      || normalizeCode(historyCustomerCode) !== normalizeCode(selectedCustomer.customer_code)
     ) {
       return {
         bucketLabels: Array.isArray(outstandingInfo.bucketLabels) ? outstandingInfo.bucketLabels : [],
@@ -908,7 +916,7 @@ export default function NewOrderPage() {
     [catalogueMode, peerTransactions, regionPriceList],
   );
   const quickOrderSuggestions = useQuickOrder({
-    analytics: catalogueMode && historyCustomerCode !== selectedCustomerCode ? null : analytics,
+    analytics: catalogueMode && normalizeCode(historyCustomerCode) !== normalizeCode(selectedCustomerCode) ? null : analytics,
     transactions: suggestionTransactions,
     peerTransactions: suggestionPeers,
     itemMaster: suggestionItems,
@@ -1044,7 +1052,17 @@ export default function NewOrderPage() {
   }
 
   function selectCustomer(customerCode, customerName = "") {
-    setSelectedCustomerCode(customerCode);
+    const code = String(customerCode || "").trim();
+    setSelectedCustomerCode(code);
+    if (!code) {
+      setSelectedCustomerFallback(null);
+    } else {
+      const match = customers.find((customer) => normalizeCode(customer.customer_code) === normalizeCode(code));
+      setSelectedCustomerFallback(match || {
+        customer_code: code,
+        customer_name: customerName || code,
+      });
+    }
     if (customerName) setCustomerSearch(customerName);
     setError("");
     setMessage("");
@@ -2013,7 +2031,7 @@ export default function NewOrderPage() {
             buyingLess={quickOrderSuggestions.buyingLess}
             historyMonthCount={quickOrderSuggestions.historyMonthCount || 0}
             historyLoading={loadingCustomerHistory}
-            historyReady={Boolean(selectedCustomer && historyCustomerCode === selectedCustomer.customer_code)}
+            historyReady={Boolean(selectedCustomer && normalizeCode(historyCustomerCode) === normalizeCode(selectedCustomer.customer_code))}
             nearestCustomers={<NearestCustomerSuggestions
               suggestions={nearestCustomerSuggestions.slice(0, 3)}
               loading={nearestCustomersLoading}
@@ -2213,6 +2231,7 @@ export default function NewOrderPage() {
                     <button
                       type="button"
                       key={`name-suggest-${customer.customer_code}`}
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => selectCustomer(customer.customer_code, customer.customer_name)}
                     >
                       <strong>{customer.customer_name || "Unnamed customer"}{customer.is_prospect ? " (Prospect)" : ""}</strong>

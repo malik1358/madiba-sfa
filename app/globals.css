@@ -159,6 +159,18 @@ body {
   white-space: nowrap;
 }
 
+.collectorLoginNearCustomerBanner {
+  position: sticky;
+  top: 0;
+  z-index: 9998;
+  padding: 8px 16px;
+  background: #9a3412;
+  color: #fff7ed;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
 .workdayTimesBar {
   position: sticky;
   top: 34px;

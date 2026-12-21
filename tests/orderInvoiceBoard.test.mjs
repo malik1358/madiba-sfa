@@ -171,6 +171,7 @@ test("buildOrderInvoiceBoard matches the daily order-to-invoice board", () => {
   assert.equal(report.summary.lateCount, 2);
   assert.equal(report.summary.lateFromEarlierDays, 1);
   assert.equal(report.summary.approvalCount, 1);
+  assert.equal(report.summary.avgCreatedLabel, "14h 0m");
 
   assert.deepEqual(report.divisions.map((row) => row.division), ["Riyadh", "Dammam", "Jeddah"]);
   const riyadh = report.divisions[0];
@@ -189,6 +190,8 @@ test("buildOrderInvoiceBoard matches the daily order-to-invoice board", () => {
   assert.equal(report.invoicers[0].invoiceCount, 1);
   assert.equal(report.invoicers[0].salesValue, 200);
   assert.equal(report.invoicers[1].salesValue, 80);
+  assert.equal(report.invoicers[0].avgCreatedLabel, "2h 0m");
+  assert.equal(report.invoicers[1].avgCreatedLabel, "1d 2h");
 
   const byKey = Object.fromEntries(report.measures.map((measure) => [measure.key, measure]));
   assert.equal(byKey.invoices.leaderLabel, "-");
@@ -197,6 +200,9 @@ test("buildOrderInvoiceBoard matches the daily order-to-invoice board", () => {
   assert.equal(byKey.sales.cells.j1.leads, false);
   assert.equal(byKey.avgWork.cells.s1.text, "1h 0m");
   assert.equal(byKey.avgPosted.cells.s1.text, "2h 0m");
+  assert.equal(byKey.avgCreated.cells.s1.text, "2h 0m");
+  assert.equal(byKey.avgCreated.cells.j1.text, "1d 2h");
+  assert.equal(byKey.avgCreated.leaderLabel, "Shreyansh");
   assert.equal(byKey.avgWork.leaderLabel, "Shreyansh");
   assert.equal(byKey.fastest.leaderLabel, "Shreyansh");
   assert.equal(byKey.within4h.cells.s1.text, "1");
@@ -207,6 +213,8 @@ test("buildOrderInvoiceBoard matches the daily order-to-invoice board", () => {
   assert.deepEqual(report.invoiced.map((row) => row.orderNumber), ["SM10", "SM11"]);
   assert.equal(report.invoiced[0].invoiceFileNumber, "DC-0087");
   assert.equal(report.invoiced[0].by, "Shreyansh");
+  assert.equal(report.invoiced[0].createdLabel, "2h 0m");
+  assert.equal(report.invoiced[1].createdLabel, "1d 2h");
   assert.equal(report.invoiced[0].timeLabel, "10:00");
   assert.equal(report.invoiced[1].by, "Jenil Modi");
 

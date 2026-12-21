@@ -29,6 +29,8 @@ const TEXT = {
   fromEarlier: { en: "from earlier days", ar: "من أيام سابقة" },
   needsApproval: { en: "Needs approval", ar: "بانتظار الموافقة" },
   ordersToday: { en: "Orders received today", ar: "طلبات وصلت اليوم" },
+  avgCreated: { en: "Avg creation time", ar: "متوسط مدة إنشاء الفاتورة" },
+  avgCreatedHint: { en: "Order created → invoice uploaded", ar: "من إنشاء الطلب إلى رفع الفاتورة" },
   invoicesWord: { en: "invoices", ar: "فواتير" },
   divisionTitle: { en: "Division today", ar: "الأقسام اليوم" },
   divisionHint: {
@@ -56,6 +58,7 @@ const TEXT = {
   customer: { en: "Customer", ar: "العميل" },
   by: { en: "By", ar: "بواسطة" },
   items: { en: "Items", ar: "الأصناف" },
+  creationTime: { en: "Creation time", ar: "وقت الإصدار" },
   amount: { en: "Amount (SAR)", ar: "المبلغ (ريال)" },
   noInvoices: { en: "No invoices yet today.", ar: "لا فواتير اليوم بعد." },
   noDivisions: { en: "No orders or invoices for this day.", ar: "لا طلبات أو فواتير لهذا اليوم." },
@@ -93,14 +96,30 @@ const MEASURE_TEXT = {
     en: "Order to invoice, incl. approval wait (lower is better)",
     ar: "من الطلب إلى الفاتورة شاملاً الانتظار (الأقل أفضل)",
   },
+  avgCreated: {
+    en: "Average creation time, order created to invoice uploaded (lower is better)",
+    ar: "متوسط وقت الإصدار من إنشاء الطلب إلى رفع الفاتورة (الأقل أفضل)",
+  },
   fastest: { en: "Fastest invoice (lower is better)", ar: "أسرع فاتورة (الأقل أفضل)" },
   within4h: { en: "Done within 4h", ar: "أُنجزت خلال 4 ساعات" },
 };
 
 const DIVISION_KEYS = ["division", "ordersToday", "invoices", "sales", "shareLabel", "pending", "pendingValue"];
-const INVOICED_KEYS = ["timeLabel", "invoiceFileNumber", "orderNumber", "division", "customerLabel", "by", "items", "amount"];
+const INVOICED_KEYS = ["timeLabel", "invoiceFileNumber", "orderNumber", "division", "customerLabel", "by", "items", "createdLabel", "amount"];
 const PENDING_KEYS = ["orderNumber", "divisionSalesman", "customerLabel", "postedLabel", "waitingLabel", "value", "status"];
 const APPROVAL_KEYS = ["orderNumber", "division", "customerLabel", "why"];
+
+function formatBoardDuration(secondsValue) {
+  if (secondsValue == null) return "-";
+  const seconds = Math.floor(Number(secondsValue));
+  if (!Number.isFinite(seconds) || seconds < 0) return "-";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
 
 function formatAmount(value) {
   const amount = Number(value);
@@ -244,6 +263,7 @@ function InvoicedTable({ rows, t }) {
     if (key === "customerLabel") return row.customerLabel || "";
     if (key === "by") return row.by || "";
     if (key === "items") return formatCount(row.items);
+    if (key === "createdLabel") return row.createdLabel || "-";
     if (key === "amount") return formatAmount(row.amount);
     return "";
   }, []);
@@ -251,7 +271,10 @@ function InvoicedTable({ rows, t }) {
   const totals = useMemo(() => visibleRows.reduce((sum, row) => ({
     items: sum.items + Number(row.items || 0),
     amount: sum.amount + Number(row.amount || 0),
-  }), { items: 0, amount: 0 }), [visibleRows]);
+    createdTotal: sum.createdTotal + (Number.isFinite(Number(row.createdSeconds)) ? Number(row.createdSeconds) : 0),
+    createdCount: sum.createdCount + (Number.isFinite(Number(row.createdSeconds)) ? 1 : 0),
+  }), { items: 0, amount: 0, createdTotal: 0, createdCount: 0 }), [visibleRows]);
+  const avgCreated = totals.createdCount ? totals.createdTotal / totals.createdCount : null;
   const headProps = { options, filters, onChange: setFilter, allLabel: t("all") };
 
   return (
@@ -266,6 +289,7 @@ function InvoicedTable({ rows, t }) {
             <BiExcelHead {...headProps} label={t("customer")} filterKey="customerLabel" />
             <BiExcelHead {...headProps} label={t("by")} filterKey="by" />
             <BiExcelHead {...headProps} label={t("items")} filterKey="items" />
+            <BiExcelHead {...headProps} label={t("creationTime")} filterKey="createdLabel" />
             <BiExcelHead {...headProps} label={t("amount")} filterKey="amount" className="moduleBiTotalCol" />
           </tr>
         </thead>
@@ -279,11 +303,12 @@ function InvoicedTable({ rows, t }) {
               <td>{row.customerLabel}</td>
               <td>{row.by}</td>
               <td>{formatCount(row.items)}</td>
+              <td>{row.createdLabel || "-"}</td>
               <td className="moduleBiTotalCol">{formatAmount(row.amount)}</td>
             </tr>
           )) : (
             <tr>
-              <td colSpan={8}>{t("noInvoices")}</td>
+              <td colSpan={9}>{t("noInvoices")}</td>
             </tr>
           )}
         </tbody>
@@ -296,6 +321,7 @@ function InvoicedTable({ rows, t }) {
             <td />
             <td />
             <td>{formatCount(totals.items)}</td>
+            <td>{formatBoardDuration(avgCreated)}</td>
             <td className="moduleBiTotalCol">{formatAmount(totals.amount)}</td>
           </tr>
         </tfoot>
@@ -528,7 +554,7 @@ export default function OrderInvoiceBoardPage() {
               <div className="moduleLoading">{t("loading")}</div>
             ) : (
               <>
-                <div className="moduleMetricGrid orderInvoiceBoardCards">
+                <div className="moduleMetricGrid moduleMetricGridCols6 orderInvoiceBoardCards">
                   <article className="moduleMetricCard orderInvoiceBoardCard--invoiced">
                     <span>{t("invoicedToday")}</span>
                     <strong>{formatCount(summary.invoicedCount)}</strong>
@@ -552,12 +578,17 @@ export default function OrderInvoiceBoardPage() {
                     <span>{t("ordersToday")}</span>
                     <strong>{formatCount(summary.ordersTodayCount)}</strong>
                   </article>
+                  <article className="moduleMetricCard orderInvoiceBoardCard--created">
+                    <span>{t("avgCreated")}</span>
+                    <strong>{summary.avgCreatedLabel || "-"}</strong>
+                    <em>{t("avgCreatedHint")}</em>
+                  </article>
                 </div>
 
                 <p className="orderInvoiceBoardPeople">
                   {people.map((person) => (
                     <span key={person.userId}>
-                      {person.name} {formatCount(person.invoiceCount)} {t("invoicesWord")} | SAR {formatAmount(person.salesValue)}
+                      {person.name} {formatCount(person.invoiceCount)} {t("invoicesWord")} | SAR {formatAmount(person.salesValue)} | {t("avgCreated")} {person.avgCreatedLabel || "-"}
                     </span>
                   ))}
                 </p>

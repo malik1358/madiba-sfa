@@ -4230,6 +4230,7 @@ table.auditMatrix td.auditTrendSame {
 .orderInvoiceBoardCard--late { border-top: 3px solid #be185d; }
 .orderInvoiceBoardCard--approval { border-top: 3px solid #7c3aed; }
 .orderInvoiceBoardCard--received { border-top: 3px solid #0f4c5c; }
+.orderInvoiceBoardCard--created { border-top: 3px solid #1d4ed8; }
 
 .orderInvoiceBoardPeople {
   display: flex;

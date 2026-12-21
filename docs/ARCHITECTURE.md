@@ -137,6 +137,7 @@ Handlers live under `app/api/**/route.js`. Most create a service-role client, ve
 
 **Field / customers**
 
+- `/api/customers/near-login` — collector JWT GET with `latitude`/`longitude`. Returns whether any customer pin is within 500 m. Used after collector Login to warn when Time on field will not count yet. No migration.
 - `/api/user/sales-scope` — visible salesman codes
 - `/api/user/table-column-prefs` — GET/PUT per-user hidden table columns in `system_settings.table_column_prefs_v1:<auth.user.id>` (JWT only; merges one `tableId` on PUT)
 - `/api/expected-collection` — BM+Rest open invoices expected by current + next 2 month-ends (management-report JWT)

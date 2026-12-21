@@ -12,6 +12,7 @@ import PwaShell from "./components/PwaShell";
 import { AppLanguageProvider } from "./lib/appLanguage";
 import { AppPopupProvider } from "./components/AppPopupProvider";
 import MorningAttendanceRedirect from "./components/MorningAttendanceRedirect";
+import CollectorLoginNearCustomerPrompt from "./components/CollectorLoginNearCustomerPrompt";
 import { resolveBuildId, resolveBuildTime, formatBuildDateTime } from "./lib/buildInfo";
 import { isNonProductionAppEnv, resolveAppEnvironmentLabel } from "./lib/appEnvironment";
 
@@ -63,6 +64,7 @@ export default function RootLayout({ children }) {
             <PwaShell />
             <NativeFieldTracking />
             <MorningAttendanceRedirect />
+            <CollectorLoginNearCustomerPrompt />
             <GlobalAppStatus environment={environment} buildId={buildId} buildTime={buildTime} />
             <WorkdayTimesBar />
             <AppMainNav />

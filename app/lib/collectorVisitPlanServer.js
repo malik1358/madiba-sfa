@@ -1,4 +1,4 @@
-import { isFarFromCustomer } from "./customerLocation.js";
+import { distanceFromCustomerKm, isFarFromCustomer } from "./customerLocation.js";
 import { isAtMadibaStore } from "./madibaStoreLocation.js";
 import { hydrateOutstandingInvoices, OUTSTANDING_DATASET_KEY } from "./outstanding.js";
 import { getKsaDateString, isKsaOrderDay, ksaDayBounds } from "./workdayActivity.js";
@@ -547,20 +547,18 @@ async function loadCollectorDayVisits(admin, reportDate, masters) {
     if (!code) return;
     if (collectorIds.size && row.created_by && !collectorIds.has(row.created_by)) return;
     const master = masters.get(code) || {};
-    const far = isFarFromCustomer(
-      { latitude: row.latitude, longitude: row.longitude },
-      { latitude: master.latitude, longitude: master.longitude },
-    );
-    if (far) {
-      farIgnored += 1;
-      return;
-    }
+    const entryLocation = { latitude: row.latitude, longitude: row.longitude };
+    const customerLocation = { latitude: master.latitude, longitude: master.longitude };
+    const far = isFarFromCustomer(entryLocation, customerLocation);
+    if (far) farIgnored += 1;
     visits.push({
       code,
       name: master.customer_name || "",
       area: master.area || "",
       city: master.city || "",
-      far: false,
+      far,
+      atStore: isAtMadibaStore(entryLocation),
+      distanceKm: distanceFromCustomerKm(entryLocation, customerLocation),
       savedAt: row.saved_at || "",
       outcome: row.visit_outcome || "",
       amount: Number(row.amount_received) || 0,
@@ -645,6 +643,7 @@ export async function runCollectorVisitPlanActualEmail(admin, {
     visited: compared.visited,
     missed: compared.missed,
     unplanned: compared.unplanned,
+    far: compared.far,
   });
   const recipients = testTo.length
     ? testTo
@@ -659,11 +658,13 @@ export async function runCollectorVisitPlanActualEmail(admin, {
     visited: compared.visited.length,
     missed: compared.missed.length,
     unplanned: compared.unplanned.length,
+    far: compared.far.length,
     farIgnored: actual.farIgnored,
     collectorCount: actual.collectorCount,
     visitedCodes: compared.visited.map((stop) => stop.code),
     missedCodes: compared.missed.map((stop) => stop.code),
     unplannedCodes: compared.unplanned.map((stop) => stop.code),
+    farCodes: compared.far.map((stop) => stop.code),
   };
 
   if (dryRun) {
@@ -688,6 +689,7 @@ export async function runCollectorVisitPlanActualEmail(admin, {
       visited: summary.visited,
       missed: summary.missed,
       unplanned: summary.unplanned,
+      far: summary.far,
       farIgnored: summary.farIgnored,
     });
   }

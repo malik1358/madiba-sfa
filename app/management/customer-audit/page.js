@@ -106,6 +106,7 @@ function CustomerAuditPageContent() {
   const [priceSheetItems, setPriceSheetItems] = useState([]);
   const [requestedCustomerCode, setRequestedCustomerCode] = useState("");
   const [outstandingLoading, setOutstandingLoading] = useState(false);
+  const [outstandingLoadFailed, setOutstandingLoadFailed] = useState(false);
   const [outstandingRefreshToken, setOutstandingRefreshToken] = useState(0);
   const [outstandingInfo, setOutstandingInfo] = useState({
     uploadedAt: "",
@@ -282,6 +283,7 @@ function CustomerAuditPageContent() {
     async function loadOutstanding() {
       if (!selectedCustomer) {
         setOutstandingInfo({ uploadedAt: "", fileName: "", bucketLabels: [], customer: null, customerInvoices: [], needsInvoiceRowsReupload: false });
+        setOutstandingLoadFailed(false);
         return;
       }
 
@@ -289,6 +291,7 @@ function CustomerAuditPageContent() {
       if (!supabase) return;
 
       setOutstandingLoading(true);
+      setOutstandingLoadFailed(false);
       try {
         const {
           data: { session },
@@ -303,6 +306,7 @@ function CustomerAuditPageContent() {
           {
             forceRefresh: outstandingRefreshToken > 0,
             onUpdate: (fresh) => {
+              setOutstandingLoadFailed(false);
               setOutstandingInfo({
                 uploadedAt: String(fresh.uploadedAt || ""),
                 fileName: String(fresh.fileName || ""),
@@ -316,6 +320,7 @@ function CustomerAuditPageContent() {
         );
 
         const payload = outstandingResult.data;
+        setOutstandingLoadFailed(false);
         setOutstandingInfo({
           uploadedAt: String(payload.uploadedAt || ""),
           fileName: String(payload.fileName || ""),
@@ -325,6 +330,7 @@ function CustomerAuditPageContent() {
           needsInvoiceRowsReupload: Boolean(payload.needsInvoiceRowsReupload),
         });
       } catch (err) {
+        setOutstandingLoadFailed(true);
         setOutstandingInfo({ uploadedAt: "", fileName: "", bucketLabels: [], customer: null, customerInvoices: [], needsInvoiceRowsReupload: false });
         setError(err.message || "Unable to load outstanding data.");
       } finally {
@@ -779,7 +785,10 @@ function CustomerAuditPageContent() {
               customer={selectedCustomer}
               ledger={paymentSettlement}
               outstandingCustomer={outstandingInfo.customer}
+              outstandingInvoices={outstandingInfo.customerInvoices}
               outstandingBucketLabels={visibleOutstandingBuckets}
+              tallyOutstandingKnown={!outstandingLoadFailed}
+              language={language}
               viewerProfile={{
                 role: access?.role,
                 salesmanCode: access?.salesmanCode,

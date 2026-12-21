@@ -1,4 +1,8 @@
-import { INCENTIVE_TIER_LABELS } from "./salesmanIncentive.js";
+import {
+  COLLECTOR_INCENTIVE_TIER_KEYS,
+  COLLECTOR_INCENTIVE_TIER_LABELS,
+  INCENTIVE_TIER_LABELS,
+} from "./salesmanIncentive.js";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -135,6 +139,93 @@ export function buildSalesmanIncentiveEmailSection(summary, options = {}) {
 
   const html = `<h2 style="font-size:16px;margin:16px 0 4px;">Your incentive</h2>
   <p style="color:#52616b;font-size:12px;margin:0 0 8px;">All amounts exclude VAT. Collection incentive is earned on cash actually received in the month.</p>
+  <table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:12px;width:100%;max-width:460px;margin:0 0 16px;">
+    <tbody>${bodyHtml}</tbody>
+  </table>`;
+
+  const text = [
+    "Your incentive:",
+    ...rows.map((row) => `- ${row.label}: ${row.value}${row.note ? ` (${row.note})` : ""}`),
+  ].join("\n");
+
+  return { html, text, rows };
+}
+
+function collectorTierLabel(key) {
+  return COLLECTOR_INCENTIVE_TIER_LABELS[key]?.en || key;
+}
+
+function formatCollectorRate(rate) {
+  const value = Number(rate || 0) * 100;
+  if (!Number.isFinite(value)) return "0%";
+  if (!value) return "0%";
+  return `${Number(value.toFixed(2))}%`;
+}
+
+/**
+ * Month-to-date collector incentive for the night visit-plan email.
+ * Slabs are the collector age rates, not the salesman category rates.
+ */
+export function buildCollectorIncentiveEmailRows(summary, {
+  month = "",
+  rates = {},
+  tierKeys = COLLECTOR_INCENTIVE_TIER_KEYS,
+} = {}) {
+  if (!summary) return null;
+
+  const rows = [{ label: "Month", value: formatIncentiveMonthLabel(month) }];
+  const keys = (tierKeys || []).length ? tierKeys : COLLECTOR_INCENTIVE_TIER_KEYS;
+  let anyBase = false;
+
+  keys.forEach((key) => {
+    const base = Number(summary.tier_base?.[key] || 0);
+    if (!(base > 0)) return;
+    anyBase = true;
+    const rate = formatCollectorRate(rates?.[key]);
+    const earned = Number(summary.tier_incentive?.[key] || 0);
+    rows.push({
+      label: `${collectorTierLabel(key)} @ ${rate}`,
+      value: `${formatMoney(earned)} ﷼`,
+      note: `on ${formatMoney(base)} collected`,
+      warn: key === "within60",
+    });
+  });
+
+  if (!anyBase) {
+    rows.push({ label: "Collections matched this month", value: "None yet" });
+  }
+
+  rows.push({
+    label: "Total incentive",
+    value: `${formatMoney(summary.total_incentive)} ﷼`,
+    total: true,
+  });
+
+  return rows;
+}
+
+export function buildCollectorIncentiveEmailSection(summary, options = {}) {
+  const rows = buildCollectorIncentiveEmailRows(summary, options);
+  if (!rows) return null;
+
+  const bodyHtml = rows.map((row) => {
+    const labelStyle = "padding:8px;border:1px solid #d5dee3;background:#f4f7fb;font-weight:600;width:55%;";
+    const valueStyle = [
+      "padding:8px;border:1px solid #d5dee3;text-align:right;",
+      row.total ? "background:#0f4c5c;color:#ffffff;font-weight:700;" : "",
+      row.warn && !row.total ? "color:#b91c1c;" : "",
+    ].join("");
+    const note = row.note
+      ? `<div style="font-size:11px;color:#52616b;font-weight:400;">${escapeHtml(row.note)}</div>`
+      : "";
+    return `<tr>
+        <td style="${labelStyle}">${escapeHtml(row.label)}</td>
+        <td style="${valueStyle}">${escapeHtml(row.value)}${note}</td>
+      </tr>`;
+  }).join("");
+
+  const html = `<h2 style="font-size:16px;margin:16px 0 4px;">Your incentive</h2>
+  <p style="color:#52616b;font-size:12px;margin:0 0 8px;">Month to date, excluding VAT. 0–60 days pays nothing. 61–90 days pays 0.50%, 91–120 days pays 0.30%, and after 120 days pays 0.15%. Age is the invoice age on the receipt date.</p>
   <table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:12px;width:100%;max-width:460px;margin:0 0 16px;">
     <tbody>${bodyHtml}</tbody>
   </table>`;

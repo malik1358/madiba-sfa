@@ -585,9 +585,9 @@ test("plan vs visits ignores far stops and keeps missed and unplanned", () => {
     [
       { code: "A1", name: "Planned Hit", savedAt: "2026-12-15T08:00:00.000Z", outcome: "PROMISED", amount: 10, far: false },
       { code: "A1", savedAt: "2026-12-15T07:30:00.000Z", outcome: "PARTIAL", amount: 5, far: false },
-      { code: "B2", savedAt: "2026-12-15T09:00:00.000Z", outcome: "NOT_PAID", amount: 0, far: true },
+      { code: "B2", name: "Missed Shop", savedAt: "2026-12-15T09:00:00.000Z", outcome: "NOT_PAID", amount: 0, far: true, distanceKm: 1.2 },
       { code: "C3", name: "Extra Shop", area: "Narjis", savedAt: "2026-12-15T10:00:00.000Z", outcome: "PAID", amount: 40, far: false },
-      { code: "D4", name: "Far Extra", savedAt: "2026-12-15T11:00:00.000Z", outcome: "PAID", amount: 90, far: true },
+      { code: "D4", name: "Far Extra", area: "Aziziyah", savedAt: "2026-12-15T11:00:00.000Z", outcome: "PAID", amount: 90, far: true, distanceKm: 21.038 },
     ],
   );
   assert.deepEqual(compared.visited.map((stop) => stop.code), ["A1"]);
@@ -596,6 +596,9 @@ test("plan vs visits ignores far stops and keeps missed and unplanned", () => {
   assert.equal(compared.visited[0].outcome, "PARTIAL");
   assert.deepEqual(compared.missed.map((stop) => stop.code), ["B2"]);
   assert.deepEqual(compared.unplanned.map((stop) => stop.code), ["C3"]);
+  assert.deepEqual(compared.far.map((stop) => stop.code), ["B2", "D4"]);
+  assert.equal(compared.far[0].planned, true);
+  assert.equal(compared.far[1].planned, false);
   const email = buildCollectorPlanActualEmail({
     reportDate: "2026-12-15",
     area: "Olaya",
@@ -607,13 +610,16 @@ test("plan vs visits ignores far stops and keeps missed and unplanned", () => {
   assert.match(email.html, /Planned and visited/);
   assert.match(email.html, /Missed/);
   assert.match(email.html, /Visited without a plan/);
+  assert.match(email.html, /Far visits \(not counted\)/);
   assert.match(email.html, /10:30/);
   assert.match(email.html, /Promised To Pay|Partial/);
   assert.match(email.html, /Extra Shop/);
   assert.match(email.html, /Missed Shop/);
-  assert.doesNotMatch(email.html, /Far Extra/);
-  assert.doesNotMatch(email.text, /D4/);
-  assert.match(email.text, /Far visits are left out/);
+  assert.match(email.html, /Far Extra/);
+  assert.match(email.html, /21 km/);
+  assert.match(email.text, /D4/);
+  assert.match(email.text, /Far visits are listed separately and are not counted/);
+  assert.match(email.html, /Far visits <strong style="color:#b45309;">2<\/strong> \(not counted\)/);
 });
 
 test("sent plan days keep the first send and drop the oldest", () => {

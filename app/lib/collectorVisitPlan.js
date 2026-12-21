@@ -593,9 +593,49 @@ export function rememberCollectorPlanSentDay(store, entry) {
   return { days };
 }
 
+function visitDistanceKm(visit) {
+  if (visit?.distanceKm == null || visit.distanceKm === "") return null;
+  const km = Number(visit.distanceKm);
+  return Number.isFinite(km) ? km : null;
+}
+
+function rememberCollectorVisit(bucket, visit) {
+  const code = normalizeCode(visit?.code);
+  if (!code) return;
+  const amount = Number(visit.amount) || 0;
+  const current = bucket.get(code);
+  if (!current) {
+    bucket.set(code, {
+      code,
+      name: visit.name || "",
+      area: visit.area || "",
+      city: visit.city || "",
+      savedAt: visit.savedAt || "",
+      outcome: visit.outcome || "",
+      amount: round2(amount),
+      distanceKm: visitDistanceKm(visit),
+      atStore: Boolean(visit.atStore),
+    });
+    return;
+  }
+  current.amount = round2(current.amount + amount);
+  const nextDistance = visitDistanceKm(visit);
+  if (nextDistance != null && (current.distanceKm == null || nextDistance > current.distanceKm)) {
+    current.distanceKm = nextDistance;
+  }
+  if (visit.atStore) current.atStore = true;
+  const nextAt = String(visit.savedAt || "");
+  if (nextAt && (!current.savedAt || nextAt < current.savedAt)) {
+    current.savedAt = nextAt;
+    if (visit.outcome) current.outcome = visit.outcome;
+    if (visit.name) current.name = visit.name;
+  }
+}
+
 /**
- * Far visits are already removed by the caller. A planned customer with only a
- * far visit stays missed. A far visit to someone else does not become an extra stop.
+ * Far visits stay out of the score. A planned customer with only a far visit
+ * stays missed. A far visit to someone else does not become an extra stop.
+ * Far rows are returned separately so the email can list them.
  */
 export function compareCollectorPlanVisits(plannedStops, actualVisits) {
   const planned = [];
@@ -607,30 +647,11 @@ export function compareCollectorPlanVisits(plannedStops, actualVisits) {
     planned.push({ ...stop, code });
   });
   const near = new Map();
+  const far = new Map();
   (actualVisits || []).forEach((visit) => {
     const code = normalizeCode(visit?.code);
-    if (!code || visit?.far) return;
-    const amount = Number(visit.amount) || 0;
-    const current = near.get(code);
-    if (!current) {
-      near.set(code, {
-        code,
-        name: visit.name || "",
-        area: visit.area || "",
-        city: visit.city || "",
-        savedAt: visit.savedAt || "",
-        outcome: visit.outcome || "",
-        amount: round2(amount),
-      });
-      return;
-    }
-    current.amount = round2(current.amount + amount);
-    const nextAt = String(visit.savedAt || "");
-    if (nextAt && (!current.savedAt || nextAt < current.savedAt)) {
-      current.savedAt = nextAt;
-      if (visit.outcome) current.outcome = visit.outcome;
-      if (visit.name) current.name = visit.name;
-    }
+    if (!code) return;
+    rememberCollectorVisit(visit?.far ? far : near, visit);
   });
   const visited = [];
   const missed = [];
@@ -652,7 +673,19 @@ export function compareCollectorPlanVisits(plannedStops, actualVisits) {
   const unplanned = [...near.values()].sort((left, right) => (
     String(left.savedAt).localeCompare(String(right.savedAt))
   ));
-  return { visited, missed, unplanned };
+  const plannedCodes = new Set(planned.map((stop) => stop.code));
+  const farVisits = [...far.values()]
+    .map((stop) => ({ ...stop, planned: plannedCodes.has(stop.code) }))
+    .sort((left, right) => String(left.savedAt).localeCompare(String(right.savedAt)));
+  return { visited, missed, unplanned, far: farVisits };
+}
+
+function formatFarDistance(stop) {
+  if (stop?.atStore) return "MADIBA store";
+  const km = visitDistanceKm(stop);
+  if (km == null || km < 0) return "—";
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(km < 10 ? 1 : 0)} km`;
 }
 
 export function buildCollectorCycle(customers, startDate, zoneCount = COLLECTOR_VISIT_ZONE_COUNT) {
@@ -1033,9 +1066,11 @@ export function buildCollectorPlanActualEmail({
   visited,
   missed,
   unplanned,
+  far,
 }) {
   const titleDate = formatCollectorPlanDate(reportDate);
   const plannedCount = (visited || []).length + (missed || []).length;
+  const farCount = (far || []).length;
   const subject = plannedCount
     ? `Collector plan vs visits — ${titleDate} — ${visited.length} of ${plannedCount}`
     : `Collector plan vs visits — ${titleDate} — no planned stops`;
@@ -1069,6 +1104,16 @@ export function buildCollectorPlanActualEmail({
     formatCollectorOutcome(stop.outcome),
     money(stop.amount),
   ]));
+  const farRows = (far || []).map((stop) => ([
+    stop.code,
+    stop.name || "",
+    stop.area || stop.city || "",
+    formatFarDistance(stop),
+    formatKsaClock(stop.savedAt),
+    formatCollectorOutcome(stop.outcome),
+    money(stop.amount),
+    stop.planned ? "Yes" : "No",
+  ]));
   const moneyHeaders = [
     { label: "Code" },
     { label: "Customer" },
@@ -1083,8 +1128,9 @@ export function buildCollectorPlanActualEmail({
       Visited on the plan <strong style="color:#166534;">${(visited || []).length}</strong>.
       Missed <strong style="color:#b91c1c;">${(missed || []).length}</strong>.
       Visited without a plan <strong style="color:#1d4ed8;">${(unplanned || []).length}</strong>.
+      Far visits <strong style="color:#b45309;">${farCount}</strong> (not counted).
     </p>
-    <p style="color:#52606d;">Far visits are left out: more than 0.5 km from the customer pin, or at the MADIBA store. A visit with no GPS still counts. ${escapeHtml(sourceLine)}</p>
+    <p style="color:#52606d;">Far visits are listed separately and are not counted: more than 0.5 km from the customer pin, or at the MADIBA store. A planned customer with only a far visit stays missed. A visit with no GPS still counts. ${escapeHtml(sourceLine)}</p>
     <h2 style="margin:18px 0 8px;color:#166534;">Planned and visited</h2>
     ${emailSectionTable({
       headers: [
@@ -1134,12 +1180,28 @@ export function buildCollectorPlanActualEmail({
       zebra: ["#eff6ff", "#dbeafe"],
       total: ["Total", String((unplanned || []).length), "", "", "", money(sumField(unplanned, "amount"))],
     })}
+    <h2 style="margin:18px 0 8px;color:#b45309;">Far visits (not counted)</h2>
+    ${emailSectionTable({
+      headers: [
+        { label: "Code" },
+        { label: "Customer" },
+        { label: "Area" },
+        { label: "Distance" },
+        { label: "Time" },
+        { label: "Outcome" },
+        { label: "Collected", align: "right" },
+        { label: "On plan" },
+      ],
+      rows: farRows,
+      zebra: ["#fffbeb", "#fef3c7"],
+      total: ["Total", String(farCount), "", "", "", "", money(sumField(far, "amount")), ""],
+    })}
   </div>`;
   const line = (stop, extra) => `${stop.code} ${stop.name || ""}${extra ? ` | ${extra}` : ""}`;
   const text = [
     subject,
-    `Planned ${plannedCount}. Visited on the plan ${(visited || []).length}. Missed ${(missed || []).length}. Visited without a plan ${(unplanned || []).length}.`,
-    "Far visits are left out.",
+    `Planned ${plannedCount}. Visited on the plan ${(visited || []).length}. Missed ${(missed || []).length}. Visited without a plan ${(unplanned || []).length}. Far visits ${farCount} (not counted).`,
+    "Far visits are listed separately and are not counted.",
     sourceLine,
     "Planned and visited:",
     visitedRows.length ? (visited || []).map((stop) => line(stop, `${formatKsaClock(stop.savedAt)} ${formatCollectorOutcome(stop.outcome)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
@@ -1147,6 +1209,8 @@ export function buildCollectorPlanActualEmail({
     missedRows.length ? (missed || []).map((stop) => line(stop, `outstanding SAR ${money(stop.total)}`)).join("\n") : "None.",
     "Visited without a plan:",
     extraRows.length ? (unplanned || []).map((stop) => line(stop, `${formatKsaClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
+    "Far visits (not counted):",
+    farRows.length ? (far || []).map((stop) => line(stop, `${formatFarDistance(stop)} ${formatKsaClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
   ].join("\n\n");
   return { subject, html, text, plannedCount };
 }

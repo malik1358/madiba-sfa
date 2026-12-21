@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  buildCollectorIncentiveEmailRows,
+  buildCollectorIncentiveEmailSection,
   buildSalesmanIncentiveEmailRows,
   buildSalesmanIncentiveEmailSection,
   formatIncentiveMonthLabel,
 } from "../app/lib/salesmanIncentiveEmail.js";
 import {
+  COLLECTOR_INCENTIVE_RATES,
+  COLLECTOR_INCENTIVE_TIER_KEYS,
   INCENTIVE_RATES_BEFORE_OTHER_CUTOVER,
   INCENTIVE_TIER_KEYS,
 } from "../app/lib/salesmanIncentive.js";
@@ -123,4 +127,31 @@ test("section renders escaped html and a matching plain-text block", () => {
 
 test("no summary means no section", () => {
   assert.equal(buildSalesmanIncentiveEmailSection(null, OPTIONS), null);
+});
+
+test("collector incentive email uses the age slabs and the month total", () => {
+  const rows = buildCollectorIncentiveEmailRows({
+    tier_base: { within60: 4354.92, days61to90: 1000, days91to120: 0, over120: 2000 },
+    tier_incentive: { within60: 0, days61to90: 5, days91to120: 0, over120: 3 },
+    total_incentive: 261.14,
+  }, {
+    month: "2026-12",
+    rates: COLLECTOR_INCENTIVE_RATES,
+    tierKeys: COLLECTOR_INCENTIVE_TIER_KEYS,
+  });
+  assert.equal(rows.find((row) => row.label === "0-60 days @ 0%").value, "0.00 ﷼");
+  assert.equal(rows.find((row) => row.label === "61-90 days @ 0.5%").value, "5.00 ﷼");
+  assert.equal(rows.find((row) => row.label === ">120 days @ 0.15%").value, "3.00 ﷼");
+  assert.equal(rows.find((row) => row.label === "Total incentive").value, "261.14 ﷼");
+  assert.equal(rows.some((row) => row.label.startsWith("91-120")), false);
+
+  const section = buildCollectorIncentiveEmailSection({
+    tier_base: { within60: 0, days61to90: 0, days91to120: 0, over120: 0 },
+    tier_incentive: { within60: 0, days61to90: 0, days91to120: 0, over120: 0 },
+    total_incentive: 0,
+  }, { month: "2026-12", rates: COLLECTOR_INCENTIVE_RATES, tierKeys: COLLECTOR_INCENTIVE_TIER_KEYS });
+  assert.match(section.html, /Your incentive/);
+  assert.match(section.html, /0\.50%/);
+  assert.match(section.text, /Total incentive: 0\.00/);
+  assert.equal(buildCollectorIncentiveEmailSection(null), null);
 });

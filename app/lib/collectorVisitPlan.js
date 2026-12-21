@@ -875,6 +875,7 @@ export function buildCollectorVisitPlanEmail({
   week,
   outstandingAsOf,
   outsideCycle,
+  incentiveSection = null,
 }) {
   const titleDate = formatCollectorPlanDate(visitDate);
   const stopCount = (stops || []).length;
@@ -936,6 +937,7 @@ export function buildCollectorVisitPlanEmail({
     : "";
   const html = `<div style="font-family:Arial,sans-serif;color:#1f2933;">
     <p>Visit these customers on <strong>${escapeHtml(titleDate)}</strong>. Zone ${zone || ""} · ${escapeHtml(area || "Riyadh")}.</p>
+    ${incentiveSection?.html || ""}
     <p>The 13 are customers whose balance above 90 days is SAR 1,000 or more. A smaller above-90 balance is still visited, even if the total outstanding is higher, but it does not count toward the 13. Nearby zones are used until there are 13 of SAR 1,000 or more above 90 days. If the list is still under 13 visits, customers whose oldest open invoice is more than 60 days from its invoice date are added until it reaches 13. Days are counted from the invoice date, not the due date. People seen or collected in the last 7 days wait. The longest wait is first.</p>
     <p style="color:#52606d;">Outstanding file ${escapeHtml(outstandingAsOf || "—")}, minus receipts and collections since that file, through 10 PM tonight.</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px;font-size:14px;">
@@ -955,6 +957,7 @@ export function buildCollectorVisitPlanEmail({
   </div>`;
   const text = [
     `Collector visits for ${titleDate} — ${area || "Riyadh"} (${stopCount} stops)`,
+    incentiveSection?.text || "",
     ...(stops || []).map((stop, index) => {
       const invoices = (stop.invoices || []).map((invoice) => (
         `  ${invoice.refNo || "—"} ${invoice.invoiceDate || ""} ${invoice.overdueDays} days SAR ${money(invoice.pending)}`

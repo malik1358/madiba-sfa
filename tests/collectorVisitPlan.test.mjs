@@ -514,6 +514,26 @@ test("the six-day cycle skips friday and the email shows young invoices too", ()
   assert.match(email.html, /OLD/);
   assert.match(email.html, /NEW/);
   assert.match(email.text, /Dar Rayhana/);
+  assert.doesNotMatch(email.html, /Your incentive/);
+});
+
+test("collector visit plan email shows the collector month-to-date incentive", () => {
+  const email = buildCollectorVisitPlanEmail({
+    visitDate: "2026-12-13",
+    area: "Al Jazah",
+    zone: 1,
+    stops: [],
+    held: [],
+    week: [],
+    outstandingAsOf: "2026-12-10",
+    incentiveSection: {
+      html: "<h2>Your incentive</h2><p>Total incentive 261.14</p>",
+      text: "Your incentive:\n- Total incentive: 261.14 ﷼",
+    },
+  });
+  assert.match(email.html, /Your incentive/);
+  assert.match(email.html, /261\.14/);
+  assert.match(email.text, /Total incentive: 261\.14/);
 });
 
 test("coverage counts Riyadh above-60 and above-90 customers left off the cycle", () => {

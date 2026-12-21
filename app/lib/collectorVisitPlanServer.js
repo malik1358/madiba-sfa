@@ -3,6 +3,11 @@ import { isAtMadibaStore } from "./madibaStoreLocation.js";
 import { hydrateOutstandingInvoices, OUTSTANDING_DATASET_KEY } from "./outstanding.js";
 import { getKsaDateString, isKsaOrderDay, ksaDayBounds } from "./workdayActivity.js";
 import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
+import { buildCollectorIncentiveEmailSection } from "./salesmanIncentiveEmail.js";
+import {
+  buildSalesmanIncentiveReportFromDb,
+  listIncentiveCollectorProfiles,
+} from "./salesmanIncentiveServer.js";
 import {
   COLLECTOR_VISIT_PLAN_ACTUAL_EMAIL_CLAIM_PREFIX,
   COLLECTOR_VISIT_PLAN_CYCLE_KEY,
@@ -187,6 +192,36 @@ async function loadCollectorEmail(admin) {
   const rows = data || [];
   const preferred = rows.find((row) => normalizeCode(row.salesman_code) === "SM001") || rows[0];
   return preferred?.report_email || preferred?.email || "";
+}
+
+/**
+ * Month-to-date collector incentive for the night plan email.
+ * A failure here must not stop the visit list going out.
+ */
+async function loadCollectorIncentiveSection(admin, now) {
+  try {
+    const month = getKsaDateString(now).slice(0, 7);
+    const collectors = await listIncentiveCollectorProfiles(admin);
+    const collector = collectors.find((row) => normalizeCode(row.salesman_code) === "SM001") || collectors[0];
+    if (!collector?.salesman_code) return null;
+    const report = await buildSalesmanIncentiveReportFromDb(admin, {
+      month,
+      salesmanCodes: [collector.salesman_code],
+      includeCollectors: true,
+    });
+    const summary = (report?.collectors || []).find((row) => (
+      normalizeCode(row.salesman_code) === normalizeCode(collector.salesman_code)
+    )) || report?.collectors?.[0];
+    if (!summary) return null;
+    return buildCollectorIncentiveEmailSection(summary, {
+      month: report.month || month,
+      rates: report.collectorRates,
+      tierKeys: report.collectorTierKeys,
+    });
+  } catch (error) {
+    console.error("Unable to load collector incentive for the visit plan email:", error);
+    return null;
+  }
 }
 
 function laterDate(left, right) {
@@ -443,6 +478,7 @@ export async function runCollectorVisitPlanEmail(admin, {
 
   const plannedCodes = new Set((cycle.days || []).flatMap((entry) => entry.customerCodes || []));
   const outsideCycle = pool.filter((customer) => !plannedCodes.has(customer.code)).length;
+  const incentiveSection = await loadCollectorIncentiveSection(admin, now);
   const message = buildCollectorVisitPlanEmail({
     visitDate: date,
     area: day?.area || "Riyadh",
@@ -452,6 +488,7 @@ export async function runCollectorVisitPlanEmail(admin, {
     week: weekSummary(planned),
     outstandingAsOf: loaded.uploadDate,
     outsideCycle,
+    incentiveSection,
   });
   const profileEmail = await loadCollectorEmail(admin);
   const recipients = to

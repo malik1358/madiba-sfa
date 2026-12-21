@@ -298,6 +298,7 @@ export default function ProductCatalogue({
   const [exportProgress, setExportProgress] = useState("");
   const [page, setPage] = useState(0);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
+  const customerPickLock = useRef(false);
   const writeInFlight = useRef(false);
   const mounted = useRef(false);
   const photoUrls = useRef(new Map());
@@ -844,15 +845,25 @@ export default function ProductCatalogue({
         <span>{stockedItems.length} {ar ? "منتج" : "products"} · {pricingRegionLabel(pricingRegion)}</span>
       </div>
       {nearestCustomers}
-      <div className={styles.customer}>
+      <div className={styles.customer} id="catalogue-customer">
         <label htmlFor="catalogue-order-customer">{ar ? "العميل للطلب" : "Order customer"}</label>
         <div className="moduleCustomerSearch"
           onFocus={() => setCustomerSearchOpen(true)}
           onBlur={(event) => {
+            if (customerPickLock.current) return;
             if (!event.currentTarget.contains(event.relatedTarget)) setCustomerSearchOpen(false);
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") setCustomerSearchOpen(false);
+            if (event.key === "Enter") {
+              const typed = customerSearch.trim().toUpperCase();
+              const exact = customerSuggestions.find((customer) => String(customer.customer_code || "").trim().toUpperCase() === typed);
+              const pick = exact || (customerSuggestions.length === 1 ? customerSuggestions[0] : null);
+              if (!pick) return;
+              event.preventDefault();
+              onCustomer(pick.customer_code, pick.customer_name);
+              setCustomerSearchOpen(false);
+            }
           }}>
           <input id="catalogue-order-customer" className="moduleInput" type="search"
             placeholder={ar ? "ابحث عن العميل بالرمز أو الاسم" : "Search customer by code or name"}
@@ -864,10 +875,23 @@ export default function ProductCatalogue({
           {customerSearchOpen && customerSearch.trim() && (
             <div className="moduleCustomerSuggestions">
               {customerSuggestions.map((customer) => (
-                <button type="button" key={customer.customer_code} onClick={() => {
-                  onCustomer(customer.customer_code, customer.customer_name);
-                  setCustomerSearchOpen(false);
-                }}>
+                <button
+                  type="button"
+                  key={customer.customer_code}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onPointerDown={() => {
+                    // iPhone Safari blurs the search box before click, which closed this list
+                    // and dropped the tap. Select on pointer down so quantities unlock.
+                    customerPickLock.current = true;
+                    onCustomer(customer.customer_code, customer.customer_name);
+                    setCustomerSearchOpen(false);
+                    window.setTimeout(() => { customerPickLock.current = false; }, 0);
+                  }}
+                  onClick={() => {
+                    onCustomer(customer.customer_code, customer.customer_name);
+                    setCustomerSearchOpen(false);
+                  }}
+                >
                   <strong>{customer.customer_name}{customer.is_prospect ? (ar ? " (عميل محتمل)" : " (Prospect)") : ""}</strong>
                   <span>{customer.customer_code}</span>
                 </button>

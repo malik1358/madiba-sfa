@@ -263,7 +263,11 @@ test("catalogue customer search reuses scoped code/name suggestions and explicit
   assert.match(page, /onCustomerSearch=\{setCustomerSearch\}/);
   assert.match(component, /onCustomer\(customer\.customer_code, customer\.customer_name\)/);
   assert.match(component, /onCustomerSearch\(event\.target\.value\)/);
+  assert.match(component, /onMouseDown=\{\(event\) => event\.preventDefault\(\)\}/);
+  assert.match(component, /onPointerDown=\{\(\) => \{/);
+  assert.match(component, /id="catalogue-customer"/);
   assert.match(component, /Selected customer:/);
+  assert.match(page, /normalizeCode\(customer\.customer_code\) === wanted/);
   assert.match(component, /Clear customer/);
   assert.match(component, /No matching customers/);
   assert.match(component, /\[search, category, pricingRegion, pricingType, selectedCustomer\?\.customer_code, eodStock\]/);

@@ -306,6 +306,58 @@ export function buildAverageCollectionDaysSummaryRows(report = null) {
     .filter(Boolean);
 }
 
+function roundCollectionMoney(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+/**
+ * Company rolling 3m DSO from live outstanding and credit sales.
+ * Used when legal-queue customers have been removed from those inputs.
+ * Prior-month DSO reconstructs month-end AR as AR_now − credit sales this month + collections MTD.
+ */
+export function buildAverageCollectionDaysSummaryRowFromInputs(inputs = null, {
+  monthKey = "",
+  priorMonthKey = "",
+  asOf = "",
+} = {}) {
+  if (!inputs || typeof inputs !== "object") return null;
+  const month = String(monthKey || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(month)) return null;
+  const days = receivableTrailingDays(month, 3, asOf);
+  const currentDays = receivableDays(inputs.outstanding, inputs.credit3m, days);
+  if (currentDays == null) return null;
+  const priorKey = String(priorMonthKey || previousMonthKey(month) || "").slice(0, 7);
+  const priorOutstanding = Math.max(
+    0,
+    roundCollectionMoney(
+      Number(inputs.outstanding || 0) - Number(inputs.creditThisMonth || 0) + Number(inputs.collectionMtd || 0),
+    ),
+  );
+  const previousDays = priorKey
+    ? receivableDays(priorOutstanding, inputs.priorCredit3m, receivableTrailingDays(priorKey, 3))
+    : null;
+  const config = KPI_UPLOAD_SUMMARY_COLLECTION_DAYS_VARIANTS[0];
+  return {
+    key: config.key,
+    label: config.label,
+    kind: "collectionDays",
+    month,
+    totalFiltered: {
+      actual: currentDays,
+      target: 0,
+      achievement: null,
+      statusLabel: config.statusLabel,
+      statusTone: "neutral",
+    },
+    paceEstimate: {
+      estimate: null,
+      target: 0,
+      achievement: null,
+    },
+    vsLastMonth: compareAverageCollectionDaysToPriorMonth(currentDays, previousDays),
+  };
+}
+
 /**
  * MoM for active customers (rolling 4-month distinct buyers).
  * Higher count is better: direction "up" = growing (green).
@@ -926,25 +978,41 @@ export function buildKpiUploadSummaryTable({
     tableRows.push(...withCategories);
   }
 
-  tableRows.push(...buildAverageCollectionDaysSummaryRows(receivableDaysReport));
+  const collectionDaysMonthKey = String(reportDate || "").slice(0, 7);
+  const collectionDaysPriorMonth = String(priorMonth || previousMonthKey(collectionDaysMonthKey) || "").slice(0, 7);
+  const collectionDaysAsOf = String(todayIso || salesAsOfDate || reportDate || "").slice(0, 10);
+  const liveCompanyDays = buildAverageCollectionDaysSummaryRowFromInputs(
+    categoryBreakdown?.companyCollectionDays,
+    {
+      monthKey: collectionDaysMonthKey,
+      priorMonthKey: collectionDaysPriorMonth,
+      asOf: collectionDaysAsOf,
+    },
+  );
+  tableRows.push(...(liveCompanyDays
+    ? [liveCompanyDays]
+    : buildAverageCollectionDaysSummaryRows(receivableDaysReport)));
 
   if (categoryBreakdown?.outstandingBuckets) {
-    const monthKey = String(reportDate || "").slice(0, 7);
-    const priorMonthKeyValue = String(priorMonth || previousMonthKey(monthKey) || "").slice(0, 7);
-    const asOf = String(todayIso || salesAsOfDate || reportDate || "").slice(0, 10);
+    const monthKey = collectionDaysMonthKey;
+    const priorMonthKeyValue = collectionDaysPriorMonth;
+    const asOf = collectionDaysAsOf;
     const facts = Array.isArray(categoryBreakdown.cubeFacts) ? categoryBreakdown.cubeFacts : [];
     const salesmanCodes = categoryBreakdown.salesmanCodes || null;
+    const excludedCustomerCodes = categoryBreakdown.excludedCustomerCodes || null;
     const days3m = receivableTrailingDays(monthKey, 3, asOf);
     const credit3m = sumCreditSalesCategoryBucketsFromFacts(facts, {
       months: trailingMonthsEndingAt(monthKey, 3),
       salesmanCodes,
+      excludedCustomerCodes,
     });
     const creditThisMonth = sumCreditSalesCategoryBucketsFromFacts(facts, {
       months: [monthKey],
       salesmanCodes,
+      excludedCustomerCodes,
     });
     const collectionMtd = withKpiUploadSummaryNonBuilding(
-      categoryBreakdown.collectionBuckets || {},
+      categoryBreakdown.collectionDaysCollectionMtd || categoryBreakdown.collectionBuckets || {},
     );
     const priorOutstanding = reconstructPriorOutstandingCategoryBuckets({
       currentOutstanding: categoryBreakdown.outstandingBuckets,
@@ -956,6 +1024,7 @@ export function buildKpiUploadSummaryTable({
       ? sumCreditSalesCategoryBucketsFromFacts(facts, {
         months: trailingMonthsEndingAt(priorMonthKeyValue, 3),
         salesmanCodes,
+        excludedCustomerCodes,
       })
       : null;
     const prior3mDays = priorMonthKeyValue ? receivableTrailingDays(priorMonthKeyValue, 3) : 0;
@@ -1393,7 +1462,7 @@ export function buildKpiUploadSummaryEmail({
   <div style="max-width:960px;margin:0 auto;background:#ffffff;border:1px solid #d7e3ea;border-radius:12px;padding:18px;">
     <h1 style="margin:0 0 8px;font-size:20px;color:#0f4c5c;">KPI Targets summary</h1>
     <p style="margin:0 0 12px;color:#475569;font-size:13px;">${escapeHtml(metaBits.join(" · "))}</p>
-    <p style="margin:0 0 14px;font-size:13px;">Footer rows from KPI Targets with Building material / Non-building / Electronics / Rest under Total sales, Collection, and Avg collection days (Rolling 3m), plus Riyadh / Dammam / Jeddah under Total sales, Collection, Avg collection days, Active customers, and Active customers sales. Active customers and Avg collection days also list each salesman and the same item categories. Collection month-end = MTD collected + still-open invoices whose historical pay day falls on/before month-end (overdue open still counts). Category and branch DSO = (outstanding ÷ credit sales) × rolling 3m window days. A customer in two branches or categories is counted in each, so those rows are not a split of the company total. Lower collection days is better; higher active customers and 120-day sales are better.</p>
+    <p style="margin:0 0 14px;font-size:13px;">Footer rows from KPI Targets with Building material / Non-building / Electronics / Rest under Total sales, Collection, and Avg collection days (Rolling 3m), plus Riyadh / Dammam / Jeddah under Total sales, Collection, Avg collection days, Active customers, and Active customers sales. Active customers and Avg collection days also list each salesman and the same item categories. Collection month-end = MTD collected + still-open invoices whose historical pay day falls on/before month-end (overdue open still counts). Avg collection days (company, category, branch, and salesman) leave out customers currently on the legal queue, including their outstanding, credit sales, and receipts. Category and branch DSO = (outstanding ÷ credit sales) × rolling 3m window days. A customer in two branches or categories is counted in each, so those rows are not a split of the company total. Lower collection days is better; higher active customers and 120-day sales are better.</p>
     <table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;font-size:13px;">
       <thead><tr style="background:#0f4c5c;color:#ffffff;">${headerCells}</tr></thead>
       <tbody>${bodyRows || `<tr><td colspan="4" style="padding:12px;border:1px solid #d7e3ea;">No KPI rows.</td></tr>`}</tbody>

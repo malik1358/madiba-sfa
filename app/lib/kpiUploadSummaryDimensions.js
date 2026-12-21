@@ -240,6 +240,7 @@ export function sumSalesBranchBucketsFromFacts(facts = [], {
 export function sumCreditBranchBucketsFromFacts(facts = [], {
   months = null,
   salesmanCodes = null,
+  excludedCustomerCodes = null,
 } = {}) {
   const allowed = monthSetOf(months);
   const roster = rosterCodeSet(salesmanCodes);
@@ -248,6 +249,7 @@ export function sumCreditBranchBucketsFromFacts(facts = [], {
     const month = factMonth(fact);
     if (allowed && allowed.size && !allowed.has(month)) return;
     if (!salesmanInRoster(factSalesmanCode(fact), roster)) return;
+    if (isKpiUploadSummaryCustomerExcluded(factCustomer(fact), excludedCustomerCodes)) return;
     const amount = factCreditAmount(fact);
     if (!Number.isFinite(amount) || amount === 0) return;
     buckets = addBranchAmount(buckets, factBranchKey(fact), amount);
@@ -323,11 +325,12 @@ export function allocateAmountToBranchBuckets(amount, mix) {
   return buckets;
 }
 
-export function allocateReceiptsToBranchBuckets(receipts = [], customerMix = new Map()) {
+export function allocateReceiptsToBranchBuckets(receipts = [], customerMix = new Map(), excludedCustomerCodes = null) {
   let buckets = emptyBranchBuckets();
   (receipts || []).forEach((receipt) => {
     const amount = Number(receipt?.amount || 0);
     if (!(amount > 0)) return;
+    if (isKpiUploadSummaryCustomerExcluded(receipt?.customer_code, excludedCustomerCodes)) return;
     const mix = branchMixForCustomer(customerMix, receipt?.customer_code);
     const split = allocateAmountToBranchBuckets(amount, mix);
     KPI_UPLOAD_SUMMARY_BRANCH_KEYS.forEach((key) => {
@@ -337,11 +340,12 @@ export function allocateReceiptsToBranchBuckets(receipts = [], customerMix = new
   return roundBranchBuckets(buckets);
 }
 
-export function sumOutstandingBranchBuckets(invoices = [], customerMix = new Map()) {
+export function sumOutstandingBranchBuckets(invoices = [], customerMix = new Map(), excludedCustomerCodes = null) {
   let buckets = emptyBranchBuckets();
   (invoices || []).forEach((invoice) => {
     const amount = Number(invoice?.pending_amount ?? invoice?.amount ?? 0);
     if (!(amount > 0)) return;
+    if (isKpiUploadSummaryCustomerExcluded(invoice?.customer_code, excludedCustomerCodes)) return;
     const mix = branchMixForCustomer(customerMix, invoice?.customer_code);
     const split = allocateAmountToBranchBuckets(amount, mix);
     KPI_UPLOAD_SUMMARY_BRANCH_KEYS.forEach((key) => {
@@ -482,22 +486,25 @@ export function buildKpiUploadSummaryBranchBreakdown({
       monthEnd,
       excludedCustomerCodes,
     }),
-    outstandingBuckets: sumOutstandingBranchBuckets(outstandingInvoices, branchMix),
+    outstandingBuckets: sumOutstandingBranchBuckets(outstandingInvoices, branchMix, excludedCustomerCodes),
     credit3m: sumCreditBranchBucketsFromFacts(facts, {
       months: trailingMonthsEndingAt(monthKey, 3),
       salesmanCodes,
+      excludedCustomerCodes,
     }),
     priorCredit3m: priorKey
       ? sumCreditBranchBucketsFromFacts(facts, {
         months: trailingMonthsEndingAt(priorKey, 3),
         salesmanCodes,
+        excludedCustomerCodes,
       })
       : emptyBranchBuckets(),
     creditThisMonth: sumCreditBranchBucketsFromFacts(facts, {
       months: [monthKey],
       salesmanCodes,
+      excludedCustomerCodes,
     }),
-    collectionMtd: allocateReceiptsToBranchBuckets(currentReceipts, branchMix),
+    collectionMtd: allocateReceiptsToBranchBuckets(currentReceipts, branchMix, excludedCustomerCodes),
   };
 }
 
@@ -542,6 +549,7 @@ export function buildKpiUploadSummarySalesmanBreakdown({
   priorMonth = "",
   currentReceipts = [],
   outstandingInvoices = [],
+  excludedCustomerCodes = null,
 } = {}) {
   const monthKey = String(month || "").slice(0, 7);
   const priorKey = String(priorMonth || "").slice(0, 7);
@@ -568,6 +576,7 @@ export function buildKpiUploadSummarySalesmanBreakdown({
     }
     const credit = factCreditAmount(fact);
     if (!Number.isFinite(credit) || credit === 0) return;
+    if (isKpiUploadSummaryCustomerExcluded(factCustomer(fact), excludedCustomerCodes)) return;
     const factMonthKey = factMonth(fact);
     const person = ensureSalesman(people, code, name);
     if (!person) return;
@@ -598,11 +607,13 @@ export function buildKpiUploadSummarySalesmanBreakdown({
   (outstandingInvoices || []).forEach((invoice) => {
     const amount = Number(invoice?.pending_amount ?? invoice?.amount ?? 0);
     if (!(amount > 0)) return;
+    if (isKpiUploadSummaryCustomerExcluded(invoice?.customer_code, excludedCustomerCodes)) return;
     splitByWeight(invoice?.customer_code, amount, "outstanding");
   });
   (currentReceipts || []).forEach((receipt) => {
     const amount = Number(receipt?.amount || 0);
     if (!(amount > 0)) return;
+    if (isKpiUploadSummaryCustomerExcluded(receipt?.customer_code, excludedCustomerCodes)) return;
     splitByWeight(receipt?.customer_code, amount, "collectionMtd");
   });
 

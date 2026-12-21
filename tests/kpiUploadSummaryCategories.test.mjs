@@ -12,6 +12,7 @@ import {
   isOpenInvoiceExpectedThisMonth,
   KPI_UPLOAD_SUMMARY_MIN_AVG_DAYS,
   KPI_UPLOAD_SUMMARY_NEVER_PAID_AVG_DAYS,
+  buildCompanyCollectionDaysInputs,
   buildKpiUploadSummaryExcludedCustomerSet,
   pickCustomerAvgDaysToPay,
   resolveLastPaidInvoiceDays,
@@ -19,6 +20,7 @@ import {
   resolveExpectedCollectionMonthEndEstimate,
   resolveExpectedPayDate,
   scaleKpiUploadSummaryCategoryBuckets,
+  sumCreditSalesCategoryBucketsFromFacts,
   sumExpectedCollectionCategoryBuckets,
   sumOutstandingCategoryBuckets,
   sumSalesCategoryBucketsFromFacts,
@@ -401,6 +403,49 @@ test("sumExpectedCollectionCategoryBuckets omits electronics like Expected Colle
   });
   assert.equal(monthEnd.expectedAddOn, 600);
   assert.equal(monthEnd.estimate, 1100);
+});
+
+test("collection-days inputs drop legal-queue outstanding, credit sales, and receipts", () => {
+  const excluded = buildKpiUploadSummaryExcludedCustomerSet(["1258C"]);
+  const mix = new Map([
+    ["1258C", withKpiUploadSummaryNonBuilding({ buildingMaterial: 0, electronics: 0, rest: 100 })],
+    ["1224", withKpiUploadSummaryNonBuilding({ buildingMaterial: 0, electronics: 0, rest: 100 })],
+  ]);
+  const outstanding = sumOutstandingCategoryBuckets([
+    { customer_code: "1258C", pending_amount: 345844.7 },
+    { customer_code: "1224", pending_amount: 10000 },
+  ], mix, excluded);
+  assert.equal(outstanding.rest, 10000);
+  const credit = sumCreditSalesCategoryBucketsFromFacts([
+    { month: "2026-11", customer_code: "1258C", salesman_code: "AHMED", credit_sales_amount: 80000, category: "Stationery" },
+    { month: "2026-11", customer_code: "1224", salesman_code: "AHMED", credit_sales_amount: 20000, category: "Stationery" },
+  ], {
+    months: ["2026-11"],
+    excludedCustomerCodes: excluded,
+  });
+  assert.equal(credit.rest, 20000);
+  const company = buildCompanyCollectionDaysInputs({
+    invoices: [
+      { customer_code: "1258C", pending_amount: 345844.7 },
+      { customer_code: "1224", pending_amount: 10000 },
+    ],
+    facts: [
+      { month: "2026-10", customer_code: "1258C", credit_sales_amount: 5000 },
+      { month: "2026-11", customer_code: "1258", credit_sales_amount: 7000 },
+      { month: "2026-11", customer_code: "1224", credit_sales_amount: 20000 },
+    ],
+    receipts: [
+      { customer_code: "1258C", amount: 900 },
+      { customer_code: "1224", amount: 400 },
+    ],
+    month: "2026-11",
+    priorMonth: "2026-10",
+    excludedCustomerCodes: excluded,
+  });
+  assert.equal(company.outstanding, 10000);
+  assert.equal(company.credit3m, 20000);
+  assert.equal(company.creditThisMonth, 20000);
+  assert.equal(company.collectionMtd, 400);
 });
 
 test("expected remaining excludes legal-queue customer codes", () => {

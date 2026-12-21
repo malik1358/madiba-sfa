@@ -584,6 +584,17 @@ test("catalogue UI keeps photos and packing on the device", () => {
   assert.match(source, /stockShareFields/);
   assert.match(source, /availableLabel/);
   assert.match(source, /formatEodStockAvailableLabel/);
+  const exportSource = source.slice(
+    source.indexOf("async function exportCatalogue"),
+    source.indexOf("async function updateFromDrive"),
+  );
+  assert.ok(exportSource.startsWith("async function exportCatalogue"));
+  assert.doesNotMatch(exportSource, /stockShareFields|availableLabel|formatEodStockAvailableLabel/);
+  const shareSource = source.slice(
+    source.indexOf("async function shareLines"),
+    source.indexOf("function itemDetail"),
+  );
+  assert.match(shareSource, /stockShareFields/);
   assert.match(source, /Without price/);
   assert.match(source, /catalogueItemsWithPhotos/);
   assert.match(source, /catalogueFrontPhoto/);

@@ -739,7 +739,6 @@ export default function ProductCatalogue({
             unitArabic: catalogueShareTextFromDictionary(detail.sellingUnit, dictionary),
             includePrice,
             ...pricedShareFields(item, includePrice, detail.packing),
-            ...stockShareFields(item),
             pricingType,
             region: pricingRegion,
           });

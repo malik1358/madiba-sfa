@@ -15,6 +15,7 @@ import {
   kpiUploadSummaryBranchKey,
   scaleBranchBuckets,
 } from "../app/lib/kpiUploadSummaryDimensions.js";
+import { buildKpiUploadSummaryExcludedCustomerSet } from "../app/lib/kpiUploadSummaryCategories.js";
 
 test("branch key uses voucher city, then voucher-number prefix", () => {
   assert.equal(kpiUploadSummaryBranchKey("RIYADH W/S CREDIT"), "riyadh");
@@ -93,6 +94,86 @@ test("branch breakdown uses active-sales voucher prefixes and expected collectio
   assert.equal(breakdown.collectionBuckets.jeddah, 30);
   assert.equal(breakdown.expectedCollectionBuckets.jeddah, 60);
   assert.equal(breakdown.expectedCollectionBuckets.electronics, undefined);
+});
+
+test("branch and salesman collection-days inputs drop legal-queue customers", () => {
+  const excluded = buildKpiUploadSummaryExcludedCustomerSet(["1258C"]);
+  const branch = buildKpiUploadSummaryBranchBreakdown({
+    facts: [
+      {
+        month: "2026-11",
+        salesman_code: "AHMED",
+        customer_code: "1001",
+        voucher_type: "RIYADH W/S CREDIT",
+        sales_amount: 100,
+        credit_sales_amount: 100,
+      },
+      {
+        month: "2026-11",
+        salesman_code: "AHMED",
+        customer_code: "1258C",
+        voucher_type: "RIYADH W/S CREDIT",
+        sales_amount: 500,
+        credit_sales_amount: 500,
+      },
+    ],
+    month: "2026-11",
+    priorMonth: "2026-10",
+    salesmanCodes: ["AHMED"],
+    currentReceipts: [
+      { customer_code: "1001", amount: 30 },
+      { customer_code: "1258C", amount: 80 },
+    ],
+    outstandingInvoices: [
+      { customer_code: "1001", pending_amount: 40 },
+      { customer_code: "1258C", pending_amount: 900 },
+    ],
+    excludedCustomerCodes: excluded,
+    customerBranchMix: new Map([
+      ["1001", { riyadh: 100, dammam: 0, jeddah: 0, other: 0 }],
+      ["1258C", { riyadh: 500, dammam: 0, jeddah: 0, other: 0 }],
+    ]),
+  });
+  assert.equal(branch.outstandingBuckets.riyadh, 40);
+  assert.equal(branch.credit3m.riyadh, 100);
+  assert.equal(branch.collectionMtd.riyadh, 30);
+  assert.equal(branch.collectionBuckets.riyadh, 110);
+
+  const salesman = buildKpiUploadSummarySalesmanBreakdown({
+    facts: [
+      {
+        month: "2026-11",
+        salesman_code: "AHMED",
+        salesman_name: "Ahmed",
+        customer_code: "1001",
+        sales_amount: 100,
+        credit_sales_amount: 100,
+      },
+      {
+        month: "2026-11",
+        salesman_code: "AHMED",
+        salesman_name: "Ahmed",
+        customer_code: "1258C",
+        sales_amount: 500,
+        credit_sales_amount: 500,
+      },
+    ],
+    month: "2026-11",
+    priorMonth: "2026-10",
+    currentReceipts: [
+      { customer_code: "1001", amount: 10 },
+      { customer_code: "1258C", amount: 80 },
+    ],
+    outstandingInvoices: [
+      { customer_code: "1001", pending_amount: 40 },
+      { customer_code: "1258C", pending_amount: 900 },
+    ],
+    excludedCustomerCodes: excluded,
+  });
+  const ahmed = salesman.people.find((person) => person.code === "AHMED");
+  assert.equal(ahmed.outstanding, 40);
+  assert.equal(ahmed.credit3m, 100);
+  assert.equal(ahmed.collectionMtd, 10);
 });
 
 test("salesman collection days follow invoice credit sales and customer sales mix for open AR", () => {

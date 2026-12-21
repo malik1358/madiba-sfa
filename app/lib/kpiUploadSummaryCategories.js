@@ -195,12 +195,13 @@ export function buildCustomerCategoryMixFromFacts(facts = [], {
  * Allocate receipt amounts by each customer's sales category mix.
  * Receipts with no mix go into Rest.
  */
-export function allocateReceiptsToCategoryBuckets(receipts = [], customerMix = new Map()) {
+export function allocateReceiptsToCategoryBuckets(receipts = [], customerMix = new Map(), excludedCustomerCodes = null) {
   let buckets = emptyKpiUploadSummaryCategoryBuckets();
   (receipts || []).forEach((receipt) => {
     const amount = Number(receipt?.amount || 0);
     if (!(amount > 0)) return;
     const customer = normalizeCode(receipt?.customer_code);
+    if (isKpiUploadSummaryCustomerExcluded(customer, excludedCustomerCodes)) return;
     const mix = customerMix.get(customer);
     const leafTotal = mix
       ? Number(mix.buildingMaterial || 0) + Number(mix.electronics || 0) + Number(mix.rest || 0)
@@ -380,12 +381,13 @@ function mergeCategoryBuckets(left = {}, right = {}) {
 /**
  * Outstanding open amounts split by each customer's sales item mix.
  */
-export function sumOutstandingCategoryBuckets(invoices = [], customerMix = new Map()) {
+export function sumOutstandingCategoryBuckets(invoices = [], customerMix = new Map(), excludedCustomerCodes = null) {
   let buckets = emptyKpiUploadSummaryCategoryBuckets();
   (invoices || []).forEach((invoice) => {
     const amount = Number(invoice?.pending_amount ?? invoice?.amount ?? 0);
     if (!(amount > 0)) return;
     const customer = normalizeCode(invoice?.customer_code);
+    if (isKpiUploadSummaryCustomerExcluded(customer, excludedCustomerCodes)) return;
     const mix = customerMix.get(customer);
     buckets = mergeCategoryBuckets(buckets, splitAmountByCategoryMix(amount, mix));
   });
@@ -483,6 +485,7 @@ export function resolveExpectedCollectionMonthEndEstimate({
 export function sumCreditSalesCategoryBucketsFromFacts(facts = [], {
   months = null,
   salesmanCodes = null,
+  excludedCustomerCodes = null,
 } = {}) {
   const monthSet = months instanceof Set
     ? months
@@ -498,6 +501,8 @@ export function sumCreditSalesCategoryBucketsFromFacts(facts = [], {
     if (monthSet && monthSet.size && !monthSet.has(factMonth)) return;
     const code = normalizeSalesmanCode(fact?.salesman_code || fact?.sc);
     if (codeSet && codeSet.size && !codeSet.has(code)) return;
+    const customer = fact?.customer_code || fact?.cc;
+    if (isKpiUploadSummaryCustomerExcluded(customer, excludedCustomerCodes)) return;
     const amount = Number(
       fact?.credit_sales_amount ?? fact?.cra ?? fact?.sales_amount ?? fact?.a ?? fact?.s ?? 0,
     );
@@ -526,6 +531,87 @@ export function monthsThroughYtd(monthKey = "") {
     out.push(`${year}-${String(index).padStart(2, "0")}`);
   }
   return out;
+}
+
+/** Open invoice amounts, optionally skipping legal-queue (and similar) accounts. */
+export function sumOutstandingAmountExcludingCustomers(invoices = [], excludedCustomerCodes = null) {
+  let total = 0;
+  (invoices || []).forEach((invoice) => {
+    const amount = Number(invoice?.pending_amount ?? invoice?.amount ?? 0);
+    if (!(amount > 0)) return;
+    if (isKpiUploadSummaryCustomerExcluded(invoice?.customer_code, excludedCustomerCodes)) return;
+    total += amount;
+  });
+  return roundMoney(total);
+}
+
+/** Credit sales from cube facts, optionally skipping excluded customer accounts. */
+export function sumCreditSalesAmountFromFacts(facts = [], {
+  months = null,
+  excludedCustomerCodes = null,
+} = {}) {
+  const monthSet = months instanceof Set
+    ? months
+    : (Array.isArray(months) ? new Set(months.map((month) => String(month || "").slice(0, 7))) : null);
+  let total = 0;
+  (facts || []).forEach((fact) => {
+    const factMonth = String(fact?.month || fact?.m || "").slice(0, 7);
+    if (monthSet && monthSet.size && !monthSet.has(factMonth)) return;
+    const customer = fact?.customer_code || fact?.cc;
+    if (isKpiUploadSummaryCustomerExcluded(customer, excludedCustomerCodes)) return;
+    const amount = Number(
+      fact?.credit_sales_amount ?? fact?.cra ?? fact?.sales_amount ?? fact?.a ?? fact?.s ?? 0,
+    );
+    if (!Number.isFinite(amount) || amount === 0) return;
+    total += amount;
+  });
+  return roundMoney(total);
+}
+
+export function sumReceiptAmountExcludingCustomers(receipts = [], excludedCustomerCodes = null) {
+  let total = 0;
+  (receipts || []).forEach((receipt) => {
+    const amount = Number(receipt?.amount || 0);
+    if (!(amount > 0)) return;
+    if (isKpiUploadSummaryCustomerExcluded(receipt?.customer_code, excludedCustomerCodes)) return;
+    total += amount;
+  });
+  return roundMoney(total);
+}
+
+/**
+ * Company rolling-3m DSO inputs for the KPI upload summary.
+ * Legal-queue customers are omitted from outstanding, credit sales, and receipts.
+ */
+export function buildCompanyCollectionDaysInputs({
+  invoices = [],
+  facts = [],
+  receipts = [],
+  month = "",
+  priorMonth = "",
+  excludedCustomerCodes = null,
+} = {}) {
+  const monthKey = String(month || "").slice(0, 7);
+  const priorKey = String(priorMonth || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(monthKey)) return null;
+  return {
+    outstanding: sumOutstandingAmountExcludingCustomers(invoices, excludedCustomerCodes),
+    credit3m: sumCreditSalesAmountFromFacts(facts, {
+      months: trailingMonthsEndingAt(monthKey, 3),
+      excludedCustomerCodes,
+    }),
+    creditThisMonth: sumCreditSalesAmountFromFacts(facts, {
+      months: [monthKey],
+      excludedCustomerCodes,
+    }),
+    priorCredit3m: priorKey
+      ? sumCreditSalesAmountFromFacts(facts, {
+        months: trailingMonthsEndingAt(priorKey, 3),
+        excludedCustomerCodes,
+      })
+      : 0,
+    collectionMtd: sumReceiptAmountExcludingCustomers(receipts, excludedCustomerCodes),
+  };
 }
 
 export function trailingMonthsEndingAt(monthKey = "", monthCount = 3) {

@@ -3,6 +3,7 @@ import { previousMonthKey } from "./categoryGrowth.js";
 import { isKpiTargetProfile, mergeKpiTargetProfiles } from "./kpiTargetsTable.js";
 import {
   allocateReceiptsToCategoryBuckets,
+  buildCompanyCollectionDaysInputs,
   buildCustomerCategoryMixFromFacts,
   buildKpiUploadSummaryExcludedCustomerSet,
   pickCustomerAvgDaysToPay,
@@ -135,8 +136,9 @@ async function listKpiUploadSummarySalesmen(admin) {
 }
 
 /**
- * Read company Avg collection days from the prepared receivable-days cache only.
- * Do not rebuild here — sales/outstanding uploads already refresh that dataset.
+ * Read company Avg collection days from the prepared receivable-days cache.
+ * The email uses this only when live outstanding and credit-sales inputs are unavailable.
+ * When those inputs load, company DSO is recomputed without legal-queue customers.
  */
 export async function loadReceivableDaysReportForKpiSummary(admin, {
   asOfDate = "",
@@ -202,7 +204,7 @@ async function loadOutstandingInvoicesForKpiSummary(admin) {
     return invoices.filter((invoice) => Number(invoice?.pending_amount || 0) > 0);
   } catch (error) {
     console.error("KPI upload summary: outstanding invoices unavailable:", error);
-    return [];
+    return null;
   }
 }
 
@@ -260,7 +262,7 @@ export async function loadKpiUploadSummaryCategoryBreakdown(admin, {
     const asOf = String(todayIso || getKsaDateString()).slice(0, 10);
     const monthEnd = lastDayOfMonth(monthKey) || currentRange.to;
 
-    const [currentReceipts, priorReceipts, outstandingInvoices, legalTransfers] = await Promise.all([
+    const [currentReceipts, priorReceipts, outstandingLoad, legalTransfers] = await Promise.all([
       loadReceiptRowsForMonth(admin, { fromDate: currentRange.from, toDate: currentRange.to }),
       priorRange
         ? loadReceiptRowsForMonth(admin, { fromDate: priorRange.from, toDate: priorRange.to })
@@ -271,6 +273,8 @@ export async function loadKpiUploadSummaryCategoryBreakdown(admin, {
         return [];
       }),
     ]);
+    const outstandingInvoices = Array.isArray(outstandingLoad) ? outstandingLoad : [];
+    const outstandingLoaded = Array.isArray(outstandingLoad);
 
     // Lifetime/all-months mix for open AR attribution; month mix for MTD receipts.
     const currentMix = buildCustomerCategoryMixFromFacts(facts, {
@@ -313,7 +317,29 @@ export async function loadKpiUploadSummaryCategoryBreakdown(admin, {
         monthEnd,
         excludedCustomerCodes: excludedLegalCustomers,
       }),
-      outstandingBuckets: sumOutstandingCategoryBuckets(outstandingInvoices, outstandingMix),
+      outstandingBuckets: outstandingLoaded
+        ? sumOutstandingCategoryBuckets(
+          outstandingInvoices,
+          outstandingMix,
+          excludedLegalCustomers,
+        )
+        : null,
+      collectionDaysCollectionMtd: allocateReceiptsToCategoryBuckets(
+        currentReceipts,
+        currentMix,
+        excludedLegalCustomers,
+      ),
+      companyCollectionDays: outstandingLoaded
+        ? buildCompanyCollectionDaysInputs({
+          invoices: outstandingInvoices,
+          facts,
+          receipts: currentReceipts,
+          month: monthKey,
+          priorMonth: priorKey,
+          excludedCustomerCodes: excludedLegalCustomers,
+        })
+        : null,
+      excludedCustomerCodes: excludedLegalCustomers,
       cubeFacts: facts,
       salesmanCodes: [...codeSet],
       branchSource: {

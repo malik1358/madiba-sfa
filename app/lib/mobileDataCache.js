@@ -16,6 +16,7 @@ import { getSupabaseClient } from "./supabase.js";
 import { buildScopeHash } from "./scopeHash.js";
 import {
   buildPendingOrdersOrFilter,
+  collectPagedRows,
   filterPendingOrdersForScope,
   PENDING_ORDER_STATUSES,
   PENDING_ORDERS_SELECT,
@@ -239,8 +240,8 @@ function myDaySnapshotCacheKey(userId, dateKey) {
 }
 
 function pendingOrdersCacheKey(userId, scope) {
-  // v3: reporting-chain-only Old Pending Orders visibility
-  return `pendingOrders:v3:${String(userId || "").trim()}:${buildScopeHash(scope)}`;
+  // v4: page the full in-scope queue; the old latest-500 window dropped chase orders.
+  return `pendingOrders:v4:${String(userId || "").trim()}:${buildScopeHash(scope)}`;
 }
 
 function pendingOrdersInvoiceMetaCacheKey(userId) {
@@ -1036,22 +1037,25 @@ async function fetchPendingOrdersNetwork(scope) {
   // Empty string means scoped user with no team identities — return nothing.
   if (orFilter === "") return [];
 
-  let query = supabase
-    .from("sales_orders")
-    .select(PENDING_ORDERS_SELECT)
-    .in("status", PENDING_ORDER_STATUSES)
-    .order("updated_at", { ascending: false })
-    .limit(500);
+  const rows = await collectPagedRows(async (from, to) => {
+    let query = supabase
+      .from("sales_orders")
+      .select(PENDING_ORDERS_SELECT)
+      .in("status", PENDING_ORDER_STATUSES)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
 
-  if (orFilter) {
-    query = query.or(orFilter);
-  }
+    if (orFilter) {
+      query = query.or(orFilter);
+    }
 
-  const { data, error } = await query;
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
+  });
 
-  if (error) throw error;
-
-  return filterPendingOrdersForScope(data, scope);
+  return filterPendingOrdersForScope(rows, scope);
 }
 
 export async function invalidatePendingOrdersCache(userId, scope) {

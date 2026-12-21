@@ -6,6 +6,7 @@ import {
   buildActiveCustomersSummaryRow,
   buildActiveCustomersSummaryRows,
   buildAverageCollectionDaysSummaryRow,
+  buildAverageCollectionDaysSummaryRowFromInputs,
   buildAverageCollectionDaysSummaryRows,
   buildKpiUploadSummaryEmail,
   buildKpiUploadSummaryTable,
@@ -306,6 +307,61 @@ test("summary table appends avg collection days with MoM indicator", () => {
   const daysOnly = buildAverageCollectionDaysSummaryRows(receivableDaysReport);
   assert.equal(daysOnly.length, 1);
   assert.equal(daysOnly[0].key, "averageCollectionDays3m");
+});
+
+test("company collection days use live inputs and ignore the cache when legal customers are excluded", () => {
+  const receivableDaysReport = buildReceivableDaysReport({
+    monthlyCreditSales: {
+      "2026-08": 300_000,
+      "2026-09": 300_000,
+      "2026-10": 300_000,
+    },
+    monthlyReceivables: {
+      "2026-08": 900_000,
+      "2026-09": 900_000,
+      "2026-10": 900_000,
+    },
+    asOfDate: "2026-10-20",
+  });
+  const live = buildAverageCollectionDaysSummaryRowFromInputs({
+    outstanding: 240_000,
+    credit3m: 900_000,
+    creditThisMonth: 300_000,
+    priorCredit3m: 900_000,
+    collectionMtd: 300_000,
+  }, {
+    monthKey: "2026-10",
+    priorMonthKey: "2026-09",
+    asOf: "2026-10-20",
+  });
+  const cached = buildAverageCollectionDaysSummaryRow(receivableDaysReport);
+  assert.ok(live.totalFiltered.actual < cached.totalFiltered.actual);
+  const summary = buildKpiUploadSummaryTable({
+    rows: [ahmed],
+    reportDate: "2026-10-01",
+    todayIso: "2026-10-20",
+    salesAsOfDate: "2026-10-15",
+    receiptAsOfDate: "2026-10-14",
+    priorMonth: "2026-09",
+    priorMonthActualsByCode: {
+      AHMED: { totalSales: 180_000, collection: 250_000, cashCollection: 0 },
+    },
+    receivableDaysReport,
+    categoryBreakdown: {
+      companyCollectionDays: {
+        outstanding: 240_000,
+        credit3m: 900_000,
+        creditThisMonth: 300_000,
+        priorCredit3m: 900_000,
+        collectionMtd: 300_000,
+      },
+    },
+  });
+  const daysRow = summary.rows.find((row) => row.key === "averageCollectionDays3m");
+  assert.equal(daysRow.totalFiltered.actual, live.totalFiltered.actual);
+  assert.notEqual(daysRow.totalFiltered.actual, cached.totalFiltered.actual);
+  const message = buildKpiUploadSummaryEmail({ summary });
+  assert.match(message.html, /legal queue/);
 });
 
 test("active customers MoM is higher-is-better and appends to the KPI summary table", () => {

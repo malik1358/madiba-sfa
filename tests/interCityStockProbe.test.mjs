@@ -61,6 +61,8 @@ test("probe reports Omnia A4 suggested qty when Dammam is empty", () => {
   // 700 peak week / 7 * 15 ≈ 1500 cover target
   assert.equal(item.riyadhToDammam.suggestion.targetCoverQty, 1500);
   assert.equal(item.riyadhToDammam.suggestion.suggestedQty, 1500);
+  assert.equal(item.stock.jeddahQty, 100);
+  assert.equal(item.riyadhToJeddah.onEmailReport, false);
 });
 
 test("probe explains both-cities stock and reserve block", () => {

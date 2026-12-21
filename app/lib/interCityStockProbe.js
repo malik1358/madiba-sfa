@@ -1,9 +1,11 @@
 import {
   INTER_CITY_TRANSFER_COVER_DAYS,
+  INTER_CITY_TRANSFER_DIRECTION_KEYS,
   INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
   INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
   buildPeakWeeklySalesByItemCity,
   findInterCityStockImbalances,
+  interCityJeddahQty,
   interCityRiyadhRegionQty,
   interCityRiyadhWarehouseQty,
   interCityStoreQty,
@@ -109,11 +111,9 @@ export function buildInterCityItemProbe({
   const peaks = buildPeakWeeklySalesByItemCity(saleRows || []);
   const imbalances = findInterCityStockImbalances(stockRows, { categoryByCode });
   // decorateInterCityTransferRows drops non-reportable rows; keep raw suggestions for diagnostics.
-  const rawDecorated = {
-    riyadhToDammam: decorateAll(imbalances.riyadhToDammam, peaks),
-    dammamToRiyadh: decorateAll(imbalances.dammamToRiyadh, peaks),
-    storeToRiyadh: decorateAll(imbalances.storeToRiyadh || [], peaks),
-  };
+  const rawDecorated = Object.fromEntries(
+    INTER_CITY_TRANSFER_DIRECTION_KEYS.map((key) => [key, decorateAll(imbalances[key] || [], peaks)]),
+  );
 
   return wanted.map((itemCode) => {
     const stockRow = stockByCode.get(itemCode) || null;
@@ -130,23 +130,36 @@ export function buildInterCityItemProbe({
     const dammamQty = stockRow
       ? roundEodQty(stockRow?.cities?.dammam?.qty ?? stockRow?.dammam ?? 0)
       : 0;
-    const jeddahQty = stockRow
-      ? roundEodQty(stockRow?.cities?.jeddah?.qty ?? stockRow?.jeddah ?? 0)
-      : 0;
+    const jeddahQty = stockRow ? interCityJeddahQty(stockRow) : 0;
 
     const reportR2D = pickTransferRow(report?.directions?.riyadhToDammam?.rows, itemCode);
     const reportD2R = pickTransferRow(report?.directions?.dammamToRiyadh?.rows, itemCode);
+    const reportR2J = pickTransferRow(report?.directions?.riyadhToJeddah?.rows, itemCode);
+    const reportJ2R = pickTransferRow(report?.directions?.jeddahToRiyadh?.rows, itemCode);
+    const reportD2J = pickTransferRow(report?.directions?.dammamToJeddah?.rows, itemCode);
+    const reportJ2D = pickTransferRow(report?.directions?.jeddahToDammam?.rows, itemCode);
     const reportS2R = pickTransferRow(report?.directions?.storeToRiyadh?.rows, itemCode);
 
     const rawR2D = pickTransferRow(rawDecorated.riyadhToDammam, itemCode);
     const rawD2R = pickTransferRow(rawDecorated.dammamToRiyadh, itemCode);
+    const rawR2J = pickTransferRow(rawDecorated.riyadhToJeddah, itemCode);
 
     const peakDammam = peaks.get(`${itemCode}|dammam`) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
     const peakRiyadh = peaks.get(`${itemCode}|riyadh`) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
+    const peakJeddah = peaks.get(`${itemCode}|jeddah`) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
     const riyadhToDammamSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: dammamQty,
       peakWeeklyQty: peakDammam.peakWeeklyQty,
+      sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
+      coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
+      sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
+      unsoldMinQty: INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
+    });
+    const riyadhToJeddahSuggestion = suggestTransferQty({
+      sourceQty: riyadhQty,
+      destinationQty: jeddahQty,
+      peakWeeklyQty: peakJeddah.peakWeeklyQty,
       sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -173,6 +186,9 @@ export function buildInterCityItemProbe({
         riyadhPeakWeeklyQty: peakRiyadh.peakWeeklyQty,
         riyadhPeakWeekKey: peakRiyadh.peakWeekKey || "",
         riyadhSalesQty: peakRiyadh.totalQty || 0,
+        jeddahPeakWeeklyQty: peakJeddah.peakWeeklyQty,
+        jeddahPeakWeekKey: peakJeddah.peakWeekKey || "",
+        jeddahSalesQty: peakJeddah.totalQty || 0,
       },
       riyadhToDammam: {
         onEmailReport: Boolean(reportR2D),
@@ -192,6 +208,24 @@ export function buildInterCityItemProbe({
         onEmailReport: Boolean(reportD2R),
         reportRow: compactTransferRow(reportD2R),
         computedRow: compactTransferRow(rawD2R),
+      },
+      riyadhToJeddah: {
+        onEmailReport: Boolean(reportR2J),
+        reportRow: compactTransferRow(reportR2J),
+        computedRow: compactTransferRow(rawR2J),
+        suggestion: riyadhToJeddahSuggestion,
+      },
+      jeddahToRiyadh: {
+        onEmailReport: Boolean(reportJ2R),
+        reportRow: compactTransferRow(reportJ2R),
+      },
+      dammamToJeddah: {
+        onEmailReport: Boolean(reportD2J),
+        reportRow: compactTransferRow(reportD2J),
+      },
+      jeddahToDammam: {
+        onEmailReport: Boolean(reportJ2D),
+        reportRow: compactTransferRow(reportJ2D),
       },
       storeToRiyadh: {
         onEmailReport: Boolean(reportS2R),

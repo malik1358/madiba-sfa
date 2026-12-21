@@ -87,6 +87,17 @@ test("store/riyadh digest defaults to Iliyas and Vilyath", () => {
   );
 });
 
+test("jeddah digest defaults to Iliyas and DWH", () => {
+  assert.deepEqual(
+    interCityStockEmailGroupRecipients("jeddahCities", {}),
+    [WAREHOUSE_INVOICE_ILIYAS_EMAIL, WAREHOUSE_INVOICE_JAVED_EMAIL],
+  );
+  assert.deepEqual(
+    interCityStockEmailGroupRecipients("jeddahCities", { INTER_CITY_STOCK_EMAIL_JEDDAH_TO: "jeddah.wh@example.com" }),
+    ["jeddah.wh@example.com"],
+  );
+});
+
 test("default CC is Fazlur Soyeb Sohail Malik", () => {
   assert.deepEqual(interCityStockEmailCc({}), DEFAULT_INTER_CITY_STOCK_EMAIL_CC);
 });
@@ -115,24 +126,31 @@ test("schedule skips Friday unless forced", () => {
   assert.equal(resolveInterCityStockEmailSchedule(saturday).skipped, false);
 });
 
-test("builds city and store digests with excel attachments", () => {
+test("builds city, Jeddah, and store digests with excel attachments", () => {
   const messages = buildInterCityStockEmailMessages(sampleReport, {
     date: "2026-11-14",
     env: { NEXT_PUBLIC_APP_URL: "https://madiba-sfa.vercel.app" },
   });
-  assert.equal(messages.length, 2);
+  assert.equal(messages.length, 3);
   assert.equal(messages[0].groupKey, "dammamRiyadh");
-  assert.equal(messages[1].groupKey, "storeRiyadh");
+  assert.equal(messages[1].groupKey, "jeddahCities");
+  assert.equal(messages[2].groupKey, "storeRiyadh");
   assert.match(messages[0].subject, /Dammam ↔ Riyadh/);
-  assert.match(messages[1].subject, /Store → Riyadh/);
+  assert.match(messages[1].subject, /Jeddah ↔ Riyadh \/ Dammam/);
+  assert.match(messages[2].subject, /Store → Riyadh/);
   assert.match(messages[0].html, /In Dammam, not in Riyadh/);
-  assert.match(messages[1].html, /In Store, not in Riyadh warehouse/);
-  assert.doesNotMatch(messages[1].html, /In Riyadh warehouse, not in Store/);
+  assert.match(messages[1].html, /In Riyadh, not in Jeddah/);
+  assert.match(messages[2].html, /In Store, not in Riyadh warehouse/);
+  assert.doesNotMatch(messages[2].html, /In Riyadh warehouse, not in Store/);
   assert.equal(messages[0].attachments.length, 1);
   assert.equal(messages[1].attachments.length, 1);
+  assert.equal(messages[2].attachments.length, 1);
   assert.match(messages[0].attachments[0].filename, /dammamRiyadh/);
-  assert.match(messages[1].attachments[0].filename, /storeRiyadh/);
-  const storeWb = XLSX.read(messages[1].attachments[0].content, { type: "buffer" });
+  assert.match(messages[1].attachments[0].filename, /jeddahCities/);
+  assert.match(messages[2].attachments[0].filename, /storeRiyadh/);
+  const jeddahWb = XLSX.read(messages[1].attachments[0].content, { type: "buffer" });
+  assert.deepEqual(jeddahWb.SheetNames, ["Riyadh to Jeddah", "Jeddah to Riyadh", "Dammam to Jeddah", "Jeddah to Dammam"]);
+  const storeWb = XLSX.read(messages[2].attachments[0].content, { type: "buffer" });
   assert.deepEqual(storeWb.SheetNames, ["Store to Riyadh"]);
 });
 

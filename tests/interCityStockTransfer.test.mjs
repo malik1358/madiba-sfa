@@ -9,6 +9,7 @@ import {
   buildInterCityStockTransferReport,
   buildPeakWeeklySalesByItemCity,
   findInterCityStockImbalances,
+  interCityJeddahStockReady,
   interCityWeekKey,
   isInterCityExcludedItem,
   isInterCityImportItemCode,
@@ -21,6 +22,7 @@ import {
 test("sales city comes from voucher type tokens", () => {
   assert.equal(salesCityFromVoucherType("RIYADH W/S CREDIT"), "riyadh");
   assert.equal(salesCityFromVoucherType("DAMMAM CASH SALES"), "dammam");
+  assert.equal(salesCityFromVoucherType("JEDDAH W/S CREDIT"), "jeddah");
   assert.equal(salesCityFromVoucherType("SALES NON FOOD DIVISION"), "");
 });
 
@@ -84,6 +86,95 @@ test("finds stock available in one city and not the other", () => {
   assert.equal(riyadhToDammam[0].destinationQty, 0);
   assert.equal(storeToRiyadh[0].sourceQty, 22);
   assert.equal(storeToRiyadh[0].destinationQty, 0);
+});
+
+test("finds Jeddah gaps against Riyadh and Dammam", () => {
+  const gaps = findInterCityStockImbalances([
+    {
+      itemCode: "A004101",
+      itemName: "Riyadh and Jeddah",
+      cities: { riyadh: { qty: 40 }, dammam: { qty: 0 }, jeddah: { qty: 5 }, store: { qty: 0 } },
+    },
+    {
+      itemCode: "A004102",
+      itemName: "Only Dammam",
+      cities: { riyadh: { qty: 0 }, dammam: { qty: 12 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+    },
+    {
+      itemCode: "A004106",
+      itemName: "Only Jeddah",
+      cities: { riyadh: { qty: 0 }, dammam: { qty: 0 }, jeddah: { qty: 18 }, store: { qty: 0 } },
+    },
+    {
+      itemCode: "A004107",
+      itemName: "Riyadh only",
+      cities: { riyadh: { qty: 9 }, dammam: { qty: 2 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+    },
+  ]);
+
+  assert.deepEqual(gaps.riyadhToJeddah.map((row) => row.itemCode), ["A004107"]);
+  assert.equal(gaps.riyadhToJeddah[0].sourceQty, 9);
+  assert.equal(gaps.riyadhToJeddah[0].destinationQty, 0);
+  assert.deepEqual(gaps.dammamToJeddah.map((row) => row.itemCode), ["A004102", "A004107"]);
+  assert.deepEqual(gaps.jeddahToRiyadh.map((row) => row.itemCode), ["A004106"]);
+  assert.deepEqual(gaps.jeddahToDammam.map((row) => row.itemCode), ["A004101", "A004106"]);
+  assert.equal(gaps.riyadhToJeddah.some((row) => row.itemCode === "A004101"), false);
+});
+
+test("Jeddah lists stay empty until Jeddah stock is on the snapshot", () => {
+  assert.equal(interCityJeddahStockReady({ citiesPresent: ["riyadh", "dammam"], coverage: { jeddahItems: 0 } }), false);
+  assert.equal(interCityJeddahStockReady({ citiesPresent: ["jeddah"], coverage: { jeddahItems: 0 } }), true);
+  assert.equal(interCityJeddahStockReady({ citiesPresent: [], coverage: { jeddahItems: 3 } }), true);
+
+  const missing = buildInterCityStockTransferReport({
+    stockDate: "2026-12-20",
+    citiesPresent: ["riyadh", "dammam"],
+    now: new Date("2026-12-21T08:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A004900",
+        itemName: "Riyadh only",
+        unit: "CTN",
+        cities: { riyadh: { qty: 20 }, dammam: { qty: 0 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [],
+  });
+  assert.equal(missing.jeddahStockReady, false);
+  assert.equal(missing.directions.riyadhToDammam.itemCount, 1);
+  assert.equal(missing.directions.riyadhToJeddah.itemCount, 0);
+  assert.equal(missing.directions.dammamToJeddah.itemCount, 0);
+
+  const ready = buildInterCityStockTransferReport({
+    stockDate: "2026-12-20",
+    citiesPresent: ["riyadh", "dammam", "jeddah"],
+    now: new Date("2026-12-21T08:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A004900",
+        itemName: "Riyadh only",
+        unit: "CTN",
+        cities: { riyadh: { qty: 100 }, dammam: { qty: 4 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      {
+        itemCode: "A004901",
+        itemName: "Jeddah only",
+        unit: "CTN",
+        cities: { riyadh: { qty: 0 }, dammam: { qty: 0 }, jeddah: { qty: 11 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [
+      { item_code: "A004900", quantity: 14, sales_amount: 140, transaction_date: "2026-12-10", voucher_type: "JEDDAH W/S CREDIT", category: "Personal Care" },
+      { item_code: "A004900", quantity: 7, sales_amount: 70, transaction_date: "2026-12-11", voucher_type: "RIYADH W/S CREDIT", category: "Personal Care" },
+    ],
+  });
+  assert.equal(ready.jeddahStockReady, true);
+  assert.equal(ready.summary.jeddahStockItems, 1);
+  const toJeddah = ready.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A004900");
+  assert.equal(toJeddah.suggestedQty, 30);
+  assert.equal(toJeddah.peakWeeklyQty, 14);
+  assert.equal(ready.directions.jeddahToRiyadh.rows[0].itemCode, "A004901");
+  assert.equal(ready.directions.jeddahToDammam.rows[0].itemCode, "A004901");
 });
 
 test("keeps only A0 import codes and drops local LP / non-A0 series", () => {

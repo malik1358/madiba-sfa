@@ -22,6 +22,12 @@ export const INTER_CITY_STOCK_EMAIL_GROUPS = {
     sectionKeys: ["dammamToRiyadh", "riyadhToDammam"],
     defaultTo: [WAREHOUSE_INVOICE_ILIYAS_EMAIL, WAREHOUSE_INVOICE_JAVED_EMAIL],
   },
+  jeddahCities: {
+    key: "jeddahCities",
+    label: "Jeddah ↔ Riyadh / Dammam",
+    sectionKeys: ["riyadhToJeddah", "jeddahToRiyadh", "dammamToJeddah", "jeddahToDammam"],
+    defaultTo: [WAREHOUSE_INVOICE_ILIYAS_EMAIL, WAREHOUSE_INVOICE_JAVED_EMAIL],
+  },
   storeRiyadh: {
     key: "storeRiyadh",
     label: "Store → Riyadh",
@@ -58,6 +64,54 @@ const SECTIONS = [
     daysCoverSourceLabel: "Days cover left at Riyadh",
     afterDestLabel: "After at Dammam",
     remainSourceLabel: "Left at Riyadh",
+    daysCoverDestLabel: "Days cover after at Dammam",
+  },
+  {
+    key: "riyadhToJeddah",
+    title: "In Riyadh, not in Jeddah",
+    sheetName: "Riyadh to Jeddah",
+    sourceLabel: "Riyadh qty",
+    destLabel: "Jeddah qty",
+    sourcePeakLabel: "Peak weekly (Riyadh)",
+    daysCoverSourceLabel: "Days cover left at Riyadh",
+    afterDestLabel: "After at Jeddah",
+    remainSourceLabel: "Left at Riyadh",
+    daysCoverDestLabel: "Days cover after at Jeddah",
+  },
+  {
+    key: "jeddahToRiyadh",
+    title: "In Jeddah, not in Riyadh",
+    sheetName: "Jeddah to Riyadh",
+    sourceLabel: "Jeddah qty",
+    destLabel: "Riyadh qty",
+    sourcePeakLabel: "Peak weekly (Jeddah)",
+    daysCoverSourceLabel: "Days cover left at Jeddah",
+    afterDestLabel: "After at Riyadh",
+    remainSourceLabel: "Left at Jeddah",
+    daysCoverDestLabel: "Days cover after at Riyadh",
+  },
+  {
+    key: "dammamToJeddah",
+    title: "In Dammam, not in Jeddah",
+    sheetName: "Dammam to Jeddah",
+    sourceLabel: "Dammam qty",
+    destLabel: "Jeddah qty",
+    sourcePeakLabel: "Peak weekly (Dammam)",
+    daysCoverSourceLabel: "Days cover left at Dammam",
+    afterDestLabel: "After at Jeddah",
+    remainSourceLabel: "Left at Dammam",
+    daysCoverDestLabel: "Days cover after at Jeddah",
+  },
+  {
+    key: "jeddahToDammam",
+    title: "In Jeddah, not in Dammam",
+    sheetName: "Jeddah to Dammam",
+    sourceLabel: "Jeddah qty",
+    destLabel: "Dammam qty",
+    sourcePeakLabel: "Peak weekly (Jeddah)",
+    daysCoverSourceLabel: "Days cover left at Jeddah",
+    afterDestLabel: "After at Dammam",
+    remainSourceLabel: "Left at Jeddah",
     daysCoverDestLabel: "Days cover after at Dammam",
   },
   {
@@ -139,6 +193,7 @@ export function interCityStockEmailRecipients(env = {}) {
   if (override) return parseEmailList(override).filter((email) => isLikelyEmail(email));
   return mergeEmailList([
     ...INTER_CITY_STOCK_EMAIL_GROUPS.dammamRiyadh.defaultTo,
+    ...INTER_CITY_STOCK_EMAIL_GROUPS.jeddahCities.defaultTo,
     ...INTER_CITY_STOCK_EMAIL_GROUPS.storeRiyadh.defaultTo,
   ]);
 }
@@ -158,6 +213,17 @@ export function interCityStockEmailGroupRecipients(groupKey, env = {}) {
 
   if (groupKey === "dammamRiyadh") {
     const override = String(env.INTER_CITY_STOCK_EMAIL_CITY_TO || env.INTER_CITY_STOCK_EMAIL_TO || "").trim();
+    if (override) return parseEmailList(override).filter((email) => isLikelyEmail(email));
+    return mergeEmailList(group.defaultTo);
+  }
+
+  if (groupKey === "jeddahCities") {
+    const override = String(
+      env.INTER_CITY_STOCK_EMAIL_JEDDAH_TO
+      || env.INTER_CITY_STOCK_EMAIL_CITY_TO
+      || env.INTER_CITY_STOCK_EMAIL_TO
+      || "",
+    ).trim();
     if (override) return parseEmailList(override).filter((email) => isLikelyEmail(email));
     return mergeEmailList(group.defaultTo);
   }
@@ -356,6 +422,9 @@ export function buildInterCityStockEmail(report = {}, {
       <p style="margin:0 0 16px;color:#475569;font-size:13px;">
         HTML preview shows key columns. The attached Excel has every Inter-city Stock Transfer column.
       </p>
+      ${group.key === "jeddahCities" && report.jeddahStockReady === false
+        ? `<p style="margin:0 0 16px;color:#9a3412;font-size:13px;">Jeddah end-of-day stock is not on the latest snapshot yet. Upload the Jeddah warehouse file before using these lists.</p>`
+        : ""}
       <p style="margin:0 0 16px;font-size:13px;">
         ${sectionParts.map((part) => `<strong>${escapeHtml(part.section.sheetName)}:</strong> ${part.itemCount}`).join(" · ")}
       </p>
@@ -378,7 +447,12 @@ export function buildInterCityStockEmail(report = {}, {
     counts: {
       dammamToRiyadhItems: Number(summary.dammamToRiyadhItems || 0),
       riyadhToDammamItems: Number(summary.riyadhToDammamItems || 0),
+      riyadhToJeddahItems: Number(summary.riyadhToJeddahItems || 0),
+      jeddahToRiyadhItems: Number(summary.jeddahToRiyadhItems || 0),
+      dammamToJeddahItems: Number(summary.dammamToJeddahItems || 0),
+      jeddahToDammamItems: Number(summary.jeddahToDammamItems || 0),
       storeToRiyadhItems: Number(summary.storeToRiyadhItems || 0),
+      jeddahStockItems: Number(summary.jeddahStockItems || 0),
       storeStockItems: Number(summary.storeStockItems || 0),
       stockDate,
     },
@@ -388,6 +462,7 @@ export function buildInterCityStockEmail(report = {}, {
 export function buildInterCityStockEmailMessages(report = {}, options = {}) {
   return [
     buildInterCityStockEmail(report, { ...options, groupKey: "dammamRiyadh" }),
+    buildInterCityStockEmail(report, { ...options, groupKey: "jeddahCities" }),
     buildInterCityStockEmail(report, { ...options, groupKey: "storeRiyadh" }),
   ];
 }

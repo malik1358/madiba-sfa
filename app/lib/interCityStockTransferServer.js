@@ -4,6 +4,7 @@ import {
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
   findInterCityStockImbalances,
+  INTER_CITY_TRANSFER_DIRECTION_KEYS,
   mergeItemCategoryMaps,
   categoryByItemCodeFromMaster,
   categoryByItemCodeFromSales,
@@ -165,11 +166,11 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
   const window = resolveInterCitySalesWindow({ now });
   const imbalances = findInterCityStockImbalances(stockRows);
   const itemCodes = [
-    ...new Set([
-      ...imbalances.riyadhToDammam.map((row) => normalizeInterCityItemCode(row.itemCode)),
-      ...imbalances.dammamToRiyadh.map((row) => normalizeInterCityItemCode(row.itemCode)),
-      ...(imbalances.storeToRiyadh || []).map((row) => normalizeInterCityItemCode(row.itemCode)),
-    ].filter(Boolean)),
+    ...new Set(
+      INTER_CITY_TRANSFER_DIRECTION_KEYS.flatMap((key) => (
+        (imbalances[key] || []).map((row) => normalizeInterCityItemCode(row.itemCode))
+      )).filter(Boolean),
+    ),
   ];
 
   const [saleRows, masterCategoryRows] = await Promise.all([

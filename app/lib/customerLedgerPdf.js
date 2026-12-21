@@ -446,6 +446,23 @@ export function buildBalanceConfirmationLedgerRows(lines = []) {
   };
 }
 
+/**
+ * Closing receivable printed on the Balance Confirmation PDF.
+ * Prefer the running ledger when it already matches Machine Open; otherwise
+ * print the open-invoice total so Schedule A and the closing figure agree.
+ */
+export function customerLedgerPdfClosingBalance(ledger = null, lines = null) {
+  if (!ledger) return 0;
+  const ledgerLines = Array.isArray(lines)
+    ? lines
+    : flattenLedgerLinesExcludingReversed(ledger.datewise || []);
+  const statement = buildBalanceConfirmationLedgerRows(ledgerLines);
+  const openInvoices = openSettlementInvoices(ledger.invoices || []);
+  const openTotal = roundMoney(openInvoices.reduce((total, row) => total + Number(row.remaining || 0), 0));
+  const ledgerClosing = statement.closingBalance;
+  return Math.abs(ledgerClosing - openTotal) <= 0.02 ? ledgerClosing : openTotal;
+}
+
 export function buildCustomerLedgerPdfModel({
   customer = null,
   ledger = null,
@@ -470,8 +487,7 @@ export function buildCustomerLedgerPdfModel({
   // Closing balance and Total outstanding are the same figure: Machine Open
   // (Schedule A). The running ledger should already equal that after leftover
   // non-voiding CNs stay on the statement; if it still drifts, prefer open AR.
-  const ledgerClosing = statement.closingBalance;
-  const closing = Math.abs(ledgerClosing - openTotal) <= 0.02 ? ledgerClosing : openTotal;
+  const closing = customerLedgerPdfClosingBalance(ledger, ledgerLines);
   const agingLabels = (Array.isArray(outstandingBucketLabels) && outstandingBucketLabels.length)
     ? outstandingBucketLabels
     : DEFAULT_OUTSTANDING_BUCKET_LABELS;

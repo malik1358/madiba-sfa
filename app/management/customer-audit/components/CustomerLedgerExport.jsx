@@ -17,6 +17,7 @@ import {
   downloadOpenInvoicesOnlyPdf,
 } from "../../../lib/customerLedgerPdf.js";
 import { canAutoExportOpenInvoicesPdf } from "../../../lib/openInvoicesAutoPdfUsers.js";
+import { evaluateLedgerPdfExportBalanceGate } from "../../../lib/ledgerPdfBalanceGate.js";
 import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
 import { getKsaDateString } from "../../../lib/workdayActivity.js";
 
@@ -97,7 +98,10 @@ export default function CustomerLedgerExport({
   customer,
   ledger,
   outstandingCustomer = null,
+  outstandingInvoices = [],
   outstandingBucketLabels = [],
+  tallyOutstandingKnown = true,
+  language = "en",
   viewerProfile = null,
 }) {
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -106,6 +110,16 @@ export default function CustomerLedgerExport({
   const reversedInvoices = Array.isArray(ledger?.reversedInvoices) ? ledger.reversedInvoices : [];
   const totals = ledger?.totals || {};
   const autoOpenInvoicesPdf = canAutoExportOpenInvoicesPdf(viewerProfile || {});
+  const balanceGate = useMemo(
+    () => evaluateLedgerPdfExportBalanceGate({
+      ledger,
+      outstandingCustomer,
+      outstandingInvoices,
+      tallyKnown: tallyOutstandingKnown,
+      language,
+    }),
+    [ledger, outstandingCustomer, outstandingInvoices, tallyOutstandingKnown, language],
+  );
 
   const ledgerLines = useMemo(
     () => flattenLedgerLinesExcludingReversed(ledger?.datewise || []),
@@ -138,6 +152,10 @@ export default function CustomerLedgerExport({
 
   async function handleExportPdf() {
     if (exportingPdf) return;
+    if (balanceGate.blocked) {
+      setExportError(balanceGate.message);
+      return;
+    }
     setExportingPdf(true);
     setExportError("");
     try {
@@ -217,16 +235,21 @@ export default function CustomerLedgerExport({
             type="button"
             className="moduleInlineButton"
             onClick={handleExportPdf}
-            disabled={exportingPdf}
-            title={autoOpenInvoicesPdf
-              ? "Download balance confirmation PDF and open-invoices PDF"
-              : "Download balance confirmation PDF"}
+            disabled={exportingPdf || balanceGate.blocked}
+            title={balanceGate.blocked
+              ? balanceGate.message
+              : (autoOpenInvoicesPdf
+                ? "Download balance confirmation PDF and open-invoices PDF"
+                : "Download balance confirmation PDF")}
           >
             {exportingPdf ? "Preparing PDF..." : "Export Ledger PDF"}
           </button>
         </div>
       </div>
-      {exportError ? (
+      {balanceGate.blocked ? (
+        <div className="moduleHint" style={{ marginTop: "8px", color: "#9b1c1c" }}>{balanceGate.message}</div>
+      ) : null}
+      {exportError && !balanceGate.blocked ? (
         <div className="moduleHint" style={{ marginTop: "8px", color: "#9b1c1c" }}>{exportError}</div>
       ) : null}
 

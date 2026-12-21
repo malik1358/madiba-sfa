@@ -65,6 +65,12 @@ export function orderPostedMs(order) {
   return Number.isFinite(created) ? created : null;
 }
 
+/** Order row created_at only. Creation time ignores posted and approval. */
+export function orderCreatedMs(order) {
+  const created = Date.parse(text(order?.created_at));
+  return Number.isFinite(created) ? created : null;
+}
+
 function uploadedMs(meta) {
   const ms = Date.parse(text(meta?.invoiceUploadedAt));
   return Number.isFinite(ms) ? ms : null;
@@ -303,8 +309,10 @@ function buildInvoicers(invoicedRows, profiles) {
     const rows = invoicedRows.filter((row) => text(row.uploadedBy) === person.userId);
     const workSeconds = rows.map((row) => row.workSeconds).filter((value) => Number.isFinite(value));
     const postedSeconds = rows.map((row) => row.postedSeconds).filter((value) => Number.isFinite(value));
+    const createdSeconds = rows.map((row) => row.createdSeconds).filter((value) => Number.isFinite(value));
     const salesValue = rows.reduce((sum, row) => sum + row.amount, 0);
     const items = rows.reduce((sum, row) => sum + row.items, 0);
+    const avgCreatedSeconds = average(createdSeconds);
     return {
       ...person,
       invoiceCount: rows.length,
@@ -313,6 +321,8 @@ function buildInvoicers(invoicedRows, profiles) {
       itemsPerInvoice: rows.length ? items / rows.length : null,
       avgWorkSeconds: average(workSeconds),
       avgPostedSeconds: average(postedSeconds),
+      avgCreatedSeconds,
+      avgCreatedLabel: formatBoardDuration(avgCreatedSeconds),
       fastestWorkSeconds: workSeconds.length ? Math.min(...workSeconds) : null,
       within4h: rows.filter((row) => Number.isFinite(row.workSeconds) && row.workSeconds <= ORDER_INVOICE_BOARD_LATE_SECONDS).length,
     };
@@ -379,6 +389,12 @@ function buildMeasures(people) {
       lowerIsBetter: true,
       raw: (person) => person.avgPostedSeconds,
       text: (person) => formatBoardDuration(person.avgPostedSeconds),
+    },
+    {
+      key: "avgCreated",
+      lowerIsBetter: true,
+      raw: (person) => person.avgCreatedSeconds,
+      text: (person) => formatBoardDuration(person.avgCreatedSeconds),
     },
     {
       key: "fastest",
@@ -494,6 +510,8 @@ export function buildOrderInvoiceBoard({
         amount,
         workSeconds,
         postedSeconds: durationSeconds(posted, uploadMs),
+        createdSeconds: durationSeconds(orderCreatedMs(order), uploadMs),
+        createdLabel: formatBoardDuration(durationSeconds(orderCreatedMs(order), uploadMs)),
         salesmanName: text(order?.salesman_name || order?.salesman_code) || "-",
       });
     }
@@ -570,6 +588,7 @@ export function buildOrderInvoiceBoard({
 
   const pendingValue = pending.reduce((sum, row) => sum + row.value, 0);
   const late = pending.filter((row) => row.over4h);
+  const avgCreatedSeconds = average(invoiced.map((row) => row.createdSeconds).filter((value) => Number.isFinite(value)));
 
   return {
     window: {
@@ -589,6 +608,8 @@ export function buildOrderInvoiceBoard({
       lateFromEarlierDays: late.filter((row) => row.fromEarlierDay).length,
       approvalCount: approvals.length,
       ordersTodayCount: divisionRows.reduce((sum, row) => sum + row.ordersToday, 0),
+      avgCreatedSeconds,
+      avgCreatedLabel: formatBoardDuration(avgCreatedSeconds),
     },
     divisions: divisionRows,
     invoicers,

@@ -11,6 +11,8 @@ import {
   computeMonthlyTotals,
   defaultMonthlyRecordForEmployee,
   countHrPresentDays,
+  hrMonthlyGridRows,
+  hrMonthlyStaffLabel,
   hrPayrollDatesThroughToday,
   hrPayrollMonthForDate,
   hrPayrollPeriodForMonth,
@@ -291,6 +293,20 @@ test("attendance ledger: present days, approved leave and absence; Friday logins
   assert.equal(attendance.holidayDays, 4);
   assert.equal(attendance.workingDays, 26);
   assert.throws(() => buildAttendanceFromLedger({ month: "bad" }), /Invalid month/);
+});
+
+test("monthly grid shows names and leaves out staff with no present day", () => {
+  assert.equal(hrMonthlyStaffLabel({ employeeCode: "SM004", fullName: "Fatima" }), "Fatima");
+  assert.equal(hrMonthlyStaffLabel({ employeeCode: "SM004", fullName: "Fatima", fullNameAr: "فاطمة" }, "ar"), "فاطمة");
+  assert.equal(hrMonthlyStaffLabel({ employeeCode: "SM004", fullName: "" }), "SM004");
+
+  const rows = hrMonthlyGridRows([
+    { employee: { employeeCode: "SM005", fullName: "sohail" }, presentDayCount: 15 },
+    { employee: { employeeCode: "ADMIN", fullName: "Administrator" }, presentDayCount: 0 },
+    { employee: { employeeCode: "SM004", fullName: "Fatima" }, presentDayCount: 20 },
+    { employee: { employeeCode: "IV002", fullName: "jenil" }, presentDayCount: 21 },
+  ]);
+  assert.deepEqual(rows.map((row) => row.employee.fullName), ["Fatima", "jenil", "sohail"]);
 });
 
 test("payroll summary groups by month and department with FINAL/DRAFT counts", () => {

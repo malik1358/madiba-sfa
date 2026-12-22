@@ -1,6 +1,7 @@
 .catalogue { position: relative; }
 .customer { display: grid; gap: 6px; margin-bottom: 18px; }
-.selectedCustomer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: #0f4c5c; }
+.selectedCustomer { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; color: #0f4c5c; }
+.selectedCustomerActions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-bottom: 16px; }
 .toolbar label { display: grid; gap: 6px; flex: 1 1 200px; }
 .toolbar label:first-child { flex-grow: 2; }

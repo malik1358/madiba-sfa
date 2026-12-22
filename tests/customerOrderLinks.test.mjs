@@ -90,6 +90,21 @@ test("customer-facing catalog keeps only priced in-stock catalogue codes", () =>
   assert.equal(isCustomerOrderLinkItemInKsaStock({ active: false }, "A001111"), false);
 });
 
+test("catalogue and prospect screens offer Send catalogue link", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const catalogue = await readFile(new URL("../app/components/ProductCatalogue.jsx", import.meta.url), "utf8");
+  const myDay = await readFile(new URL("../app/management/my-day/page.js", import.meta.url), "utf8");
+  const newCustomer = await readFile(new URL("../app/management/new-customer/page.js", import.meta.url), "utf8");
+  const button = await readFile(new URL("../app/components/GenerateOrderLinkButton.jsx", import.meta.url), "utf8");
+
+  assert.match(button, /sendCatalogue: \{ en: "Send catalogue link"/);
+  assert.match(catalogue, /labelKey="sendCatalogue"/);
+  assert.match(catalogue, /selectedCustomer\.is_prospect/);
+  assert.match(myDay, /row\.is_prospect \? \(/);
+  assert.match(myDay, /labelKey="sendCatalogue"/);
+  assert.match(newCustomer, /labelKey="sendCatalogue"/);
+});
+
 test("order link creation requires explicit city and wholesale/retail", () => {
   assert.equal(requireCustomerOrderLinkPricing({}).ok, false);
   assert.equal(requireCustomerOrderLinkPricing({ pricingRegion: "riyadh" }).ok, false);

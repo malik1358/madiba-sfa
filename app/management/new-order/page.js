@@ -2283,6 +2283,11 @@ export default function NewOrderPage() {
                   customer={selectedCustomer}
                   analytics={analytics}
                   orderBlock={orderBlockFromAnalytics}
+                  pricingRegion={pricingRegion}
+                  pricingType={pricingType}
+                  paymentType={paymentType}
+                  language={language}
+                  showOrderLink={!catalogueMode}
                 />
                 <MonthlyPerformance analytics={analytics} />
                 <CategoryPerformance

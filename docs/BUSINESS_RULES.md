@@ -158,7 +158,7 @@ Constants in `app/lib/workdayActivity.js`:
 
 ## Customer order links (passwordless)
 
-- Staff who can open Customer Audit generate a **Generate order link** for the selected customer. New Customer / prospects get **Send order link** beside Create Order and Schedule Follow-up.
+- Staff who can open Customer Audit generate a **Generate order link** for the selected customer. Product Catalogue shows **Send catalogue link** beside the selected customer or prospect, using the catalogue city, wholesale/retail, and cash/credit already on screen. My Day prospect rows (planned visits and Visit Status) also have **Send catalogue link**. New Customer / prospects get **Send catalogue link** beside Create Order and Schedule Follow-up. The guest page is the same 36-hour `/order/<token>` catalogue.
 - Before the link is created, staff **must choose city price** (Riyadh / Dammam / Jeddah) and **wholesale or retail**. The API rejects missing choices. The guest catalogue shows **only that city + that price type** — no other city or wholesale/retail switcher.
 - The link is `/order/<token>`, valid **36 hours** from creation (Asia/Riyadh clock for display). No login. Opaque token; customer cannot switch customer or browse other company data. The guest page **opens in Arabic by default** with an on-page English/العربية switch (page-local only; does not change staff `preferred_language`).
 - The guest catalogue shows only priced catalogue items with **positive KSA stock** (Riyadh + Dammam + Jeddah EOD qty &gt; 0). Zero-stock and unknown-stock items are hidden. **Stock-in-hand / Available qty is never shown** in the guest UI or API payload. If no EOD snapshot is loaded, the guest catalogue is empty.

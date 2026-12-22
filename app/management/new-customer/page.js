@@ -62,7 +62,7 @@ const TEXT = {
     ar: "أنشئ الطلب بنفسك، أو أرسل رابط الكتالوج للعميل، أو حدد موعد زيارة المتابعة القادمة.",
   },
   yesCreateOrder: { en: "Yes, Create Order", ar: "نعم، إنشاء طلب" },
-  sendOrderLink: { en: "Send order link", ar: "إرسال رابط الطلب" },
+  sendOrderLink: { en: "Send catalogue link", ar: "إرسال رابط الكتالوج" },
   noScheduleFollowUp: { en: "No, Schedule Follow-up", ar: "لا، تحديد متابعة" },
   nextVisitDate: { en: "Next Visit Date", ar: "تاريخ الزيارة القادمة" },
   saveFollowUp: { en: "Save Follow-up", ar: "حفظ المتابعة" },
@@ -1170,7 +1170,7 @@ export default function NewCustomerPage() {
                   })}
                   customerName={savedProspect.customerName || ""}
                   language={language}
-                  labelKey="sendLink"
+                  labelKey="sendCatalogue"
                   className="moduleInlineButton"
                 />
                 <button type="button" onClick={() => setShowFollowUpDate(true)}>
@@ -1519,7 +1519,7 @@ export default function NewCustomerPage() {
                               })}
                               customerName={row.company_name || row.customer_name || row.shop_name || ""}
                               language={language}
-                              labelKey="sendLink"
+                              labelKey="sendCatalogue"
                             />
                           </>
                         ) : linkedCode ? (

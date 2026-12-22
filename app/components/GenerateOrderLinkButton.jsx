@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "../lib/supabase";
 import { CUSTOMER_ORDER_LINK_TTL_HOURS } from "../lib/customerOrderLinks.js";
 import {
@@ -11,6 +11,7 @@ import {
 const TEXT = {
   generate: { en: "Generate order link", ar: "إنشاء رابط طلب" },
   sendLink: { en: "Send order link", ar: "إرسال رابط الطلب" },
+  sendCatalogue: { en: "Send catalogue link", ar: "إرسال رابط الكتالوج" },
   choosePricing: {
     en: "Choose the price book for this customer link",
     ar: "اختر قائمة الأسعار لهذا الرابط",
@@ -72,6 +73,19 @@ export default function GenerateOrderLinkButton({
   const [error, setError] = useState("");
   const [link, setLink] = useState(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setOpen(false);
+    setBusy(false);
+    setError("");
+    setLink(null);
+    setCopied(false);
+    setSelectedRegion(defaultRegion);
+    setSelectedType(defaultType);
+    // Reset only when the customer changes. Pricing defaults can arrive after
+    // the chooser opens and must not wipe a link that was just created.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerCode]);
 
   const selectionLabel = useMemo(() => {
     if (!selectedRegion || !selectedType) return "";
@@ -154,9 +168,14 @@ export default function GenerateOrderLinkButton({
     const name = String(customerName || customerCode || "").trim();
     const city = pricingRegionLabel(link?.pricingRegion || selectedRegion);
     const type = pricingTypeLabel(language, link?.pricingType || selectedType);
+    const catalogueShare = labelKey === "sendCatalogue";
     const text = language === "ar"
-      ? `مرحباً${name ? ` ${name}` : ""}، رابط طلب MADIBA (${city} · ${type}، صالح ${CUSTOMER_ORDER_LINK_TTL_HOURS} ساعة):\n${url}`
-      : `Hello${name ? ` ${name}` : ""}, here is your MADIBA order link (${city} · ${type}, valid ${CUSTOMER_ORDER_LINK_TTL_HOURS} hours):\n${url}`;
+      ? (catalogueShare
+        ? `مرحباً${name ? ` ${name}` : ""}، رابط كتالوج MADIBA (${city} · ${type}، صالح ${CUSTOMER_ORDER_LINK_TTL_HOURS} ساعة):\n${url}`
+        : `مرحباً${name ? ` ${name}` : ""}، رابط طلب MADIBA (${city} · ${type}، صالح ${CUSTOMER_ORDER_LINK_TTL_HOURS} ساعة):\n${url}`)
+      : (catalogueShare
+        ? `Hello${name ? ` ${name}` : ""}, here is your MADIBA catalogue link (${city} · ${type}, valid ${CUSTOMER_ORDER_LINK_TTL_HOURS} hours):\n${url}`
+        : `Hello${name ? ` ${name}` : ""}, here is your MADIBA order link (${city} · ${type}, valid ${CUSTOMER_ORDER_LINK_TTL_HOURS} hours):\n${url}`);
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   }
 

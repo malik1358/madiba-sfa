@@ -16,6 +16,7 @@ test("build info is cacheable for one minute and the watcher does not bypass tha
   assert.doesNotMatch(watcher, /build-info\?ts=/);
   assert.doesNotMatch(watcher, /Pragma/);
   assert.match(watcher, /fetch\("\/api\/build-info"\)/);
+  assert.match(watcher, /isPublicCustomerOrderPath\(pathname\)/);
 });
 
 test("role access stays fresh for five minutes across page loads", () => {

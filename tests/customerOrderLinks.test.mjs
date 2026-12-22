@@ -44,6 +44,16 @@ test("public order paths skip staff morning-attendance gate", () => {
   assert.equal(canAccessWithoutMorningAttendance("/privacy"), true);
 });
 
+test("public customer catalogue links skip new-build auto-reload", async () => {
+  const { readFileSync } = await import("node:fs");
+  const watcher = readFileSync(new URL("../app/components/BuildUpdateWatcher.jsx", import.meta.url), "utf8");
+  assert.match(watcher, /isPublicCustomerOrderPath\(pathname\)/);
+  assert.match(watcher, /usePathname/);
+  assert.equal(isPublicCustomerOrderPath("/order/abcdefghijklmnopqrstuvwx"), true);
+  assert.equal(isPublicCustomerOrderPath("/order"), true);
+  assert.equal(isPublicCustomerOrderPath("/management/product-catalogue"), false);
+});
+
 test("customer-facing catalog keeps only priced in-stock catalogue codes", () => {
   const sheetItems = [
     { item_code: "A001111", item_name: "In stock pen", category: "Stationery" },

@@ -124,6 +124,25 @@ export function countHrPresentDays(attendedDates = [], periodDates = []) {
   return presentDays;
 }
 
+/** Name shown on the monthly grid. Arabic uses the Arabic name when one is stored. */
+export function hrMonthlyStaffLabel(employee, language = "en") {
+  const arabic = String(employee?.fullNameAr || "").trim();
+  const english = String(employee?.fullName || "").trim();
+  if (language === "ar" && arabic) return arabic;
+  return english || String(employee?.employeeCode || "").trim();
+}
+
+/** Monthly grid keeps staff with at least one present day, ordered by the name on screen. */
+export function hrMonthlyGridRows(rows = [], language = "en") {
+  return (rows || [])
+    .filter((row) => Number(row?.presentDayCount) > 0)
+    .sort((left, right) => hrMonthlyStaffLabel(left?.employee, language).localeCompare(
+      hrMonthlyStaffLabel(right?.employee, language),
+      undefined,
+      { sensitivity: "base" },
+    ));
+}
+
 /**
  * Payroll-cycle dates used for average working hours.
  * A future cycle is empty. An open cycle stops at today so later days are not zeros.

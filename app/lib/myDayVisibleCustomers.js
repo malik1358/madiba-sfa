@@ -26,29 +26,35 @@ export async function loadMyDayVisibleCustomers(accessToken, scope, options = {}
   const fetchCustomers = typeof options.fetchCustomers === "function"
     ? options.fetchCustomers
     : defaultFetchCustomers;
+  const reportingTeamOnly = Boolean(options.reportingTeamOnly);
   const attempts = [
     {
       enriched: true,
       includeLatestNearVisit: true,
       includeVisitSchedule: true,
+      reportingTeamOnly,
       forceRefresh: true,
     },
     {
       enriched: true,
       includeVisitSchedule: true,
+      reportingTeamOnly,
       forceRefresh: true,
     },
     {
       enriched: true,
+      reportingTeamOnly,
       forceRefresh: true,
     },
     {
       enriched: true,
       includeVisitSchedule: true,
+      reportingTeamOnly,
       forceRefresh: false,
     },
     {
       enriched: true,
+      reportingTeamOnly,
       forceRefresh: false,
     },
   ];

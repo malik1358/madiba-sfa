@@ -51,10 +51,12 @@ function salesmanOptionsForTargets(rows, profiles, allowedCodes, allSalesmen) {
   const profileByCode = new Map((profiles || []).map((profile) => [normalizeCode(profile.salesman_code), profile]));
   const codes = new Set();
   if (!allSalesmen) (allowedCodes || []).forEach((code) => codes.add(normalizeCode(code)));
-  (rows || []).forEach((row) => {
-    const owner = potentialSalesTargetSalesmanCode(row);
-    if (owner) codes.add(normalizeCode(owner));
-  });
+  if (allSalesmen) {
+    (rows || []).forEach((row) => {
+      const owner = potentialSalesTargetSalesmanCode(row);
+      if (owner) codes.add(normalizeCode(owner));
+    });
+  }
   return [...codes]
     .filter(Boolean)
     .map((code) => ({
@@ -100,7 +102,9 @@ export async function GET(request) {
     }
 
     const managementAccess = canViewManagementReports(role);
-    const { getSalesScope, fetchOutstandingAndCollectionRecords } = await import("../payment-collections/route.js");
+    const { fetchOutstandingAndCollectionRecords } = await import("../payment-collections/route.js");
+    const { resolveSalesScopeForUserId } = await import("../user/sales-scope/route.js");
+    const salesScope = managementAccess ? null : await resolveSalesScopeForUserId(admin, user.id);
     const scope = managementAccess
       ? {
         hasAllAccess: true,
@@ -111,18 +115,24 @@ export async function GET(request) {
         canSeeAllSchedulers: true,
         visibleSchedulerUserIds: null,
       }
-      : await getSalesScope(admin, user.id);
+      : {
+        hasAllAccess: false,
+        visibleSalesmanCodes: salesScope.reportingTeamSalesmanCodes || [],
+        scopeProfiles: salesScope.reportingTeamMembers || [],
+      };
     const [allProfiles, records] = await Promise.all([
       loadAllProfiles(admin),
       fetchOutstandingAndCollectionRecords(admin, scope),
     ]);
 
+    const teamCodes = managementAccess
+      ? []
+      : (scope.visibleSalesmanCodes || []);
     const allowedProfiles = managementAccess
       ? allProfiles
       : [
         profile,
-        ...(scope.scopeProfiles || []),
-        ...(allProfiles || []).filter((entry) => (scope.visibleSalesmanCodes || [])
+        ...(allProfiles || []).filter((entry) => teamCodes
           .some((code) => normalizeCode(code) === normalizeCode(entry.salesman_code))),
       ];
     const allowedCodes = new Set(allowedProfiles.map((entry) => normalizeCode(entry.salesman_code)).filter(Boolean));

@@ -24,7 +24,7 @@ import {
   expandMutualGroupScopeIdentities,
   fuzzyMatchedProfileCodes,
   mergeMutualGroupProfiles,
-  salesmanScopeIdentities,
+  salesmanScopeSearchIdentities,
   salesmanValueMatchesScope,
 } from "../../../lib/mutualSalesmanGroups.js";
 import {
@@ -74,11 +74,12 @@ function isSalesTeamRole(role) {
 }
 
 function profileCodeCandidates(profile) {
-  return salesmanScopeIdentities(profile);
+  return salesmanScopeSearchIdentities(profile);
 }
 
-function authCodeCandidates(authUser) {
-  return authSalesmanCodeCandidates(authUser);
+function authScopeSearchCodes(authUser, profile) {
+  const own = new Set(salesmanScopeSearchIdentities(profile));
+  return authSalesmanCodeCandidates(authUser).filter((code) => own.has(normalizeCode(code)) || own.has(code));
 }
 
 function isInvoiceMakerRole(role) {
@@ -105,7 +106,7 @@ function parseInactiveMarkedAt(rawSettingValue) {
   }
 }
 
-async function resolveScopeForUser(admin, user) {
+async function resolveScopeForUser(admin, user, { reportingTeamOnly = false } = {}) {
   const userId = user?.id;
   if (!userId) {
     throw new Error("Invalid login session");
@@ -148,6 +149,7 @@ async function resolveScopeForUser(admin, user) {
   const inheritedHeadCode = normalizeCode(currentMetadata.head_salesman_code);
 
   let members = [];
+  let subordinateIds = new Set();
   if (managementRole) {
     members = scopedProfiles;
   } else if (isProductPromoterRole(role) && inheritedHeadCode) {
@@ -162,7 +164,7 @@ async function resolveScopeForUser(admin, user) {
       return profileCode === inheritedHeadCode || peerIds.has(profile.id);
     });
   } else {
-    const subordinateIds = resolveSubordinateUserIds(authUsers, currentProfile, allProfiles);
+    subordinateIds = resolveSubordinateUserIds(authUsers, currentProfile, allProfiles);
 
     members = scopedProfiles.filter((profile) => profile.id === currentProfile.id || subordinateIds.has(profile.id));
 
@@ -173,8 +175,19 @@ async function resolveScopeForUser(admin, user) {
 
   const shareRows = await loadShareRowsForScope(admin, allProfiles);
   const shareOptions = shareRows == null ? {} : { shareRows };
-  const membersWithTeam = mergeMutualGroupProfiles(members, allProfiles, currentProfile, shareOptions);
-  const mutualGroupCodes = expandMutualGroupScopeIdentities(allProfiles, currentProfile, shareOptions);
+  const reportingTeamOnlyActive = Boolean(reportingTeamOnly) && !managementRole && !isInvoiceMakerRole(role);
+  const reportingTeamMembers = managementRole
+    ? scopedProfiles
+    : scopedProfiles.filter((profile) => profile.id === currentProfile.id || subordinateIds.has(profile.id));
+  if (!reportingTeamMembers.some((profile) => profile.id === currentProfile.id)) {
+    reportingTeamMembers.push(currentProfile);
+  }
+  const membersWithTeam = reportingTeamOnlyActive
+    ? reportingTeamMembers
+    : mergeMutualGroupProfiles(members, allProfiles, currentProfile, shareOptions);
+  const mutualGroupCodes = reportingTeamOnlyActive
+    ? []
+    : expandMutualGroupScopeIdentities(allProfiles, currentProfile, shareOptions);
   const sharedCustomerCodes = await loadSharedCustomerCodesForViewer(admin, currentProfile.id);
   const scopeMatchers = buildSalesmanScopeMatchers(membersWithTeam);
   const outstandingSalesmanIdentities = [
@@ -185,8 +198,8 @@ async function resolveScopeForUser(admin, user) {
 
   const visibleSalesmanCodes = [...new Set([
     ...membersWithTeam.flatMap((member) => profileCodeCandidates(member)),
-    ...authCodeCandidates(currentAuthUser),
-    ...fuzzyMatchedProfileCodes(scopedProfiles, currentAuthUser),
+    ...authScopeSearchCodes(currentAuthUser, currentProfile),
+    ...(reportingTeamOnlyActive ? [] : fuzzyMatchedProfileCodes(scopedProfiles, currentAuthUser)),
     ...mutualGroupCodes,
   ])];
   const identitySearchPatterns = [...new Set(
@@ -203,7 +216,7 @@ async function resolveScopeForUser(admin, user) {
   };
 }
 
-async function resolveScope(admin, token) {
+async function resolveScope(admin, token, options = {}) {
   const {
     data: { user },
     error: userError,
@@ -213,7 +226,7 @@ async function resolveScope(admin, token) {
     throw new Error("Invalid login session");
   }
 
-  return resolveScopeForUser(admin, user);
+  return resolveScopeForUser(admin, user, options);
 }
 
 export async function resolveScopeForUserId(admin, userId) {
@@ -768,8 +781,10 @@ export async function GET(request) {
     });
 
     const token = authHeader.replace("Bearer ", "");
-    const scope = await resolveScope(admin, token);
     const searchParams = new URL(request.url).searchParams;
+    const scope = await resolveScope(admin, token, {
+      reportingTeamOnly: searchParams.get("reportingTeamOnly") === "1",
+    });
     const includeRecentSales = searchParams.get("includeRecentSales") === "1";
     const includeOutstanding = searchParams.get("includeOutstanding") === "1";
     const includeInactive = searchParams.get("includeInactive") === "1";

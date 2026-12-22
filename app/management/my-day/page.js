@@ -750,6 +750,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
           submittedOrdersQuery,
           todayOrdersQuery,
           loadMyDayVisibleCustomers(session.access_token, scope, {
+            reportingTeamOnly: visitOnlyMode,
             preferredCustomers: cachedVisitRows.length > 0
               ? cachedVisitRows
               : undefined,
@@ -2072,12 +2073,21 @@ export default function MyDayPage({ mode = "default" } = {}) {
   }, [todayLogs, profile?.id]);
 
   const visitStatusSalesmanOptions = useMemo(
-    () => [...new Set(
-      visitStatusRows
-        .map((row) => String(row.salesman_name || "").trim() || "__UNASSIGNED__")
-        .filter(Boolean)
-    )].sort((a, b) => a.localeCompare(b)),
-    [visitStatusRows]
+    () => {
+      const teamNames = visitOnlyMode
+        ? new Set(
+          (accessScope?.reportingTeamMembers || [])
+            .map((member) => String(member?.salesman_name || member?.salesman_code || "").trim())
+            .filter(Boolean),
+        )
+        : null;
+      return [...new Set(
+        visitStatusRows
+          .map((row) => String(row.salesman_name || "").trim() || "__UNASSIGNED__")
+          .filter((name) => name && (!teamNames || teamNames.has(name) || name === "__UNASSIGNED__"))
+      )].sort((a, b) => a.localeCompare(b));
+    },
+    [accessScope, visitOnlyMode, visitStatusRows]
   );
 
   function toggleVisitStatusSalesman(salesmanName) {

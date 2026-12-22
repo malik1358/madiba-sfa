@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isCollectionOnlyAccess, normalizeAccessRole, isManagementRole } from "../../lib/moduleAccess.js";
+import { canViewManagementReports, isCollectionOnlyAccess, normalizeAccessRole, isManagementRole } from "../../lib/moduleAccess.js";
 import {
   consolidatePerformanceSnapshots,
   normalizeSalesmanCode,
@@ -101,14 +101,24 @@ export async function GET(request) {
     const reportDate = parseReportDate(url.searchParams.get("date") || url.searchParams.get("month"));
     const requestedCode = normalizeSalesmanCode(url.searchParams.get("salesmanCode"));
     const scope = await resolveSalesScopeForUserId(admin, user.id);
-    const members = uniqueTeamMembers(scope, profile);
-    const canViewTeam = Boolean(scope.hasSubordinates || isManagementRole(role));
+    const teamScope = canViewManagementReports(role)
+      ? scope
+      : {
+        ...scope,
+        visibleMembers: Array.isArray(scope.reportingTeamMembers)
+          ? scope.reportingTeamMembers
+          : scope.visibleMembers,
+      };
+    const members = uniqueTeamMembers(teamScope, profile);
+    const canViewTeam = Boolean(
+      (canViewManagementReports(role) ? scope.hasSubordinates : members.length > 1)
+      || isManagementRole(role),
+    );
     const wantTeam = canViewTeam && isTeamView(requestedCode);
 
     if (requestedCode && !wantTeam) {
       const allowed = members.some((member) => member.salesmanCode === requestedCode)
-        || scope.hasAllAccess
-        || (scope.visibleSalesmanCodes || []).map(normalizeSalesmanCode).includes(requestedCode);
+        || canViewManagementReports(role);
       if (!allowed) {
         return NextResponse.json({ success: false, error: "That salesman is outside your team." }, { status: 403 });
       }

@@ -178,6 +178,31 @@ export function salesmanScopeIdentities(profile) {
 }
 
 /**
+ * Identities safe for customer/sales search.
+ * A bare first name is omitted unless it is the person's whole code or name,
+ * so "AHMED" cannot pull every other Ahmed's book.
+ */
+export function salesmanScopeSearchIdentities(profile) {
+  const name = normalizeSalesmanName(profile?.salesman_name);
+  const code = normalizeSalesmanCode(profile?.salesman_code);
+  const firstName = name.split(/[\s(]/)[0] || "";
+  const parenthetical = String(profile?.salesman_name || "").match(/\(([^)]+)\)/);
+  const alias = parenthetical ? normalizeSalesmanCode(parenthetical[1]) : "";
+  const strippedCode = normalizeSalesmanCode(stripSalesmanStaffCodePrefix(code));
+  const strippedName = normalizeSalesmanName(stripSalesmanStaffCodePrefix(profile?.salesman_name));
+  const firstNameIsWholeIdentity = Boolean(firstName) && (firstName === name || firstName === code);
+
+  return [...new Set([
+    name,
+    code,
+    alias,
+    strippedCode,
+    strippedName,
+    firstNameIsWholeIdentity ? firstName : "",
+  ].filter(Boolean))];
+}
+
+/**
  * Self identity tokens from Auth metadata / email for sales-scope unions.
  * Do NOT include head_salesman_* — that is the boss, not a visible salesman for BI/customer scope.
  * Product promoters still see their head via the members branch that resolves peers under the head.
@@ -233,7 +258,7 @@ export function fuzzyMatchedProfileCodes(allProfiles, authUser) {
 
   return (allProfiles || [])
     .filter((profile) => emailLocalPartMatchesProfileIdentity(localPart, profile))
-    .flatMap((profile) => salesmanScopeIdentities(profile));
+    .flatMap((profile) => salesmanScopeSearchIdentities(profile));
 }
 
 export function resolveMutualGroupProfiles(allProfiles, currentProfile) {
@@ -272,7 +297,7 @@ export function expandMutualGroupScopeIdentities(allProfiles, currentProfile, op
     [
       ...resolveMutualGroupProfiles(allProfiles, currentProfile),
       ...resolveConfiguredSharedBookProfiles(allProfiles, currentProfile, options),
-    ].flatMap((profile) => salesmanScopeIdentities(profile)),
+    ].flatMap((profile) => salesmanScopeSearchIdentities(profile)),
   )];
 }
 
@@ -289,6 +314,7 @@ export function buildSalesmanScopeMatchers(scopeProfiles) {
   const comparableNames = new Set();
   const looseNames = new Set();
   const tokens = new Set();
+  const lastNames = new Set();
 
   (scopeProfiles || []).forEach((profile) => {
     const code = normalizeSalesmanCode(profile?.salesman_code);
@@ -308,21 +334,22 @@ export function buildSalesmanScopeMatchers(scopeProfiles) {
       comparableNames.add(comparableSalesmanName(profile?.salesman_name));
       const loose = looseSalesmanName(profile?.salesman_name);
       if (loose) looseNames.add(loose);
-      nameTokens(profile?.salesman_name).forEach((token) => tokens.add(token));
       const strippedName = stripSalesmanStaffCodePrefix(profile?.salesman_name);
       if (strippedName) {
         comparableNames.add(comparableSalesmanName(strippedName));
-        nameTokens(strippedName).forEach((token) => tokens.add(token));
       }
+      const nameParts = nameTokens(profile?.salesman_name);
+      const lastName = nameParts[nameParts.length - 1];
+      if (lastName) lastNames.add(lastName);
     }
 
-    profileGroupKeys(profile).forEach((key) => {
+    salesmanScopeSearchIdentities(profile).forEach((key) => {
       if (/^[A-Z0-9]+$/.test(key)) tokens.add(key);
       else comparableNames.add(key);
     });
   });
 
-  return { codes, comparableNames, looseNames, tokens };
+  return { codes, comparableNames, looseNames, tokens, lastNames };
 }
 
 /** Build matchers when only salesman codes are known (no profile rows). */
@@ -354,7 +381,16 @@ export function salesmanValueMatchesScope(value, matchers) {
 
     if (code && matchers.tokens.has(code)) return true;
 
-    if (nameTokens(candidate).some((token) => matchers.tokens.has(token))) return true;
+    // "NABIL" may abbreviate "AHMED NABIL". A shared first name such as
+    // "AHMED" must not match "AHMED HADIA".
+    const candidateTokens = nameTokens(candidate);
+    if (
+      candidateTokens.length === 1
+      && matchers.lastNames instanceof Set
+      && matchers.lastNames.has(candidateTokens[0])
+    ) {
+      return true;
+    }
   }
 
   return false;

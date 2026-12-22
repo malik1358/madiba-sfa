@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isCollectionOnlyAccess, normalizeAccessRole } from "../../../../lib/moduleAccess.js";
+import { canViewManagementReports, isCollectionOnlyAccess, normalizeAccessRole } from "../../../../lib/moduleAccess.js";
 import { PERFORMANCE_DISPLAY_KPI_KEYS, normalizeSalesmanCode } from "../../../../lib/performanceKpis.js";
 import { isKpiTargetProfile } from "../../../../lib/kpiTargetsTable.js";
 import { loadReceiptRowsByCustomer } from "../../../../lib/collectionAvgDays.js";
@@ -61,9 +61,12 @@ export async function GET(request) {
       .filter(isKpiTargetProfile)
       .map((row) => normalizeSalesmanCode(row.salesman_code)));
     const scope = await resolveSalesScopeForUserId(admin, user.id);
-    const visibleCodes = new Set((scope.visibleSalesmanCodes || []).map(normalizeSalesmanCode));
+    const teamCodes = canViewManagementReports(role)
+      ? null
+      : (scope.reportingTeamSalesmanCodes || scope.visibleSalesmanCodes || []);
+    const visibleCodes = new Set((teamCodes || []).map(normalizeSalesmanCode));
     if (codes.some((code) => (
-      !allowedCodes.has(code) || (!scope.hasAllAccess && !visibleCodes.has(code))
+      !allowedCodes.has(code) || (!canViewManagementReports(role) && !visibleCodes.has(code))
     ))) {
       return NextResponse.json({ success: false, error: "One or more salesmen are outside your KPI scope." }, { status: 403 });
     }

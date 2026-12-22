@@ -11,7 +11,7 @@ import {
   fuzzyMatchedProfileCodes,
   isSoyebProfile,
   mergeMutualGroupProfiles,
-  salesmanScopeIdentities,
+  salesmanScopeSearchIdentities,
 } from "../../../lib/mutualSalesmanGroups.js";
 import { loadShareRowsForScope } from "../../../lib/customerBookShares.js";
 import { loadSharedCustomerCodesForViewer } from "../../../lib/customerShares.js";
@@ -44,11 +44,12 @@ function isSalesTeamRole(role) {
 }
 
 function profileCodeCandidates(profile) {
-  return salesmanScopeIdentities(profile);
+  return salesmanScopeSearchIdentities(profile);
 }
 
-function authCodeCandidates(authUser) {
-  return authSalesmanCodeCandidates(authUser);
+function authScopeSearchCodes(authUser, profile) {
+  const own = new Set(salesmanScopeSearchIdentities(profile));
+  return authSalesmanCodeCandidates(authUser).filter((code) => own.has(normalizeCode(code)) || own.has(code));
 }
 
 async function resolveSalesScopeForUserIdUncached(admin, userId) {
@@ -136,6 +137,13 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
 
   const shareRows = await loadShareRowsForScope(admin, allProfiles);
   const shareOptions = shareRows == null ? {} : { shareRows };
+  const reportingTeamProfiles = ["admin", "report-user", "report_user", "manager"].includes(role)
+    ? scopedProfiles
+    : members.filter((profile) => profile.id === currentProfile.id || subordinateIds.has(profile.id));
+  if (!reportingTeamProfiles.some((profile) => profile.id === currentProfile.id)) {
+    reportingTeamProfiles.unshift(currentProfile);
+  }
+
   members = mergeMutualGroupProfiles(members, allProfiles, currentProfile, shareOptions);
   const mutualGroupCodes = expandMutualGroupScopeIdentities(allProfiles, currentProfile, shareOptions);
   const sharedCustomerCodes = await loadSharedCustomerCodesForViewer(admin, currentProfile.id);
@@ -165,10 +173,20 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
 
   const visibleSalesmanCodes = [...new Set([
     ...members.flatMap((member) => profileCodeCandidates(member)),
-    ...authCodeCandidates(currentAuthUser),
+    ...authScopeSearchCodes(currentAuthUser, currentProfile),
     ...fuzzyMatchedProfileCodes(scopedProfiles, currentAuthUser),
     ...mutualGroupCodes,
   ])];
+  const reportingTeamMembers = reportingTeamProfiles.map((profile) => ({
+    id: profile.id,
+    role: profile.role || "",
+    salesman_code: profile.salesman_code || "",
+    salesman_name: profile.salesman_name || "",
+  }));
+  const reportingTeamSalesmanCodes = [...new Set(
+    reportingTeamProfiles.flatMap((member) => profileCodeCandidates(member)),
+  )];
+  const reportingTeamUserIds = [...new Set(reportingTeamProfiles.map((profile) => profile.id).filter(Boolean))];
   const visibleUserIds = isProductPromoterRole(role)
     ? [...new Set([currentProfile.id].filter(Boolean))]
     : [...new Set(visibleMembers.map((member) => member.id).filter(Boolean))];
@@ -188,7 +206,7 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     ? []
     : [...new Set([
       ...reportingChainProfiles.flatMap((member) => profileCodeCandidates(member)),
-      ...authCodeCandidates(currentAuthUser),
+      ...authScopeSearchCodes(currentAuthUser, currentProfile),
     ].map(normalizeCode).filter(Boolean))];
 
   return {
@@ -205,7 +223,10 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     sharedCustomerCodes,
     visibleUserIds,
     visibleMembers,
-    hasSubordinates: visibleMembers.some((member) => member.id !== currentProfile.id),
+    reportingTeamMembers,
+    reportingTeamSalesmanCodes,
+    reportingTeamUserIds,
+    hasSubordinates: reportingTeamMembers.some((member) => member.id !== currentProfile.id),
     pricingRegion: pricingRegionsFromMetadata(currentMetadata)[0],
     pricingRegions: pricingRegionsFromMetadata(currentMetadata),
     pricingRegionBySalesmanCode,

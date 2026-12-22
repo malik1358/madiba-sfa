@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppPopup } from "./AppPopupProvider";
+import GenerateOrderLinkButton from "./GenerateOrderLinkButton";
 import { friendlyErrorMessage } from "../lib/abortError";
 import { fetchJsonWithTimeout, getSessionWithTimeout } from "../lib/authSession";
 import { buildCatalogueShareFiles } from "../lib/catalogueShareCanvas";
@@ -901,12 +902,27 @@ export default function ProductCatalogue({
           )}
         </div>
         {selectedCustomer && <div className={styles.selectedCustomer}>
-          <span>{ar ? "العميل المحدد:" : "Selected customer:"} {selectedCustomer.customer_code} - {selectedCustomer.customer_name}</span>
-          <button type="button" className="moduleInlineButton" onClick={() => {
-            onCustomer("");
-            onCustomerSearch("");
-            setCustomerSearchOpen(false);
-          }}>{ar ? "مسح العميل" : "Clear customer"}</button>
+          <span>
+            {ar ? "العميل المحدد:" : "Selected customer:"} {selectedCustomer.customer_code} - {selectedCustomer.customer_name}
+            {selectedCustomer.is_prospect ? (ar ? " (عميل محتمل)" : " (Prospect)") : ""}
+          </span>
+          <div className={styles.selectedCustomerActions}>
+            <GenerateOrderLinkButton
+              key={selectedCustomer.customer_code}
+              customerCode={selectedCustomer.customer_code}
+              customerName={selectedCustomer.customer_name || ""}
+              pricingRegion={pricingRegion}
+              pricingType={pricingType}
+              paymentType={paymentType}
+              language={language}
+              labelKey="sendCatalogue"
+            />
+            <button type="button" className="moduleInlineButton" onClick={() => {
+              onCustomer("");
+              onCustomerSearch("");
+              setCustomerSearchOpen(false);
+            }}>{ar ? "مسح العميل" : "Clear customer"}</button>
+          </div>
         </div>}
       </div>
       <div className={styles.toolbar}>

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import {
   buildCacheBustingReloadUrl,
   getClientBuildId,
   hasAttemptedReloadForBuild,
 } from "../lib/buildInfo";
+import { isPublicCustomerOrderPath } from "../lib/customerOrderLinks.js";
 import {
   createEntryEditTracker,
   hasOpenUnsavedEntry,
@@ -21,12 +23,16 @@ function reloadForBuild(serverBuild) {
 }
 
 export default function BuildUpdateWatcher() {
+  const pathname = usePathname();
   const clientBuildRef = useRef("");
   const pendingReloadRef = useRef(false);
   const targetBuildRef = useRef("");
   const retryTimerRef = useRef(0);
 
   useEffect(() => {
+    // Guest catalogue links keep the quantities the customer has already entered.
+    // A new deploy must not reload /order/<token> while that page is open.
+    if (isPublicCustomerOrderPath(pathname)) return undefined;
     clientBuildRef.current = getClientBuildId();
     if (clientBuildRef.current === "local") return undefined;
     const editTracker = createEntryEditTracker();
@@ -135,7 +141,7 @@ export default function BuildUpdateWatcher() {
         navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
       }
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }

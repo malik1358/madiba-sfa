@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isSoyebProfile, expandMutualGroupScopeIdentities } from "../../lib/mutualSalesmanGroups.js";
+import { expandMutualGroupScopeIdentities } from "../../lib/mutualSalesmanGroups.js";
 import { resolveSubordinateUserIds } from "../../lib/salesHierarchy.js";
 import { loadShareRowsForScope } from "../../lib/customerBookShares.js";
 
@@ -85,7 +85,7 @@ async function resolveScope(admin, token) {
 
   return {
     userId: user.id,
-    hasAllAccess: ["admin", "report-user", "report_user", "manager"].includes(role) || isInvoiceMakerRole(role) || isSoyebProfile(profile),
+    hasAllAccess: ["admin", "report-user", "report_user", "manager"].includes(role) || isInvoiceMakerRole(role),
     visibleUserIds: [...new Set(visibleProfiles.map((entry) => entry.id).filter(Boolean))],
     visibleSalesmanCodes: [...new Set([
       ...visibleProfiles.map((entry) => normalizeCode(entry.salesman_code)).filter(Boolean),

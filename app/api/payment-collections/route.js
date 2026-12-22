@@ -36,7 +36,6 @@ import {
   buildSalesmanScopeMatchers,
   buildSalesmanScopeMatchersFromCodes,
   normalizeSalesmanCode,
-  isSoyebProfile,
 } from "../../lib/mutualSalesmanGroups.js";
 import { resolveSubordinateUserIds } from "../../lib/salesHierarchy.js";
 import { loadShareRowsForScope } from "../../lib/customerBookShares.js";
@@ -417,11 +416,9 @@ export async function getSalesScope(admin, userId) {
   const normalizedProfileCode = String(profile.salesman_code || "").trim().toUpperCase();
 
   const isCollectorCode = /^CL\d+$/i.test(normalizedProfileCode);
-  const soyebAccess = isSoyebProfile(profile);
   const likelyFullAccess = isManagementRole(userRole)
     || userRole === "collector"
-    || isCollectorCode
-    || soyebAccess;
+    || isCollectorCode;
 
   let collectionOnlyAccess = false;
   if (!likelyFullAccess) {
@@ -441,7 +438,6 @@ export async function getSalesScope(admin, userId) {
     || userRole === "collector"
     || collectionOnlyAccess
     || isCollectorCode
-    || soyebAccess
   ) {
     hasAllAccess = true;
     visibleSalesmanCodes = [];

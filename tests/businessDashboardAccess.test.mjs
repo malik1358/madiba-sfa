@@ -41,6 +41,19 @@ test("applyBiSalesmanScope leaves management filters alone", () => {
   assert.deepEqual(filters.values.salesman_code, ["A1"]);
 });
 
+test("applyBiSalesmanScope uses the reporting team and ignores mutual peers", () => {
+  const { filters } = applyBiSalesmanScope(
+    { groupBy: "salesman", values: {} },
+    {
+      hasAllAccess: false,
+      visibleSalesmanCodes: ["SOYEB", "JUNAID", "NABIL"],
+      reportingTeamSalesmanCodes: ["NABIL"],
+    },
+    { role: "salesman" },
+  );
+  assert.deepEqual(filters.values.salesman_code, ["NABIL"]);
+});
+
 test("applyBiSalesmanScope forces visible salesman codes", () => {
   const { filters, empty } = applyBiSalesmanScope(
     { groupBy: "salesman", values: {} },

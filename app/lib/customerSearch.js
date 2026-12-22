@@ -5,7 +5,6 @@ import {
   applyCustomerSalesmanScopeFilter,
   customerAssignmentMatchesScope,
 } from "./customerSalesmanAssignment.js";
-import { isSoyebProfile } from "./mutualSalesmanGroups.js";
 import { profileHasCompanyWideSalesScope } from "./salesScopeAccess.js";
 
 const SEARCH_SELECT = "customer_code,customer_name,current_salesman_code,previous_salesman_code,latest_transaction_date,is_active";
@@ -96,7 +95,7 @@ export async function resolveCustomerLookupScope(admin, user, resolveFullScope) 
     role: profile.role,
     salesmanCode: profile.salesman_code,
     collectionOnlyMetadata: Boolean(metadata.collection_only),
-  }) || isSoyebProfile(profile);
+  });
 
   if (hasAllAccess) {
     return {

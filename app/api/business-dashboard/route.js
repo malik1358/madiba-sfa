@@ -356,10 +356,10 @@ export async function GET(request) {
     const viewer = buildBiViewerMeta(profile);
     const teamScoped = isBiTeamScopedViewer(profile);
     const salesmanCodes = teamScoped
-      ? [...new Set((scope.visibleSalesmanCodes || []).map((code) => String(code || "").trim().toUpperCase()).filter(Boolean))]
+      ? [...new Set((scope.reportingTeamSalesmanCodes || scope.visibleSalesmanCodes || []).map((code) => String(code || "").trim().toUpperCase()).filter(Boolean))]
       : null;
     const userIds = teamScoped
-      ? [...new Set((scope.visibleUserIds || []).map((id) => String(id || "").trim()).filter(Boolean))]
+      ? [...new Set((scope.reportingTeamUserIds || []).map((id) => String(id || "").trim()).filter(Boolean))]
       : null;
 
     const isToday = reportDate === getKsaDateString();

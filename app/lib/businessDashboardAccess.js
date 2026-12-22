@@ -53,7 +53,7 @@ export function applyBiSalesmanScope(filters, scope, profile = null) {
   }
 
   const visible = [...new Set(
-    (scope?.visibleSalesmanCodes || []).map(normalizeCode).filter(Boolean),
+    (scope?.reportingTeamSalesmanCodes || scope?.visibleSalesmanCodes || []).map(normalizeCode).filter(Boolean),
   )];
 
   if (visible.length === 0) {

@@ -56,7 +56,9 @@ function headValueMatchesLeader(headValue, leaderProfile) {
 
   const headLoose = looseIdentity(head);
   const leaderLooses = [...leaderKeys].map(looseIdentity).filter(Boolean);
-  if (headLoose && leaderLooses.includes(headLoose)) return true;
+  // Short consonant skeletons collide (ALI and ALA both become "L"), which
+  // would attach unrelated books under one salesman. Require a longer key.
+  if (headLoose.length >= 4 && leaderLooses.includes(headLoose)) return true;
 
   // Single-token heads: last-name (or sole-name) abbreviation only — not shared first names.
   if (headTokens.length === 1) {

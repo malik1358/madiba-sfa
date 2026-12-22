@@ -45,8 +45,8 @@ export const CACHE_TTL = {
 };
 
 function scopeCacheKey(userId) {
-  // v4: reporting-team members for incentive, KPI, and Visit Without Order.
-  return `scope:v4:${String(userId || "").trim()}`;
+  // v5: salesman scope is reporting team only; Soyeb is not company-wide.
+  return `scope:v5:${String(userId || "").trim()}`;
 }
 
 function customersCacheKey(
@@ -55,8 +55,8 @@ function customersCacheKey(
   includeInactive = false,
   { includeLatestNearVisit = false, includeVisitSchedule = false, reportingTeamOnly = false } = {},
 ) {
-  // v12: first-name tokens no longer expand a book to every matching salesman.
-  const prefix = enriched ? "customers:visible:enriched:v12" : "customers:visible:basic:v6";
+  // v13: field customer lists are reporting-team only.
+  const prefix = enriched ? "customers:visible:enriched:v13" : "customers:visible:basic:v7";
   const inactiveSuffix = includeInactive ? ":with-inactive" : "";
   const nearVisitSuffix = includeLatestNearVisit ? ":near-visit" : "";
   const scheduleSuffix = includeVisitSchedule ? ":visit-schedule" : "";
@@ -236,8 +236,8 @@ function collectionScopeCacheKey(userId) {
 }
 
 function myDaySnapshotCacheKey(userId, dateKey) {
-  // v7: Visit Without Order snapshots must not keep other salesmen's customers.
-  return `myday:v7:${String(userId || "").trim()}:${String(dateKey || "").trim()}`;
+  // v8: My Day and Visit Without Order snapshots drop other salesmen's customers.
+  return `myday:v8:${String(userId || "").trim()}:${String(dateKey || "").trim()}`;
 }
 
 function pendingOrdersCacheKey(userId, scope) {

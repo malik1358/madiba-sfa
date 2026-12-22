@@ -267,6 +267,10 @@ test("catalogue customer search reuses scoped code/name suggestions and explicit
   assert.match(component, /onPointerDown=\{\(\) => \{/);
   assert.match(component, /id="catalogue-customer"/);
   assert.match(component, /Selected customer:/);
+  assert.match(component, /GenerateOrderLinkButton/);
+  assert.match(component, /labelKey="sendCatalogue"/);
+  assert.match(component, /selectedCustomer\.customer_code/);
+  assert.match(page, /showOrderLink=\{!catalogueMode\}/);
   assert.match(page, /normalizeCode\(customer\.customer_code\) === wanted/);
   assert.match(component, /Clear customer/);
   assert.match(component, /No matching customers/);

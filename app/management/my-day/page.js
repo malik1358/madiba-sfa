@@ -16,6 +16,7 @@ import { translate, useAppLanguage } from "../../lib/appLanguage";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
+import GenerateOrderLinkButton from "../../components/GenerateOrderLinkButton";
 import ExportableTable from "../../components/ExportableTable";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
 import { detectTable } from "../../lib/schemaGuards";
@@ -156,6 +157,7 @@ const PAGE_TEXT = {
     ar: "يُعرض مجموعة التواريخ السابقة واليوم وغدًا فقط. التواريخ الأبعد مخفية.",
   },
   createOrder: { en: "Create Order", ar: "إنشاء طلب" },
+  sendCatalogueLink: { en: "Send catalogue link", ar: "إرسال رابط الكتالوج" },
   noPlannedVisits: { en: "No planned visits for past dates, today, or tomorrow.", ar: "لا توجد زيارات مجدولة للأيام السابقة أو اليوم أو غدًا." },
   pastScheduledVisits: { en: "Past dates", ar: "التواريخ السابقة" },
   calendarDate: { en: "Date", ar: "التاريخ" },
@@ -2653,6 +2655,12 @@ export default function MyDayPage({ mode = "default" } = {}) {
                                 >
                                   {t("createOrder")}
                                 </Link>
+                                <GenerateOrderLinkButton
+                                  customerCode={row.customer_code}
+                                  customerName={row.customer_name || ""}
+                                  language={language}
+                                  labelKey="sendCatalogue"
+                                />
                                 <button
                                   type="button"
                                   className="moduleInlineButton moduleActionButton"
@@ -2839,6 +2847,13 @@ export default function MyDayPage({ mode = "default" } = {}) {
                           {t("openAudit")}
                         </Link>
                         {row.is_prospect ? (
+                        <>
+                        <GenerateOrderLinkButton
+                          customerCode={row.customer_code}
+                          customerName={row.customer_name || ""}
+                          language={language}
+                          labelKey="sendCatalogue"
+                        />
                         <button
                           type="button"
                           className="moduleInlineButton moduleActionButton"
@@ -2847,6 +2862,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
                         >
                           {foreclosingLeadCode === row.customer_code ? t("foreclosingLead") : t("forecloseLead")}
                         </button>
+                        </>
                         ) : (
                         <button
                           type="button"

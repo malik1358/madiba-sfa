@@ -190,6 +190,16 @@ async function assertExistingItem(admin, rawCode) {
 }
 
 export const MAX_DRIVE_PHOTO_BYTES = 25 * 1024 * 1024;
+/** Longest side stored and served. Matches the WhatsApp share card width. */
+export const CATALOGUE_PHOTO_MAX_PX = 1080;
+export const CATALOGUE_PHOTO_JPEG_QUALITY = 70;
+
+function catalogueJpeg(image) {
+  return image.rotate().resize(CATALOGUE_PHOTO_MAX_PX, CATALOGUE_PHOTO_MAX_PX, {
+    fit: "inside",
+    withoutEnlargement: true,
+  }).jpeg({ quality: CATALOGUE_PHOTO_JPEG_QUALITY, mozjpeg: true });
+}
 
 export async function prepareCataloguePhotoBuffer(buffer, { maxBytes = MAX_PRODUCT_PHOTO_BYTES } = {}) {
   if (!buffer?.length || buffer.length > maxBytes) {
@@ -206,10 +216,25 @@ export async function prepareCataloguePhotoBuffer(buffer, { maxBytes = MAX_PRODU
   }
   if (!["jpeg", "png", "webp"].includes(metadata.format)) fail("Only JPEG, PNG, and WebP photos are supported.");
   try {
-    return await image.rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 85 }).toBuffer();
+    return await catalogueJpeg(image).toBuffer();
   } catch {
     fail("This photo cannot be processed. Choose a valid JPEG, PNG, or WebP image.");
+  }
+}
+
+/** Re-encode an already stored catalogue JPEG when it is larger than the current download size. */
+export async function shrinkCataloguePhotoForDelivery(bytes) {
+  const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
+  if (!source.length) return source;
+  try {
+    const image = sharp(source, { limitInputPixels: 25000000, animated: false });
+    const metadata = await image.metadata();
+    const longest = Math.max(Number(metadata.width) || 0, Number(metadata.height) || 0);
+    if (metadata.format === "jpeg" && longest > 0 && longest <= CATALOGUE_PHOTO_MAX_PX) return source;
+    const shrunk = await catalogueJpeg(image).toBuffer();
+    return shrunk.length && shrunk.length < source.length ? shrunk : source;
+  } catch {
+    return source;
   }
 }
 
@@ -315,7 +340,7 @@ export async function readCataloguePhoto(admin, id) {
   const ref = attachmentObjectRef(photo);
   if (!ref) fail("Photo not found.", 404);
   const bytes = await getObject(admin, { key: ref.key, provider: ref.provider });
-  return { bytes: Buffer.from(bytes), contentType: "image/jpeg" };
+  return { bytes: await shrinkCataloguePhotoForDelivery(bytes), contentType: "image/jpeg" };
 }
 
 export async function deleteCataloguePhoto(admin, id) {

@@ -1,13 +1,18 @@
 import { listCacheKeys, readCacheEntry, removeCacheEntry, writeCacheEntry } from "./localDataStore.js";
 
 export const CATALOGUE_OFFLINE_KEY = "product-catalogue-offline-v1";
-export const CATALOGUE_PHOTO_PREFIX = "product-catalogue-photo-v1:";
+export const CATALOGUE_PHOTO_PREFIX = "product-catalogue-photo-v2:";
+export const CATALOGUE_PHOTO_LEGACY_PREFIX = "product-catalogue-photo-v1:";
 export const CATALOGUE_PHOTO_WRITE_TIMEOUT_MS = 20000;
 
 const SHEET_WARNING = /google sheet packing unavailable/i;
 
 export function cataloguePhotoCacheKey(photoId) {
   return `${CATALOGUE_PHOTO_PREFIX}${String(photoId || "").trim()}`;
+}
+
+export function cataloguePhotoLegacyCacheKey(photoId) {
+  return `${CATALOGUE_PHOTO_LEGACY_PREFIX}${String(photoId || "").trim()}`;
 }
 
 export function catalogueMetaFromPayload(payload = {}) {
@@ -119,7 +124,9 @@ export function cataloguePhotoBlob(value) {
 }
 
 export async function readCataloguePhotoBlob(photoId, store = defaultStore()) {
-  return cataloguePhotoBlob(await store.read(cataloguePhotoCacheKey(photoId)));
+  const current = cataloguePhotoBlob(await store.read(cataloguePhotoCacheKey(photoId)));
+  if (current) return current;
+  return cataloguePhotoBlob(await store.read(cataloguePhotoLegacyCacheKey(photoId)));
 }
 
 export async function writeCataloguePhotoBlob(photoId, blob, store = defaultStore()) {
@@ -182,6 +189,7 @@ export async function syncCataloguePhotoBlobs({
   concurrency = 4,
 } = {}) {
   const wanted = cataloguePhotoIds(meta);
+  const wantedSet = new Set(wanted);
   const keys = await store.list(CATALOGUE_PHOTO_PREFIX);
   const storedIds = keys
     .map((key) => (String(key).startsWith(CATALOGUE_PHOTO_PREFIX) ? String(key).slice(CATALOGUE_PHOTO_PREFIX.length) : ""))
@@ -194,8 +202,19 @@ export async function syncCataloguePhotoBlobs({
     const body = cataloguePhotoBlob(downloaded);
     if (!body) return;
     await writeCataloguePhotoBlob(id, body, store);
+    await store.remove(cataloguePhotoLegacyCacheKey(id));
     stored += 1;
     onStored?.(id, body, stored, missing.length);
   });
+  const legacyKeys = await store.list(CATALOGUE_PHOTO_LEGACY_PREFIX);
+  await Promise.all(legacyKeys.map(async (key) => {
+    const id = String(key).startsWith(CATALOGUE_PHOTO_LEGACY_PREFIX)
+      ? String(key).slice(CATALOGUE_PHOTO_LEGACY_PREFIX.length)
+      : "";
+    if (!id) return;
+    if (!wantedSet.has(id) || storedIds.includes(id) || await store.read(cataloguePhotoCacheKey(id))) {
+      await store.remove(key);
+    }
+  }));
   return { missing: missing.length, removed: stale.length, stored };
 }

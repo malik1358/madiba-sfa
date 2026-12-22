@@ -106,11 +106,17 @@ export async function GET(request) {
           includeCollectors: scope.hasAllAccess,
         }),
       scope.canSelectSalesman
-        ? listIncentiveSalesmen(admin, { month }).then((options) => (
-          scope.hasAllAccess
-            ? options
-            : filterIncentiveSalesmanOptions(options, scope.allowedCodes)
-        ))
+        ? listIncentiveSalesmen(admin, { month }).then((options) => {
+          if (scope.hasAllAccess) return options;
+          const filtered = filterIncentiveSalesmanOptions(options, scope.allowedCodes);
+          if (filtered.length) return filtered;
+          return (salesScope?.reportingTeamMembers || [])
+            .filter((member) => scope.allowedCodes.includes(normalizeReportSalesmanCode(member?.salesman_code)))
+            .map((member) => ({
+              salesman_code: normalizeReportSalesmanCode(member.salesman_code),
+              salesman_name: member.salesman_name || member.salesman_code,
+            }));
+        })
         : Promise.resolve([]),
       scope.hasAllAccess && scope.canSelectSalesman
         ? listIncentiveCollectorProfiles(admin)

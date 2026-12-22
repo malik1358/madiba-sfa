@@ -231,7 +231,7 @@ export async function GET(request) {
       viewerUserId: user.id,
       promoterProfiles: profiles.filter((candidate) => isPromoter(candidate.role)),
       authUsers,
-      visibleSalesmanCodes: salesScope.visibleSalesmanCodes || [],
+      visibleSalesmanCodes: salesScope.reportingTeamSalesmanCodes || salesScope.visibleSalesmanCodes || [],
     });
     const promoterOptions = promoterProfiles.map((candidate) => ({
       userId: candidate.id,

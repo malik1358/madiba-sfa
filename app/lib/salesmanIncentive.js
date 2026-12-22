@@ -137,9 +137,10 @@ export function collectIncentiveTeamCodes(salesScope, profile) {
     codes.push(normalized);
   };
 
+  // Fail closed: without the reporting-team list, a salesman sees only himself.
   const teamMembers = Array.isArray(salesScope?.reportingTeamMembers)
     ? salesScope.reportingTeamMembers
-    : (salesScope?.visibleMembers || []);
+    : [];
   teamMembers.forEach((member) => {
     push(member?.salesman_code, member?.role);
   });

@@ -103,7 +103,18 @@ export async function GET(request) {
       return NextResponse.json({ success: false, error: "Invalid login session" }, { status: 401 });
     }
 
-    const scope = await resolveSalesScopeForUserId(admin, user.id);
+    const resolvedScope = await resolveSalesScopeForUserId(admin, user.id);
+    const managementViewer = ["admin", "report-user", "manager", "invoice-maker"].includes(
+      String(resolvedScope.role || "").trim().toLowerCase().replace(/_/g, "-"),
+    );
+    const scope = managementViewer
+      ? resolvedScope
+      : {
+        ...resolvedScope,
+        hasAllAccess: false,
+        visibleSalesmanCodes: resolvedScope.reportingTeamSalesmanCodes || [],
+        visibleMembers: resolvedScope.reportingTeamMembers || [],
+      };
     if (isCollectionOnlyAccess({ role: scope.role, salesmanCode: scope.currentSalesmanCode })) {
       return NextResponse.json({ success: false, error: "Sales invoices are not available for collectors." }, { status: 403 });
     }

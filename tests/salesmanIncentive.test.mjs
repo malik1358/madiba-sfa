@@ -809,7 +809,7 @@ test("salesman incentive scope ignores mutual peers and bosses", () => {
 
 test("solo salesman incentive scope stays on own code only", () => {
   const ali = { id: "ali", role: "salesman", salesman_code: "ALI", salesman_name: "Ali" };
-  const salesScope = { visibleMembers: [ali] };
+  const salesScope = { visibleMembers: [ali], reportingTeamMembers: [ali] };
   const scope = resolveIncentiveViewerScope({ profile: ali, salesScope });
   assert.equal(scope.canSelectSalesman, false);
   assert.deepEqual(scope.salesmanCodes, ["ALI"]);

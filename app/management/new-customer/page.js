@@ -453,7 +453,7 @@ export default function NewCustomerPage() {
             : `${prospectsCheck.reason}. Create the prospects table to enable prospect registration.`
         );
 
-        const salesmanRows = (Array.isArray(scope.visibleMembers) ? scope.visibleMembers : [])
+        const salesmanRows = (Array.isArray(scope.reportingTeamMembers) ? scope.reportingTeamMembers : [])
           .filter((member) => ["salesman", "manager", "admin", "report-user", "report_user"].includes(String(member.role || "").toLowerCase()))
           .map((member) => ({
             id: member.id,

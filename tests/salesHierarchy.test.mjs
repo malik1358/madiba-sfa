@@ -43,6 +43,14 @@ test("headSalesmanMetadataMatchesLeader matches code and name variants", () => {
   }, nabil), false);
 });
 
+test("short loose names do not attach another salesman as a subordinate", () => {
+  const ali = { id: "ali", salesman_code: "ALI", salesman_name: "Ali" };
+  assert.equal(headSalesmanMetadataMatchesLeader({
+    head_salesman_code: "ALA",
+    head_salesman_name: "Ala",
+  }, ali), false);
+});
+
 test("resolveSubordinateUserIds does not pull Zia when his head is Asrar Ahmed", () => {
   const nabil = { id: "nabil", salesman_code: "AHMED NABIL", salesman_name: "Ahmed Nabil" };
   const profiles = [

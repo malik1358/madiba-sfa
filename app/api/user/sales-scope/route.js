@@ -9,7 +9,6 @@ import {
   authSalesmanCodeCandidates,
   expandMutualGroupScopeIdentities,
   fuzzyMatchedProfileCodes,
-  isSoyebProfile,
   mergeMutualGroupProfiles,
   salesmanScopeSearchIdentities,
 } from "../../../lib/mutualSalesmanGroups.js";
@@ -97,7 +96,8 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     salesmanCode: currentProfile.salesman_code,
     collectionOnlyMetadata: Boolean(currentMetadata.collection_only),
   });
-  const hasAllAccess = companyWideSalesScope || isSoyebProfile(currentProfile);
+  // A salesman, including a team head, sees only himself and people below him.
+  const hasAllAccess = companyWideSalesScope;
   // Old Pending Orders: company-wide roles only — not Soyeb's special sales flag,
   // and not mutual/shared-book peers. Self + reporting chain above/below.
   const pendingOrdersHasAllAccess = companyWideSalesScope;

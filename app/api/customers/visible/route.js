@@ -175,7 +175,9 @@ async function resolveScopeForUser(admin, user, { reportingTeamOnly = false } = 
 
   const shareRows = await loadShareRowsForScope(admin, allProfiles);
   const shareOptions = shareRows == null ? {} : { shareRows };
-  const reportingTeamOnlyActive = Boolean(reportingTeamOnly) && !managementRole && !isInvoiceMakerRole(role);
+  // Field users see only their reporting team. Mutual and shared books stay off
+  // customer lists that would otherwise name another salesman.
+  const reportingTeamOnlyActive = !managementRole && !isInvoiceMakerRole(role) && !isProductPromoterRole(role);
   const reportingTeamMembers = managementRole
     ? scopedProfiles
     : scopedProfiles.filter((profile) => profile.id === currentProfile.id || subordinateIds.has(profile.id));

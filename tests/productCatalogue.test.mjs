@@ -15,7 +15,8 @@ import {
 import { buildCatalogueShareFiles } from "../app/lib/catalogueShareCanvas.js";
 import {
   deleteCataloguePhoto, loadCatalogueDetails as loadDetails, loadCatalogueSheetPacking,
-  prepareCataloguePhoto, readCataloguePhoto, requireCatalogueAccess, uploadCataloguePhoto,
+  CATALOGUE_PHOTO_MAX_PX, prepareCataloguePhoto, readCataloguePhoto, requireCatalogueAccess,
+  shrinkCataloguePhotoForDelivery, uploadCataloguePhoto,
 } from "../app/lib/productCatalogueServer.js";
 import { buildModuleAccess, listAccessibleNavGroups, localizedModuleLabel } from "../app/lib/moduleAccess.js";
 import { multiSelectMatches } from "../app/lib/multiSelect.js";
@@ -450,8 +451,18 @@ test("image processing validates actual bytes, rejects oversized/SVG files and s
   const jpeg = await prepareCataloguePhoto(new File([png], "photo.png", { type: "text/plain" }));
   const metadata = await sharp(jpeg).metadata();
   assert.equal(metadata.format, "jpeg");
-  assert.equal(metadata.width, 1600);
+  assert.equal(metadata.width, CATALOGUE_PHOTO_MAX_PX);
   assert.equal(metadata.exif, undefined);
+  const previousRaw = Buffer.alloc(1600 * 1200 * 3);
+  for (let i = 0; i < previousRaw.length; i += 1) previousRaw[i] = (i * 17) % 256;
+  const previous = await sharp(previousRaw, { raw: { width: 1600, height: 1200, channels: 3 } })
+    .jpeg({ quality: 85 }).toBuffer();
+  const shrunk = await shrinkCataloguePhotoForDelivery(previous);
+  const shrunkMeta = await sharp(shrunk).metadata();
+  assert.equal(shrunkMeta.width, CATALOGUE_PHOTO_MAX_PX);
+  assert.equal(shrunk.length < previous.length, true);
+  const alreadySmall = await prepareCataloguePhoto(new File([png], "photo.png", { type: "text/plain" }));
+  assert.equal((await shrinkCataloguePhotoForDelivery(alreadySmall)).equals(alreadySmall), true);
   await assert.rejects(prepareCataloguePhoto({ size: MAX_PRODUCT_PHOTO_BYTES + 1, arrayBuffer() {} }), { status: 400 });
   await assert.rejects(prepareCataloguePhoto(new File(["bad"], "fake.jpg")), /cannot be read/);
   await assert.rejects(prepareCataloguePhoto(new File(['<svg width="10" height="10"></svg>'], "image.svg")), /Only JPEG/);
@@ -822,8 +833,13 @@ test("catalogue photo download returns the stored JPEG to signed-in catalogue us
   const admin = mockAdmin(tables);
   const png = await sharp({ create: { width: 12, height: 8, channels: 3, background: "green" } }).png().toBuffer();
   const uploaded = await uploadCataloguePhoto(admin, { id: "user" }, "A123", new File([png], "photo.png"));
+  const storedKey = [...admin.files.keys()][0];
+  admin.files.set(storedKey, await sharp({ create: { width: 1600, height: 900, channels: 3, background: "green" } })
+    .jpeg({ quality: 85 }).toBuffer());
   const photo = await readCataloguePhoto(admin, uploaded.id);
-  assert.equal((await sharp(photo.bytes).metadata()).format, "jpeg");
+  const downloaded = await sharp(photo.bytes).metadata();
+  assert.equal(downloaded.format, "jpeg");
+  assert.equal(downloaded.width, CATALOGUE_PHOTO_MAX_PX);
   tables.profiles = [{ id: "user", role: "salesman", is_active: true }];
   const routes = routeHarness(admin);
   const image = await routes.GET(new Request(`http://localhost/api/product-catalogue?photoId=${uploaded.id}`, {

@@ -22,9 +22,14 @@ import {
   buildCollectorVisitPlanEmail,
   collectionAmountSince,
   collectorDayFingerprint,
+  collectorPlanActualDateList,
   collectorScreenVisitDate,
   collectorVisitBranch,
   compareCollectorPlanVisits,
+  formatCollectorFarDistance,
+  formatCollectorOutcome,
+  formatCollectorVisitClock,
+  resolveCollectorPlanActualScreenDate,
   cycleNeedsRebuild,
   nextCollectorVisitDate,
   over60FromBuckets,
@@ -568,9 +573,9 @@ async function loadCollectorUserIds(admin) {
   return new Set((data || []).map((row) => row.id).filter(Boolean));
 }
 
-async function loadCollectorDayVisits(admin, reportDate, masters) {
+async function loadCollectorDayVisits(admin, reportDate, masters, knownCollectorIds = null) {
   const { startIso, endIso } = ksaDayBounds(reportDate);
-  const collectorIds = await loadCollectorUserIds(admin);
+  const collectorIds = knownCollectorIds || await loadCollectorUserIds(admin);
   const rows = await selectPages(() => admin
     .from("collection_visits")
     .select("customer_code, saved_at, latitude, longitude, amount_received, visit_outcome, created_by")
@@ -731,4 +736,122 @@ export async function runCollectorVisitPlanActualEmail(admin, {
     });
   }
   return { ...summary, emailed: true, to: recipients };
+}
+
+function collectedAmount(rows) {
+  return Math.round((rows || []).reduce((sum, row) => sum + (Number(row?.amount) || 0), 0) * 100) / 100;
+}
+
+function slimActualVisit(stop) {
+  return {
+    code: stop.code || "",
+    name: stop.name || "",
+    area: stop.area || stop.city || "",
+    total: Number(stop.total) || 0,
+    over90: Number(stop.over90) || 0,
+    lastVisit: stop.lastVisit || "",
+    savedAt: stop.savedAt || "",
+    time: formatCollectorVisitClock(stop.savedAt),
+    outcome: formatCollectorOutcome(stop.outcome),
+    amount: Number(stop.amount) || 0,
+    distance: formatCollectorFarDistance(stop),
+    planned: Boolean(stop.planned),
+  };
+}
+
+function dayStatus(date, today) {
+  if (date < today) return "past";
+  if (date === today) return "today";
+  return "upcoming";
+}
+
+/**
+ * Day-by-day plan versus collector visits for the plan screen.
+ * Does not send mail and does not write the sent-day store or the email claim.
+ */
+export async function loadCollectorPlanActualView(admin, { now = new Date(), reportDate = "" } = {}) {
+  const today = getKsaDateString(now);
+  const [sent, cycle, masters, collectorIds] = await Promise.all([
+    readSetting(admin, COLLECTOR_VISIT_PLAN_SENT_DAYS_KEY),
+    readSetting(admin, COLLECTOR_VISIT_PLAN_CYCLE_KEY),
+    loadCustomers(admin),
+    loadCollectorUserIds(admin),
+  ]);
+  const sentDates = Object.keys(sent?.days || {});
+  const weekDates = (cycle?.days || []).map((day) => day.date);
+  const dates = collectorPlanActualDateList({ sentDates, weekDates });
+  const selected = resolveCollectorPlanActualScreenDate(dates, reportDate, today);
+  const needsWeek = dates.some((date) => date > today && !Array.isArray(sent?.days?.[date]?.stops));
+  const weekPlan = needsWeek
+    ? await loadCollectorVisitPlanView(admin, { now, visitDate: collectorScreenVisitDate(now) })
+    : null;
+
+  const days = [];
+  let detail = null;
+  for (const date of dates) {
+    const stored = sent?.days?.[date];
+    let planned;
+    if (stored && Array.isArray(stored.stops)) {
+      planned = {
+        source: "sent",
+        area: stored.area || "",
+        zone: stored.zone ?? null,
+        stops: stored.stops,
+      };
+    } else if (date > today) {
+      const day = (weekPlan?.week || []).find((entry) => entry.date === date);
+      planned = {
+        source: "week",
+        area: day?.area || "",
+        zone: day?.zone ?? null,
+        stops: day?.stops || [],
+      };
+    } else {
+      planned = await loadPlannedCollectorDay(admin, date, now);
+    }
+    const status = dayStatus(date, today);
+    const actual = status === "upcoming"
+      ? { visits: [] }
+      : await loadCollectorDayVisits(admin, date, masters, collectorIds);
+    const compared = compareCollectorPlanVisits(planned.stops, actual.visits);
+    const pending = status === "past" ? [] : compared.missed;
+    const missed = status === "past" ? compared.missed : [];
+    const collected = collectedAmount(compared.visited) + collectedAmount(compared.unplanned);
+    days.push({
+      date,
+      area: planned.area,
+      zone: planned.zone,
+      source: planned.source,
+      status,
+      planned: compared.visited.length + compared.missed.length,
+      visited: compared.visited.length,
+      missed: missed.length,
+      pending: pending.length,
+      unplanned: compared.unplanned.length,
+      far: compared.far.length,
+      collected: Math.round(collected * 100) / 100,
+    });
+    if (date === selected) {
+      detail = {
+        date,
+        area: planned.area,
+        zone: planned.zone,
+        source: planned.source,
+        status,
+        visited: compared.visited.map(slimActualVisit),
+        missed: missed.map(slimActualVisit),
+        pending: pending.map(slimActualVisit),
+        unplanned: compared.unplanned.map(slimActualVisit),
+        far: compared.far.map(slimActualVisit),
+      };
+    }
+  }
+
+  return {
+    success: true,
+    today,
+    reportDate: selected,
+    days,
+    detail,
+  };
 }

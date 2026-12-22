@@ -565,6 +565,27 @@ export function resolveCollectorPlanActualRun(now = new Date()) {
   return { send: true, reportDate, reason: "" };
 }
 
+/** Working days that can be opened on the plan-vs-visits screen. */
+export function collectorPlanActualDateList({ sentDates = [], weekDates = [] } = {}) {
+  const dates = new Set();
+  [...sentDates, ...weekDates].forEach((value) => {
+    const date = String(value || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && isKsaOrderDay(date)) dates.add(date);
+  });
+  return [...dates].sort();
+}
+
+/** Requested day if it is on the list, otherwise today, otherwise the latest day already reached. */
+export function resolveCollectorPlanActualScreenDate(dates, requested, today) {
+  const list = Array.isArray(dates) ? dates : [];
+  const wanted = String(requested || "").slice(0, 10);
+  if (list.includes(wanted)) return wanted;
+  const day = String(today || "").slice(0, 10);
+  if (list.includes(day)) return day;
+  const reached = list.filter((date) => date <= day);
+  return reached[reached.length - 1] || list[0] || "";
+}
+
 export function rememberCollectorPlanSentDay(store, entry) {
   const date = String(entry?.date || "").slice(0, 10);
   const days = { ...(store?.days && typeof store.days === "object" ? store.days : {}) };
@@ -680,7 +701,7 @@ export function compareCollectorPlanVisits(plannedStops, actualVisits) {
   return { visited, missed, unplanned, far: farVisits };
 }
 
-function formatFarDistance(stop) {
+export function formatCollectorFarDistance(stop) {
   if (stop?.atStore) return "MADIBA store";
   const km = visitDistanceKm(stop);
   if (km == null || km < 0) return "—";
@@ -1023,7 +1044,7 @@ export function formatCollectorOutcome(value) {
   return key.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function formatKsaClock(iso) {
+export function formatCollectorVisitClock(iso) {
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return "—";
   const parts = getKsaDateTimeParts(new Date(parsed));
@@ -1084,7 +1105,7 @@ export function buildCollectorPlanActualEmail({
     stop.area || stop.city || "",
     money(stop.total),
     money(stop.over90),
-    formatKsaClock(stop.savedAt),
+    formatCollectorVisitClock(stop.savedAt),
     formatCollectorOutcome(stop.outcome),
     money(stop.amount),
   ]));
@@ -1100,7 +1121,7 @@ export function buildCollectorPlanActualEmail({
     stop.code,
     stop.name || "",
     stop.area || stop.city || "",
-    formatKsaClock(stop.savedAt),
+    formatCollectorVisitClock(stop.savedAt),
     formatCollectorOutcome(stop.outcome),
     money(stop.amount),
   ]));
@@ -1108,8 +1129,8 @@ export function buildCollectorPlanActualEmail({
     stop.code,
     stop.name || "",
     stop.area || stop.city || "",
-    formatFarDistance(stop),
-    formatKsaClock(stop.savedAt),
+    formatCollectorFarDistance(stop),
+    formatCollectorVisitClock(stop.savedAt),
     formatCollectorOutcome(stop.outcome),
     money(stop.amount),
     stop.planned ? "Yes" : "No",
@@ -1204,13 +1225,13 @@ export function buildCollectorPlanActualEmail({
     "Far visits are listed separately and are not counted.",
     sourceLine,
     "Planned and visited:",
-    visitedRows.length ? (visited || []).map((stop) => line(stop, `${formatKsaClock(stop.savedAt)} ${formatCollectorOutcome(stop.outcome)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
+    visitedRows.length ? (visited || []).map((stop) => line(stop, `${formatCollectorVisitClock(stop.savedAt)} ${formatCollectorOutcome(stop.outcome)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
     "Missed:",
     missedRows.length ? (missed || []).map((stop) => line(stop, `outstanding SAR ${money(stop.total)}`)).join("\n") : "None.",
     "Visited without a plan:",
-    extraRows.length ? (unplanned || []).map((stop) => line(stop, `${formatKsaClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
+    extraRows.length ? (unplanned || []).map((stop) => line(stop, `${formatCollectorVisitClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
     "Far visits (not counted):",
-    farRows.length ? (far || []).map((stop) => line(stop, `${formatFarDistance(stop)} ${formatKsaClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
+    farRows.length ? (far || []).map((stop) => line(stop, `${formatCollectorFarDistance(stop)} ${formatCollectorVisitClock(stop.savedAt)} SAR ${money(stop.amount)}`)).join("\n") : "None.",
   ].join("\n\n");
   return { subject, html, text, plannedCount };
 }

@@ -12,7 +12,9 @@ import {
   compareCollectorPlanVisits,
   collectorPayChanceScore,
   collectorVisitBranch,
+  collectorPlanActualDateList,
   collectorScreenVisitDate,
+  resolveCollectorPlanActualScreenDate,
   compareCollectorStops,
   cycleNeedsRebuild,
   invoiceOverdueDays,
@@ -644,4 +646,15 @@ test("sent plan days keep the first send and drop the oldest", () => {
   assert.equal(store.days["2026-12-01"], undefined);
   assert.equal(Object.keys(store.days).length, 24);
   assert.equal(store.days["2026-12-25"].stops[0].code, "C25");
+});
+
+test("plan vs visits screen lists working days and opens on the requested day", () => {
+  const dates = collectorPlanActualDateList({
+    sentDates: ["2026-12-17", "2026-12-18", "bad"],
+    weekDates: ["2026-12-22", "2026-12-23", "2026-12-18"],
+  });
+  assert.deepEqual(dates, ["2026-12-17", "2026-12-22", "2026-12-23"]);
+  assert.equal(resolveCollectorPlanActualScreenDate(dates, "2026-12-23", "2026-12-22"), "2026-12-23");
+  assert.equal(resolveCollectorPlanActualScreenDate(dates, "", "2026-12-22"), "2026-12-22");
+  assert.equal(resolveCollectorPlanActualScreenDate(dates, "2026-12-18", "2026-12-19"), "2026-12-17");
 });

@@ -121,8 +121,8 @@ export function resolveIncentiveRates(asOfDate = "") {
 
 /**
  * Salesman codes a non-admin viewer may see on Salesman Incentive.
- * Uses the same sales-scope members as Performance (self, reporting-chain
- * subordinates, and mutual/shared peers). Collectors are excluded.
+ * Self plus reporting-chain subordinates only. Mutual peers, shared-book
+ * owners, and people above the viewer are excluded. Collectors are excluded.
  */
 export function collectIncentiveTeamCodes(salesScope, profile) {
   const seen = new Set();
@@ -137,7 +137,10 @@ export function collectIncentiveTeamCodes(salesScope, profile) {
     codes.push(normalized);
   };
 
-  (salesScope?.visibleMembers || []).forEach((member) => {
+  const teamMembers = Array.isArray(salesScope?.reportingTeamMembers)
+    ? salesScope.reportingTeamMembers
+    : (salesScope?.visibleMembers || []);
+  teamMembers.forEach((member) => {
     push(member?.salesman_code, member?.role);
   });
   push(profile?.salesman_code, profile?.role);
@@ -149,7 +152,7 @@ export function collectIncentiveTeamCodes(salesScope, profile) {
 /**
  * Who the caller may load on `/api/salesman-incentive`.
  * Admin / manager / invoice-maker: company-wide (empty salesmanCodes = all).
- * Team heads (e.g. Soyeb): every code in their sales scope.
+ * Team heads (e.g. Soyeb): self and reporting-chain subordinates only.
  * Other salesmen: own code only.
  */
 export function resolveIncentiveViewerScope({ profile, salesScope, requestedCode, requestedCodes } = {}) {
@@ -224,7 +227,7 @@ export function mergeIncentivePeopleOptions(salesmen = [], collectors = []) {
 /** Filter the company salesman dropdown down to the viewer's allowed codes. */
 export function filterIncentiveSalesmanOptions(options, allowedCodes) {
   const allowed = new Set((allowedCodes || []).map(normalizeReportSalesmanCode).filter(Boolean));
-  if (!allowed.size) return Array.isArray(options) ? options : [];
+  if (!allowed.size) return [];
   return (options || []).filter((option) => allowed.has(normalizeReportSalesmanCode(option?.salesman_code)));
 }
 
@@ -1126,5 +1129,45 @@ export function buildSalesmanIncentiveReport({
     collectors: collectorPeople,
     collectorRows: collectorDetail,
     collectorTotals: roundCollectorSummary(collectorTotals),
+  };
+}
+
+/**
+ * Drop any salesman outside the viewer's team and rebuild totals.
+ * Management callers pass no allowed codes and keep the company report.
+ */
+export function restrictIncentiveReportToCodes(report, allowedCodes) {
+  if (!report || !Array.isArray(allowedCodes) || !allowedCodes.length) return report;
+  const allowed = new Set(allowedCodes.map((code) => normalizeReportSalesmanCode(code)).filter(Boolean));
+  const salesmen = (report.salesmen || []).filter((row) => allowed.has(normalizeReportSalesmanCode(row?.salesman_code)));
+  const rows = (report.rows || []).filter((row) => allowed.has(normalizeReportSalesmanCode(row?.salesman_code)));
+  const totals = salesmen.reduce((carry, summary) => {
+    carry.collected_amount += Number(summary.collected_amount || 0);
+    carry.cash_base += Number(summary.cash_base || 0);
+    carry.office_base += Number(summary.office_base || 0);
+    carry.electronics_base += Number(summary.electronics_base || 0);
+    carry.other_base += Number(summary.other_base || 0);
+    carry.base += Number(summary.base || 0);
+    carry.collection_incentive += Number(summary.collection_incentive || 0);
+    carry.current_month_sales += Number(summary.current_month_sales || 0);
+    carry.peak_month_sales += Number(summary.peak_month_sales || 0);
+    carry.sales_delta += Number(summary.sales_delta || 0);
+    carry.growth_incentive += Number(summary.growth_incentive || 0);
+    carry.receipt_count += Number(summary.receipt_count || 0);
+    INCENTIVE_TIER_KEYS.forEach((key) => {
+      carry.tier_base[key] += Number(summary.tier_base?.[key] || 0);
+      carry.tier_incentive[key] += Number(summary.tier_incentive?.[key] || 0);
+    });
+    return carry;
+  }, emptySalesmanSummary());
+
+  return {
+    ...report,
+    salesmen,
+    rows,
+    totals: roundSummary(totals),
+    collectors: [],
+    collectorRows: [],
+    collectorTotals: roundCollectorSummary(emptyCollectorSummary()),
   };
 }

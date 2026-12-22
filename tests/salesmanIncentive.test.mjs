@@ -733,6 +733,14 @@ test("team head incentive scope includes subordinates and rejects outsiders", ()
       soyeb,
       { id: "nabil", role: "salesman", salesman_code: "NABIL", salesman_name: "Nabil" },
       { id: "belal", role: "salesman", salesman_code: "BELAL", salesman_name: "Belal" },
+      { id: "junaid", role: "salesman", salesman_code: "JUNAID", salesman_name: "Junaid" },
+      { id: "cl01", role: "collector", salesman_code: "CL01", salesman_name: "Collector" },
+      { id: "ecom", role: "salesman", salesman_code: "TRENDYOL", salesman_name: "TRENDYOL" },
+    ],
+    reportingTeamMembers: [
+      soyeb,
+      { id: "nabil", role: "salesman", salesman_code: "NABIL", salesman_name: "Nabil" },
+      { id: "belal", role: "salesman", salesman_code: "BELAL", salesman_name: "Belal" },
       { id: "cl01", role: "collector", salesman_code: "CL01", salesman_name: "Collector" },
       { id: "ecom", role: "salesman", salesman_code: "TRENDYOL", salesman_name: "TRENDYOL" },
     ],
@@ -764,6 +772,10 @@ test("team head incentive scope includes subordinates and rejects outsiders", ()
     /outside your team/i,
   );
   assert.throws(
+    () => resolveIncentiveViewerScope({ profile: soyeb, salesScope, requestedCode: "JUNAID" }),
+    /outside your team/i,
+  );
+  assert.throws(
     () => resolveIncentiveViewerScope({ profile: soyeb, salesScope, requestedCodes: ["NABIL", "ALI"] }),
     /outside your team/i,
   );
@@ -774,6 +786,25 @@ test("team head incentive scope includes subordinates and rejects outsiders", ()
     { salesman_code: "NABIL", salesman_name: "Nabil" },
   ], teamView.allowedCodes);
   assert.deepEqual(filtered.map((row) => row.salesman_code), ["SOYEB", "NABIL"]);
+});
+
+test("salesman incentive scope ignores mutual peers and bosses", () => {
+  const nabil = { id: "nabil", role: "salesman", salesman_code: "NABIL", salesman_name: "Nabil" };
+  const salesScope = {
+    visibleMembers: [
+      nabil,
+      { id: "soyeb", role: "salesman", salesman_code: "SOYEB", salesman_name: "Soyeb" },
+      { id: "junaid", role: "salesman", salesman_code: "JUNAID", salesman_name: "Junaid" },
+    ],
+    reportingTeamMembers: [nabil],
+  };
+  const scope = resolveIncentiveViewerScope({ profile: nabil, salesScope });
+  assert.equal(scope.canSelectSalesman, false);
+  assert.deepEqual(scope.salesmanCodes, ["NABIL"]);
+  assert.throws(
+    () => resolveIncentiveViewerScope({ profile: nabil, salesScope, requestedCode: "SOYEB" }),
+    /outside your team/i,
+  );
 });
 
 test("solo salesman incentive scope stays on own code only", () => {

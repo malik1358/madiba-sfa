@@ -5,6 +5,7 @@ import {
   mergeIncentivePeopleOptions,
   parseIncentiveMonth,
   resolveIncentiveViewerScope,
+  restrictIncentiveReportToCodes,
 } from "../../lib/salesmanIncentive.js";
 import { normalizeReportSalesmanCode } from "../../lib/salesmanReportIdentity.js";
 import {
@@ -75,8 +76,8 @@ export async function GET(request) {
     const wantsAll = requestedSalesmen.includes(ALL_SALESMEN_PARAM);
     const optionsOnly = url.searchParams.get("optionsOnly") === "1";
 
-    // Management roles keep company-wide access. Team heads (Soyeb and other
-    // reporting-chain bosses) use the same sales-scope members as Performance.
+    // Management roles keep company-wide access. Team heads see only themselves
+    // and reporting-chain subordinates — not peers, shared books, or bosses.
     let scope;
     try {
       const role = normalizeAccessRole(profile?.role);
@@ -116,6 +117,10 @@ export async function GET(request) {
         : Promise.resolve([]),
     ]);
 
+    const scopedReport = scope.hasAllAccess || skipReport
+      ? report
+      : restrictIncentiveReportToCodes(report, scope.allowedCodes);
+
     const collectorCodes = new Set((collectors || []).map((row) => row.salesman_code));
     const showCollectors = !skipReport && scope.hasAllAccess && (
       wantsAll || scope.salesmanCodes.some((code) => collectorCodes.has(normalizeReportSalesmanCode(code)))
@@ -123,7 +128,7 @@ export async function GET(request) {
 
     return Response.json({
       success: true,
-      ...report,
+      ...scopedReport,
       salesmanOptions: mergeIncentivePeopleOptions(salesmen, collectors),
       canViewAll: scope.canSelectSalesman,
       hasCompanyWideAccess: scope.hasAllAccess,

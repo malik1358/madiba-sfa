@@ -11,6 +11,7 @@ import {
   mergeMutualGroupProfiles,
   resolveMutualGroupCodes,
   resolveSharedBookProfiles,
+  salesmanScopeSearchIdentities,
   salesmanValueMatchesScope,
 } from "../app/lib/mutualSalesmanGroups.js";
 
@@ -49,6 +50,17 @@ test("resolveMutualGroupCodes includes team codes for Junaid", () => {
 test("resolveMutualGroupCodes returns empty list for unrelated salesmen", () => {
   const codes = resolveMutualGroupCodes(TEAM_PROFILES, TEAM_PROFILES[3]);
   assert.deepEqual(codes, []);
+});
+
+test("shared first names do not open another salesman's book", () => {
+  const nabil = { salesman_code: "AHMED NABIL", salesman_name: "Ahmed Nabil" };
+  const matchers = buildSalesmanScopeMatchers([nabil]);
+
+  assert.equal(salesmanValueMatchesScope("AHMED NABIL", matchers), true);
+  assert.equal(salesmanValueMatchesScope("NABIL", matchers), true);
+  assert.equal(salesmanValueMatchesScope("AHMED HADIA", matchers), false);
+  assert.equal(salesmanValueMatchesScope("AHMED", matchers), false);
+  assert.equal(salesmanScopeSearchIdentities(nabil).includes("AHMED"), false);
 });
 
 test("salesmanValueMatchesScope matches teammate invoice salesman names and codes", () => {

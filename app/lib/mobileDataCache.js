@@ -45,22 +45,23 @@ export const CACHE_TTL = {
 };
 
 function scopeCacheKey(userId) {
-  // v3: pending-orders reporting-chain fields on sales-scope payload
-  return `scope:v3:${String(userId || "").trim()}`;
+  // v4: reporting-team members for incentive, KPI, and Visit Without Order.
+  return `scope:v4:${String(userId || "").trim()}`;
 }
 
 function customersCacheKey(
   scope,
   enriched = false,
   includeInactive = false,
-  { includeLatestNearVisit = false, includeVisitSchedule = false } = {},
+  { includeLatestNearVisit = false, includeVisitSchedule = false, reportingTeamOnly = false } = {},
 ) {
-  // v11: drop empty enriched books cached after a failed My Day schedule refresh.
-  const prefix = enriched ? "customers:visible:enriched:v11" : "customers:visible:basic:v5";
+  // v12: first-name tokens no longer expand a book to every matching salesman.
+  const prefix = enriched ? "customers:visible:enriched:v12" : "customers:visible:basic:v6";
   const inactiveSuffix = includeInactive ? ":with-inactive" : "";
   const nearVisitSuffix = includeLatestNearVisit ? ":near-visit" : "";
   const scheduleSuffix = includeVisitSchedule ? ":visit-schedule" : "";
-  return `${prefix}${inactiveSuffix}${nearVisitSuffix}${scheduleSuffix}:${buildScopeHash(scope)}`;
+  const teamSuffix = reportingTeamOnly ? ":reporting-team" : "";
+  return `${prefix}${inactiveSuffix}${nearVisitSuffix}${scheduleSuffix}${teamSuffix}:${buildScopeHash(scope)}`;
 }
 
 function customerHistoryCacheKey(scope, customerCode, { fullHistory = false } = {}) {
@@ -235,8 +236,8 @@ function collectionScopeCacheKey(userId) {
 }
 
 function myDaySnapshotCacheKey(userId, dateKey) {
-  // v6: ignore empty My Day snapshots that wiped a salesman's book after a bad refresh.
-  return `myday:v6:${String(userId || "").trim()}:${String(dateKey || "").trim()}`;
+  // v7: Visit Without Order snapshots must not keep other salesmen's customers.
+  return `myday:v7:${String(userId || "").trim()}:${String(dateKey || "").trim()}`;
 }
 
 function pendingOrdersCacheKey(userId, scope) {
@@ -281,6 +282,7 @@ async function fetchVisibleCustomersNetwork(accessToken, {
   includeInactive = false,
   includeLatestNearVisit = false,
   includeVisitSchedule = false,
+  reportingTeamOnly = false,
 } = {}) {
   const params = new URLSearchParams();
   if (enriched) {
@@ -295,6 +297,9 @@ async function fetchVisibleCustomersNetwork(accessToken, {
   }
   if (includeVisitSchedule) {
     params.set("includeVisitSchedule", "1");
+  }
+  if (reportingTeamOnly) {
+    params.set("reportingTeamOnly", "1");
   }
   const query = params.toString() ? `?${params.toString()}` : "";
   const response = await fetch(`/api/customers/visible${query}`, {
@@ -463,10 +468,12 @@ export async function fetchVisibleCustomersCached(accessToken, scope, options = 
   const includeInactive = Boolean(options.includeInactive);
   const includeLatestNearVisit = Boolean(options.includeLatestNearVisit);
   const includeVisitSchedule = Boolean(options.includeVisitSchedule);
+  const reportingTeamOnly = Boolean(options.reportingTeamOnly);
   const ttlMs = enriched ? CACHE_TTL.customersEnrichedMs : CACHE_TTL.customersBasicMs;
   const cacheKey = customersCacheKey(scope, enriched, includeInactive, {
     includeLatestNearVisit,
     includeVisitSchedule,
+    reportingTeamOnly,
   });
   const prior = await readCacheEntry(cacheKey);
   const priorRows = visibleCustomerRowsFromCacheValue(prior?.value, enriched);
@@ -479,6 +486,7 @@ export async function fetchVisibleCustomersCached(accessToken, scope, options = 
       includeInactive,
       includeLatestNearVisit,
       includeVisitSchedule,
+      reportingTeamOnly,
     }),
     {
       onUpdate: options.onUpdate,

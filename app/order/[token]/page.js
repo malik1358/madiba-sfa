@@ -27,7 +27,7 @@ import {
   pricingRegionLabel,
   VALUE_DISCOUNT_SLABS,
 } from "../../lib/regionalPricing.js";
-import { orderRateInUnit } from "../../lib/masterUnitQty.js";
+import { cataloguePackingUnits, orderRateInUnit } from "../../lib/masterUnitQty.js";
 import { evaluateOrderSchemes } from "../../lib/orderSchemes.js";
 import styles from "./order.module.css";
 
@@ -746,9 +746,10 @@ export default function CustomerOrderLinkPage() {
                 .filter((slab) => slab.rate > 0);
               const discounted = priced.rate < item.price - 0.000001;
               const packingKnown = Boolean(String(item.packing || "").trim());
-              const unitLabel = (packingKnown && item.master_unit) || t("masterUnit");
-              const unitConv = packingKnown ? (Number(item.unit_conv) || 0) : 0;
-              const baseUnitLabel = item.base_unit || t("baseUnit");
+              const packedUnits = packingKnown ? cataloguePackingUnits(item.packing) : null;
+              const unitLabel = packedUnits?.masterUom || (packingKnown && item.master_unit) || t("masterUnit");
+              const unitConv = packedUnits?.conv || (packingKnown ? (Number(item.unit_conv) || 0) : 0);
+              const baseUnitLabel = packedUnits?.baseUom || item.base_unit || t("baseUnit");
               const lowestUnitRate = unitConv > 1
                 ? orderRateInUnit(priced.rate, unitConv)
                 : 0;

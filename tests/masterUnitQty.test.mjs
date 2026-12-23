@@ -5,6 +5,7 @@ import {
   buildOrderUnitOptions,
   catalogueBaseUnitRate,
   catalogueOrderUnitOptions,
+  cataloguePackingUnits,
   formatItemQtyMasterDisplay,
   formatMasterStockQty,
   itemQtyMasterNumber,
@@ -105,6 +106,11 @@ test("parsePackingMasterConv reads CTN OF N Pack OF M PC", () => {
   assert.deepEqual(parsePackingMasterConv("CTN OF 12 Pack OF 6 PC"), {
     masterUom: "Ctn",
     baseUom: "Pcs",
+    conv: 72,
+  });
+  assert.deepEqual(parsePackingMasterConv("CTN OF 3 PACK OF 24 BAG"), {
+    masterUom: "Ctn",
+    baseUom: "Bag",
     conv: 72,
   });
   assert.deepEqual(parsePackingMasterConv("CTN OF 40 BOX"), { masterUom: "Ctn", baseUom: "Box", conv: 40 });
@@ -217,9 +223,29 @@ test("catalogue piece rate and unit selector require packing text", () => {
   assert.equal(catalogueBaseUnitRate(79, units, "A006296", "   "), null);
   assert.deepEqual(catalogueOrderUnitOptions(units, "A006296", ""), []);
   const withPacking = catalogueBaseUnitRate(79, units, "A006296", "CTN OF 48 PACK OF 24 PC");
-  assert.equal(withPacking.label, "PC");
+  assert.equal(withPacking.label, "Pcs");
   assert.equal(Math.round(withPacking.rate * 100) / 100, 0.07);
   assert.equal(catalogueOrderUnitOptions(units, "A006296", "CTN OF 48 PACK OF 24 PC").length, 2);
+});
+
+test("catalogue unit price follows packing when Tally conversion disagrees", () => {
+  const units = { A005968: { masterUom: "BOX of 12 Pcs", baseUom: "Ctn", conv: 864 } };
+  const packing = "CTN OF 6 PACK OF 12 PC";
+  assert.deepEqual(cataloguePackingUnits(packing), {
+    masterUom: "Ctn",
+    baseUom: "Pcs",
+    conv: 72,
+  });
+  const piece = catalogueBaseUnitRate(341, units, "A005968", packing);
+  assert.equal(piece.label, "Pcs");
+  assert.equal(Math.round(piece.rate * 100) / 100, 4.74);
+  assert.deepEqual(catalogueOrderUnitOptions(units, "A005968", packing), [
+    { key: "master", label: "Ctn", perMaster: 1 },
+    { key: "base", label: "Pcs", perMaster: 72 },
+  ]);
+  const packet = catalogueBaseUnitRate(47, { A004417: { masterUom: "Ctn", baseUom: "Pcs", conv: 2880 } }, "A004417", "CTN OF 24 PKT");
+  assert.equal(packet.label, "Pack");
+  assert.equal(Math.round(packet.rate * 100) / 100, 1.96);
 });
 
 test("stepOrderQtyInUnit steps by one selected unit and floors at zero", () => {

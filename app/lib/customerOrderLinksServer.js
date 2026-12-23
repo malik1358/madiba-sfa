@@ -26,6 +26,7 @@ import {
   readEodStockDataset,
 } from "./eodStock.js";
 import { loadMasterUnitConvMap } from "./masterUnitQtyServer.js";
+import { cataloguePackingUnits } from "./masterUnitQty.js";
 import { assertOrderQuantityControls } from "./orderQuantityControlsServer.js";
 import { SALES_ORDER_ITEMS_PUNCH_ORDER } from "./salesOrderItems.js";
 import {
@@ -391,16 +392,22 @@ export async function loadCustomerOrderLinkCatalog(admin, token) {
       || {};
     const packing = String(detail.packing || "").trim();
     // Piece conversion only when packing text is known — never invent from Tally alone.
-    const exposeUnitConv = Boolean(packing) && Number(item.unit_conv) > 1;
+    // Parsed packing is the carton price divisor; Tally conv is the fallback.
+    const packed = cataloguePackingUnits(packing);
+    const tallyConv = Number(item.unit_conv) > 1;
+    const exposeUnitConv = Boolean(packing) && (Boolean(packed) || tallyConv);
+    const masterUnit = packed?.masterUom || item.master_unit;
+    const baseUnit = packed?.baseUom || item.base_unit;
+    const unitConv = packed?.conv || item.unit_conv;
     // Re-assert KSA stock and never attach stock-in-hand numbers for guests.
     return {
       item_code: item.item_code,
       item_name: item.item_name,
       category: item.category,
       price: item.price,
-      master_unit: exposeUnitConv ? item.master_unit : "",
-      base_unit: exposeUnitConv ? item.base_unit : "",
-      unit_conv: exposeUnitConv ? item.unit_conv : 0,
+      master_unit: exposeUnitConv ? masterUnit : "",
+      base_unit: exposeUnitConv ? baseUnit : "",
+      unit_conv: exposeUnitConv ? unitConv : 0,
       packing,
       photos: Array.isArray(detail.photos) ? detail.photos.map((photo) => ({ id: String(photo?.id || "").trim() })).filter((photo) => photo.id) : [],
     };

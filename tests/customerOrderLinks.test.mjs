@@ -100,6 +100,16 @@ test("customer-facing catalog keeps only priced in-stock catalogue codes", () =>
   assert.equal(isCustomerOrderLinkItemInKsaStock({ active: false }, "A001111"), false);
 });
 
+test("guest order link unit price uses packing conversion", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../app/order/[token]/page.js", import.meta.url), "utf8");
+  const server = await readFile(new URL("../app/lib/customerOrderLinksServer.js", import.meta.url), "utf8");
+  assert.match(page, /cataloguePackingUnits\(item\.packing\)/);
+  assert.match(page, /packedUnits\?\.masterUom/);
+  assert.match(server, /cataloguePackingUnits\(packing\)/);
+  assert.match(server, /packed\?\.conv \|\| item\.unit_conv/);
+});
+
 test("catalogue and prospect screens offer Send catalogue link", async () => {
   const { readFile } = await import("node:fs/promises");
   const catalogue = await readFile(new URL("../app/components/ProductCatalogue.jsx", import.meta.url), "utf8");

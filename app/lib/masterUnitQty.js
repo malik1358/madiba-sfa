@@ -129,13 +129,17 @@ export function parsePackingMasterConv(packingText) {
   if (!text) return null;
 
   const ctnPackPcs = text.match(
-    /\bctn\s*of\s*(\d+)\s*pack\s*of\s*(\d+)\s*(?:pc|pcs|pieces?)?\b/i,
+    /\bctn\s*of\s*(\d+)\s*packs?\s*of\s*(\d+)\s*([A-Za-z]+)?\b/i,
   );
   if (ctnPackPcs) {
     const packs = Number(ctnPackPcs[1]);
     const pcs = Number(ctnPackPcs[2]);
     if (packs > 0 && pcs > 0) {
-      return { masterUom: "Ctn", baseUom: "Pcs", conv: packs * pcs };
+      return {
+        masterUom: "Ctn",
+        baseUom: packingUnitLabel(ctnPackPcs[3]) || "Pcs",
+        conv: packs * pcs,
+      };
     }
   }
 
@@ -414,11 +418,40 @@ export function orderBaseUnitRate(masterRate, masterUnits, itemCode) {
 }
 
 /**
+ * Catalogue / guest price units from packing text.
+ * The published list price is per carton. When packing parses, that carton
+ * count wins over a Tally conversion that disagrees (A005968: packing
+ * CTN OF 6 PACK OF 12 PC = 72, Tally BOX of 12 Pcs / Ctn / 864).
+ */
+export function cataloguePackingUnits(packing) {
+  if (!String(packing || "").trim()) return null;
+  const parsed = parsePackingMasterConv(packing);
+  const conv = Number(parsed?.conv);
+  if (!parsed || !Number.isFinite(conv) || !(conv > 1)) return null;
+  return {
+    masterUom: String(parsed.masterUom || "").trim() || "Ctn",
+    baseUom: String(parsed.baseUom || "").trim() || "Pcs",
+    conv,
+  };
+}
+
+/**
  * Catalogue / guest piece rate only when packing text is known.
  * Tally masterUnits alone must not invent a per-PC price next to "Pack size not available".
+ * Parsed packing sets the divisor and the lowest-unit label.
  */
 export function catalogueBaseUnitRate(masterRate, masterUnits, itemCode, packing) {
   if (!String(packing || "").trim()) return null;
+  const packed = cataloguePackingUnits(packing);
+  if (packed) {
+    const rate = Number(masterRate);
+    if (!Number.isFinite(rate)) return null;
+    return {
+      rate: orderRateInUnit(rate, packed.conv),
+      label: packed.baseUom,
+      perMaster: packed.conv,
+    };
+  }
   return orderBaseUnitRate(masterRate, masterUnits, itemCode);
 }
 
@@ -428,6 +461,13 @@ export function catalogueBaseUnitRate(masterRate, masterUnits, itemCode, packing
  */
 export function catalogueOrderUnitOptions(masterUnits, itemCode, packing) {
   if (!String(packing || "").trim()) return [];
+  const packed = cataloguePackingUnits(packing);
+  if (packed) {
+    return [
+      { key: "master", label: packed.masterUom, perMaster: 1 },
+      { key: "base", label: packed.baseUom, perMaster: packed.conv },
+    ];
+  }
   return buildOrderUnitOptions(masterUnits, itemCode);
 }
 

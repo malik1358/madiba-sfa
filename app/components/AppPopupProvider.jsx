@@ -151,6 +151,19 @@ export function AppPopupProvider({ children }) {
     const result = await shareWhatsappPayload(popup);
 
     if (result.success) {
+      if (result.textFollowUp === false) {
+        setPopup((current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            message: language === "ar"
+              ? "تمت مشاركة المرفق. لم يفتح واتساب الملخص. الصق الملخص المنسوخ حتى تبقى الأسطر واضحة."
+              : "Attachment shared. WhatsApp did not open the summary. Paste the copied summary so the lines stay readable.",
+            variant: "warning",
+          };
+        });
+        return;
+      }
       if (result.fallback) {
         const downloadedOnly = result.method === "download-files";
         setPopup((current) => {
@@ -221,8 +234,8 @@ export function AppPopupProvider({ children }) {
           ? "تم نسخ الملخص. شارك PDF والملخص على واتساب الآن."
           : "Summary copied. Share the PDF and summary on WhatsApp now.")
         : (language === "ar"
-          ? "تم نسخ الملخص. شارك الصورة والملخص معاً على واتساب الآن."
-          : "Summary copied. Share the photo and summary together on WhatsApp now."))
+          ? "تم نسخ الملخص. على أندرويد شارك الصورة ثم أرسل الملخص حتى تبقى الأسطر واضحة."
+          : "Summary copied. On Android, share the photo, then send the summary so the lines stay readable."))
       : (language === "ar"
         ? "الصور جاهزة وفيها التفاصيل. اضغط مشاركة على واتساب."
         : "Photos are ready with the details on the image. Tap Share on WhatsApp."))

@@ -30,6 +30,23 @@ test("normalizeWhatsappSummaryText strips CRLF so WhatsApp keeps line breaks", (
   assert.match(normalized, /Customer: Test\nQueue priority: 36\.\nGPS:/);
 });
 
+test("normalizeWhatsappSummaryText restores Moinudin 1426 smashed Android shares", () => {
+  const smashed = "customer: 1426 BASMAT AL SHAREEK TRADING COMPANYQueue priority: 9.Payment probability: High.Code: 1426Salesman: Moinudin KhajaVisit date/time: 23/12/2026, 10:37Outcome: Funds receivedAmount received: 500.Receipt mode: Bank Transfer.Remark (English): Next ask to come.Next visit: 26/12/2026.Visit number today: 1.Outstanding:0-30: 031-60: 061-90: 091-120: 0>120: 1,933.04Avg days to pay: 158Distance from customer: 0.01 kmDistance from previous: 0.00 kmEst. waiting: -Last visit date: 08/12/2026, 10:35.Last visit outcome: Funds received.Last visit amount received: 500.Last visit remark (Arabic): Next week he will pay.Last visit remark (English): Next week he will pay..Time on field: 1h 46m (08:51 - 10:37)Visits with order: 0 / 0 %EF%B7%BCVisits without order: 3Collections: 1 / 500 %EF%B7%BCGPS: https://maps.google.com/?q=26.27809,50.191589";
+  const normalized = normalizeWhatsappSummaryText(smashed);
+  assert.match(normalized, /^customer: 1426 BASMAT AL SHAREEK TRADING COMPANY\nQueue priority: 9\./m);
+  assert.match(normalized, /\nCode: 1426\nSalesman: Moinudin Khaja\n/);
+  assert.match(normalized, /\n0-30: 0\n31-60: 0\n/);
+  assert.match(normalized, /\nLast visit remark \(English\): Next week he will pay\.\.\n/);
+  assert.match(normalized, /Visits with order: 0 \/ 0 ﷼/);
+  assert.match(normalized, /Collections: 1 \/ 500 ﷼/);
+  assert.equal(normalized.includes("%EF%B7%BC"), false);
+  assert.match(normalized, /\nGPS: https:\/\/maps\.google\.com\/\?q=26\.27809,50\.191589$/);
+  const url = buildWhatsappShareUrl(smashed);
+  assert.equal(url.includes("%0D"), false);
+  assert.ok(url.includes("%0A"));
+  assert.ok(url.includes(encodeURIComponent("﷼")));
+});
+
 test("buildWhatsappShareUrl encodes CRLF summaries without %0D", () => {
   const url = buildWhatsappShareUrl(
     "Customer: Test\r\nDistance from customer: 1.00 km\r\nGPS: https://maps.google.com/?q=24.6,46.7 ",
@@ -329,13 +346,20 @@ test("downloadWhatsappShareFiles triggers one browser download per file", async 
   }
 });
 
-test("Android web share sends the collection file and summary together", async () => {
+test("Android web share sends the receipt photo, then the summary as WhatsApp text", async () => {
   const previousWindow = globalThis.window;
   const previousDocument = globalThis.document;
   const previousNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   let shared = null;
+  const openedUrls = [];
 
-  globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis) };
+  globalThis.window = {
+    open(url) {
+      openedUrls.push(url);
+      return {};
+    },
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+  };
   globalThis.document = {
     body: { appendChild() {}, removeChild() {} },
     createElement(tag) {
@@ -372,17 +396,22 @@ test("Android web share sends the collection file and summary together", async (
     const file = new File([new Blob(["photo"], { type: "image/jpeg" })], "receipt.jpg", {
       type: "image/jpeg",
     });
-    const result = await shareTextAndFilesOnWhatsapp("Collection visit summary", [file], {
+    const result = await shareTextAndFilesOnWhatsapp("Customer: 1426\nCollections: 1 / 500 ﷼", [file], {
       title: "Summary",
       loadImage: async () => ({ width: 640, height: 480 }),
+      androidFollowUpDelayMs: 0,
     });
     assert.equal(result.success, true);
     assert.equal(result.method, "web-share-files");
     assert.equal(result.textCopied, true);
     assert.equal(result.embeddedSummary, false);
-    assert.equal(shared.text, "Collection visit summary");
+    assert.equal(result.textFollowUp, true);
+    assert.equal(shared.text, undefined);
     assert.equal(shared.files.length, 1);
     assert.equal(shared.files[0].name, "receipt.jpg");
+    assert.ok(openedUrls.some((url) => String(url).includes("whatsapp")));
+    assert.ok(openedUrls.some((url) => String(url).includes("Customer%3A%201426%0ACollections")));
+    assert.ok(openedUrls.some((url) => String(url).includes(encodeURIComponent("﷼"))));
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

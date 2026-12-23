@@ -244,8 +244,8 @@ const TEXT = {
     ar: "تم حفظ الزيارة. شارك هذا الملخص على واتساب الآن — يعمل بدون اتصال أيضاً.",
   },
   whatsappShareAttachmentsHint: {
-    en: "Visit saved. Share the receipt/payment photo and this summary together on WhatsApp.",
-    ar: "تم حفظ الزيارة. شارك صورة الإيصال/الدفع وهذا الملخص معاً على واتساب.",
+    en: "Visit saved. Share the receipt/payment photo, then send this summary on WhatsApp so the lines stay readable.",
+    ar: "تم حفظ الزيارة. شارك صورة الإيصال/الدفع ثم أرسل هذا الملخص على واتساب حتى تبقى الأسطر واضحة.",
   },
   copied: { en: "Copied", ar: "تم النسخ" },
   paymentCopy: { en: "Payment Copy (optional)", ar: "صورة الدفع (اختياري)" },
@@ -362,6 +362,10 @@ const TEXT = {
   msgWhatsappReceiptFallback: {
     en: "WhatsApp opened with the summary. Attach the photos/files manually if they were not included.",
     ar: "تم فتح واتساب مع الملخص. أرفق الصور/الملفات يدوياً إذا لم تُضمَّن.",
+  },
+  msgWhatsappSummaryFollowUp: {
+    en: "Receipt shared. WhatsApp did not open the visit summary. Paste the copied summary so the lines stay readable.",
+    ar: "تمت مشاركة الإيصال. لم يفتح واتساب ملخص الزيارة. الصق الملخص المنسوخ حتى تبقى الأسطر واضحة.",
   },
   salesmanFilterHint: { en: "Tap to select one or more salesmen", ar: "اضغط لاختيار مندوب واحد أو أكثر" },
   allSalesmen: { en: "All salesmen", ar: "كل المندوبين" },
@@ -2634,6 +2638,8 @@ export default function PaymentCollectionsView({ view = "due" }) {
     if (result.success) {
       if (result.fallback) {
         showPopup({ message: t("msgWhatsappReceiptFallback"), variant: "warning" });
+      } else if (result.textFollowUp === false) {
+        showPopup({ message: t("msgWhatsappSummaryFollowUp"), variant: "warning" });
       }
       return;
     }

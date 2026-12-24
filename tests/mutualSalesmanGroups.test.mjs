@@ -63,6 +63,24 @@ test("shared first names do not open another salesman's book", () => {
   assert.equal(salesmanScopeSearchIdentities(nabil).includes("AHMED"), false);
 });
 
+test("canonical SM002 Thamer profile matches his full Tally salesman name without widening to other Ahmeds", () => {
+  const thamer = { salesman_code: "SM002", salesman_name: "Thamer" };
+  const identities = salesmanScopeSearchIdentities(thamer);
+  assert.ok(identities.includes("SM002"));
+  assert.ok(identities.includes("THAMER"));
+  assert.ok(identities.includes("THAMER MOHAMMAD AHMED QASEM"));
+
+  const matchers = buildSalesmanScopeMatchers([thamer]);
+  assert.equal(salesmanValueMatchesScope("THAMER MOHAMMAD AHMED QASEM", matchers), true);
+  assert.equal(salesmanValueMatchesScope("Thamer Mohammad Ahmed Qasem", matchers), true);
+  assert.equal(salesmanValueMatchesScope("Thamer Mohammed Ahmed Qasem", matchers), true);
+  assert.equal(salesmanValueMatchesScope("THAMER", matchers), true);
+  assert.equal(salesmanValueMatchesScope("SM002", matchers), true);
+  assert.equal(salesmanValueMatchesScope("AHMED NABIL", matchers), false);
+  assert.equal(salesmanValueMatchesScope("AHMED HADIA", matchers), false);
+  assert.equal(salesmanValueMatchesScope("OSAMA", matchers), false);
+});
+
 test("salesmanValueMatchesScope matches teammate invoice salesman names and codes", () => {
   const matchers = buildSalesmanScopeMatchers(TEAM_PROFILES.slice(0, 3));
 

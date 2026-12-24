@@ -36,6 +36,7 @@ import {
   buildSalesmanScopeMatchers,
   buildSalesmanScopeMatchersFromCodes,
   normalizeSalesmanCode,
+  salesmanScopeSearchIdentities,
 } from "../../lib/mutualSalesmanGroups.js";
 import { resolveSubordinateUserIds } from "../../lib/salesHierarchy.js";
 import { loadShareRowsForScope } from "../../lib/customerBookShares.js";
@@ -403,7 +404,11 @@ export async function getSalesScope(admin, userId) {
   if (error) throw error;
   if (!profile) throw new Error("No profile found for this user");
 
-  let visibleSalesmanCodes = [profile.salesman_code];
+  const ownScopeCodes = [...new Set([
+    profile.salesman_code,
+    ...salesmanScopeSearchIdentities(profile),
+  ].filter(Boolean))];
+  let visibleSalesmanCodes = [...ownScopeCodes];
   let scopeProfiles = [profile];
   let hasAllAccess = false;
   let subordinateUserIds = [];
@@ -449,7 +454,7 @@ export async function getSalesScope(admin, userId) {
       ]);
 
       if (!usersError && allAuthUsers?.users) {
-        const subordinateCodes = [normalizedProfileCode];
+        const subordinateCodes = [...new Set([normalizedProfileCode, ...ownScopeCodes].filter(Boolean))];
         subordinateUserIds = [...resolveSubordinateUserIds(allAuthUsers.users, profile, teamProfiles || [])];
 
         if (subordinateUserIds.length > 0) {
@@ -459,13 +464,16 @@ export async function getSalesScope(admin, userId) {
             if (subProfile?.salesman_code) {
               subordinateCodes.push(subProfile.salesman_code);
             }
+            salesmanScopeSearchIdentities(subProfile).forEach((code) => {
+              subordinateCodes.push(code);
+            });
             if (subProfile?.id) {
               visibleSchedulerProfiles.push(subProfile);
             }
           });
         }
 
-        visibleSalesmanCodes = subordinateCodes;
+        visibleSalesmanCodes = [...new Set(subordinateCodes.filter(Boolean))];
       }
 
       const shareRows = await loadShareRowsForScope(admin, teamProfiles || []);
@@ -511,7 +519,7 @@ export async function getSalesScope(admin, userId) {
       visibleSchedulerUserIds = [...schedulerIdSet];
       sharedCustomerCodes = await loadSharedCustomerCodesForViewer(admin, profile.id);
     } catch {
-      visibleSalesmanCodes = [normalizedProfileCode];
+      visibleSalesmanCodes = [...new Set([normalizedProfileCode, ...ownScopeCodes].filter(Boolean))];
       try {
         sharedCustomerCodes = await loadSharedCustomerCodesForViewer(admin, profile.id);
       } catch {

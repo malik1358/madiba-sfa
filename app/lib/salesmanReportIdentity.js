@@ -73,6 +73,16 @@ export function reportSalesmanCodeAliases(value) {
   return expandSalesmanSpellingComparableVariants(comparableIdentity(code));
 }
 
+/**
+ * Explicit alias codes for a salesman whose Tally/sales files write a full name
+ * or legacy code while the login profile uses a canonical SMxxx code. Returns []
+ * when no explicit alias exists so callers do not rewrite unrelated names.
+ */
+export function explicitReportSalesmanCodeAliases(value) {
+  const alias = reportAliasFor(value);
+  return alias ? [...alias.codes] : [];
+}
+
 export function normalizeReportSalesmanName(value) {
   const comparable = comparableIdentity(value);
   if (!comparable) return "";

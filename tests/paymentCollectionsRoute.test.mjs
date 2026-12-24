@@ -120,3 +120,48 @@ test("collectionCustomerAccessScope exposes matchers from scope profiles", () =>
     true,
   );
 });
+
+test("collectionCustomerAccessScope lets Thamer (SM002) access customer 1713 booked under his full Tally name", async () => {
+  const { ensureCustomerVisibleToScope } = await import("../app/lib/customerAccess.js");
+  const thamerScope = collectionCustomerAccessScope({
+    hasAllAccess: false,
+    visibleSalesmanCodes: ["SM002"],
+    sharedCustomerCodes: [],
+    scopeProfiles: [{ id: "thamer-1", salesman_code: "SM002", salesman_name: "Thamer" }],
+  });
+
+  const customerRow = {
+    customer_code: "1713",
+    customer_name: "Khaym Al-Jazeera Home Appliances Establishment",
+    current_salesman_code: "THAMER MOHAMMAD AHMED QASEM",
+    previous_salesman_code: null,
+  };
+  const admin = {
+    from(table) {
+      assert.equal(table, "customers");
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                async maybeSingle() {
+                  return { data: customerRow, error: null };
+                },
+              };
+            },
+            ilike() {
+              return {
+                async maybeSingle() {
+                  return { data: customerRow, error: null };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const visible = await ensureCustomerVisibleToScope(admin, "1713", thamerScope);
+  assert.equal(visible.customer_code, "1713");
+});

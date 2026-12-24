@@ -11,24 +11,18 @@ import {
 import { installArabicPdfText, registerArabicPdfFont } from "./pdfArabicText.js";
 import { settlementInvoiceDays } from "./settlementOpenDelta.js";
 import { getKsaDateString } from "./workdayActivity.js";
+import {
+  COMPANY_ADDRESS_LINES,
+  COMPANY_ADDRESS_LINES_AR,
+  COMPANY_NAME,
+  COMPANY_NAME_AR,
+} from "./companyLetterhead.js";
 
-export const LEDGER_COMPANY_NAME = "Noor Shukran Trading Company";
-export const LEDGER_COMPANY_NAME_AR = "شركة نور شكران للتجارة";
+export const LEDGER_COMPANY_NAME = COMPANY_NAME;
+export const LEDGER_COMPANY_NAME_AR = COMPANY_NAME_AR;
 /** Letterhead lines matching the Tally company statement header (street → VAT). */
-export const LEDGER_COMPANY_ADDRESS_LINES = [
-  "ABU AMROU AL AWZAI",
-  "Building No.,City : 3301,Jeddah",
-  "District,Postal Code : AL NAKHIL DIST,23241",
-  "Region,Country : Jeddah,Saudi Arabia",
-  "VAT No. : 312618815600003",
-];
-export const LEDGER_COMPANY_ADDRESS_LINES_AR = [
-  "أبو عمرو العوزعي",
-  "رقم المبنى، المدينة : 3301,جدة",
-  "الحي، الرمز البريدي : حي النخيل، 23241",
-  "المنطقة، الدولة : جدة، المملكة العربية السعودية",
-  "الرقم الضريبي : 312618815600003",
-];
+export const LEDGER_COMPANY_ADDRESS_LINES = COMPANY_ADDRESS_LINES;
+export const LEDGER_COMPANY_ADDRESS_LINES_AR = COMPANY_ADDRESS_LINES_AR;
 export const LEDGER_PDF_LANGUAGES = ["ar", "en"];
 
 export function companyAddressLinesForLang(lang = "en") {

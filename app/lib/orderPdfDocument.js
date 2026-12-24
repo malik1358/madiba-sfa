@@ -52,6 +52,7 @@ import {
   parseProspectIdFromCustomerCode,
 } from "./prospects.js";
 import { installArabicPdfText, registerArabicPdfFont } from "./pdfArabicText.js";
+import { renderOrderQuotationPdfDocument } from "./orderQuotationPdf.js";
 import { formatKsaDateTime, getKsaDateString } from "./workdayActivity.js";
 
 export const ORDER_PDF_OUTSTANDING_API = "/api/outstanding";
@@ -742,6 +743,20 @@ export function renderOrderPdfDocument(doc, snapshot, { analytics = null } = {})
   const hasPreviouslySuppliedLines = orderLines.some((line) => line?.previouslySupplied);
 
   const discountVisibility = resolveOrderPdfDiscountVisibility(orderLines, pdfTotals);
+  const isQuotationDocument = String(markedSnapshot?.documentKind || "").trim().toLowerCase() === "quotation"
+    || Boolean(String(markedSnapshot?.quotationValidUntil || "").trim());
+  if (isQuotationDocument) {
+    return renderOrderQuotationPdfDocument(doc, markedSnapshot, {
+      orderLines,
+      pdfTotals,
+      subtotal,
+      vatAmount,
+      totalWithVat,
+      vatLabel,
+      discountVisibility,
+      hasPreviouslySuppliedLines,
+    });
+  }
   const columns = [
     { key: "item_code", label: "Code", width: 48, align: "left" },
     { key: "item_name", label: "Item", width: 0, align: "left" },

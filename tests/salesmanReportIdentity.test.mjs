@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  explicitReportSalesmanCodeAliases,
   normalizeReportSalesmanCode,
   normalizeReportSalesmanName,
   reportSalesmanCodeAliases,
@@ -40,4 +41,12 @@ test("report identity normalization preserves unrelated salesman identities", ()
   assert.equal(normalizeReportSalesmanCode("SM003"), "SM003");
   assert.equal(normalizeReportSalesmanName("Thomas"), "Thomas");
   assert.equal(reportSalesmanLabel({ salesman_name: "Thomas", salesman_code: "SM003" }), "Thomas · SM003");
+  assert.deepEqual(explicitReportSalesmanCodeAliases("SM002"), [
+    "SM002",
+    "THAMER",
+    "THAMER MOHAMMAD AHMED QASEM",
+  ]);
+  assert.deepEqual(explicitReportSalesmanCodeAliases("SM004"), ["SM004", "FATIMA"]);
+  assert.deepEqual(explicitReportSalesmanCodeAliases("Ahmed Nabil"), []);
+  assert.deepEqual(explicitReportSalesmanCodeAliases("Fatima Khan"), []);
 });

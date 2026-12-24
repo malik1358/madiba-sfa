@@ -2,6 +2,7 @@ import {
   applySalesmanSpellingAliases,
   applySalesmanSpellingAliasesToUpper,
 } from "./salesmanSpellingAliases.js";
+import { explicitReportSalesmanCodeAliases } from "./salesmanReportIdentity.js";
 
 export const MUTUAL_SALESMAN_GROUPS = [["JUNAID", "PARVEZ", "SOYEB"]];
 
@@ -191,6 +192,10 @@ export function salesmanScopeSearchIdentities(profile) {
   const strippedCode = normalizeSalesmanCode(stripSalesmanStaffCodePrefix(code));
   const strippedName = normalizeSalesmanName(stripSalesmanStaffCodePrefix(profile?.salesman_name));
   const firstNameIsWholeIdentity = Boolean(firstName) && (firstName === name || firstName === code);
+  const reportAliases = [
+    ...explicitReportSalesmanCodeAliases(code),
+    ...explicitReportSalesmanCodeAliases(name),
+  ];
 
   return [...new Set([
     name,
@@ -199,6 +204,7 @@ export function salesmanScopeSearchIdentities(profile) {
     strippedCode,
     strippedName,
     firstNameIsWholeIdentity ? firstName : "",
+    ...reportAliases,
   ].filter(Boolean))];
 }
 
@@ -344,8 +350,16 @@ export function buildSalesmanScopeMatchers(scopeProfiles) {
     }
 
     salesmanScopeSearchIdentities(profile).forEach((key) => {
-      if (/^[A-Z0-9]+$/.test(key)) tokens.add(key);
-      else comparableNames.add(key);
+      const normalizedKey = normalizeSalesmanCode(key);
+      if (normalizedKey) codes.add(normalizedKey);
+      if (/^[A-Z0-9]+$/.test(key)) {
+        tokens.add(key);
+      } else {
+        comparableNames.add(key);
+        comparableNames.add(comparableSalesmanName(key));
+        const looseKey = looseSalesmanName(key);
+        if (looseKey) looseNames.add(looseKey);
+      }
     });
   });
 

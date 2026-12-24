@@ -7,6 +7,7 @@ import {
   averageWorkingHoursFromDayRows,
   buildMonthlyAttendanceDayRow,
   buildMonthlyAttendanceReport,
+  countFullAndHalfDaysFromDayRows,
   isKsaFriday,
   isMonthlyAttendanceSubject,
   resolveCompanyIdleDates,
@@ -532,6 +533,13 @@ export async function loadAverageWorkingHoursForUsers(admin, {
       entries: byDate[date] || [],
     }));
     const summary = averageWorkingHoursFromDayRows(rows, { companyIdleDates });
-    return { userId, minutes: summary.minutes, dayCount: summary.dayCount };
+    const split = countFullAndHalfDaysFromDayRows(rows);
+    return {
+      userId,
+      minutes: summary.minutes,
+      dayCount: summary.dayCount,
+      fullDays: split.fullDays,
+      halfDays: split.halfDays,
+    };
   });
 }

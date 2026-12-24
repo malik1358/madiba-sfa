@@ -28,6 +28,8 @@ import {
   isValidHrMonth,
   listHrMonthsBack,
   mergeMonthlyRecord,
+  shownHrFullDays,
+  shownHrHalfDays,
 } from "../../lib/hr/hrMonthlyFeed";
 import {
   compareTone,
@@ -38,7 +40,7 @@ import {
   readHrExcelFile,
 } from "../../lib/hr/hrClient";
 
-const FILTER_KEYS = ["name", "status", "workingDays", "presentDays", "absentDays", "halfDays", "leaveDays", "avgHours", "gross", "deductions", "net"];
+const FILTER_KEYS = ["name", "status", "workingDays", "presentDays", "fullDays", "absentDays", "halfDays", "leaveDays", "avgHours", "gross", "deductions", "net"];
 
 const TEXT = {
   title: { en: "HR Monthly Feed", ar: "بيانات الرواتب الشهرية" },
@@ -59,9 +61,10 @@ const TEXT = {
   finalizeAll: { en: "Finalize all drafts", ar: "اعتماد كل المسودات" },
   confirmFinalize: { en: "Finalize every DRAFT for this month? FINAL rows are locked until reopened.", ar: "اعتماد كل المسودات لهذا الشهر؟ الصفوف النهائية مقفلة حتى إعادة فتحها." },
   hint: {
-    en: "Cycle 26→25. Prefill only on/after the 25th. The list shows employee names, and leaves out anyone with no present day in this cycle. Present days fill themselves from each day's Login punch, through today, and skip Friday. Edit absent/half days to recalculate absence deduction. Advance deduction is editable. Payable includes master transport. Fridays are holidays. Avg hours is the daily mean of field working hours for a linked salesman or collector, through today, leaving out Fridays and days when nobody worked. The total row shows the mean of the visible averages.",
-    ar: "الدورة 26→25. التعبئة من يوم 25 فصاعداً. القائمة تعرض أسماء الموظفين، وتخفي من ليس له يوم حضور في هذه الدورة. أيام الحضور تُملأ من تسجيل الدخول كل يوم حتى اليوم، بدون الجمعة. عدّل الغياب/نصف اليوم لإعادة حساب خصم الغياب. خصم السلفة قابل للتعديل. المستحق يشمل بدل النقل من الملف الأساسي. الجمعة عطلة. متوسط الساعات هو متوسط ساعات العمل الميدانية لمندوب أو محصل مرتبط، حتى اليوم، بدون الجمعة وبدون الأيام التي لم يعمل فيها أحد. صف الإجمالي يعرض متوسط المتوسطات الظاهرة.",
+    en: "Cycle 26→25. Prefill only on/after the 25th. The list shows employee names, and leaves out anyone with no present day in this cycle. Present days fill themselves from each day's Login punch, through today, and skip Friday. For linked salesmen and collectors, attended days with 4 hours or more of field working hours count as Full days, and days under 4 hours count as Half days. Edit absent/half days to recalculate absence deduction. Advance deduction is editable. Payable includes master transport. Fridays are holidays. Avg hours is the daily mean of field working hours for a linked salesman or collector, through today, leaving out Fridays and days when nobody worked. The total row shows the mean of the visible averages.",
+    ar: "الدورة 26→25. التعبئة من يوم 25 فصاعداً. القائمة تعرض أسماء الموظفين، وتخفي من ليس له يوم حضور في هذه الدورة. أيام الحضور تُملأ من تسجيل الدخول كل يوم حتى اليوم، بدون الجمعة. للمندوبين والمحصلين المرتبطين، أيام الحضور التي تبلغ 4 ساعات عمل ميداني أو أكثر تُحسب كأيام كاملة، والأيام الأقل من 4 ساعات تُحسب كنصف يوم. عدّل الغياب/نصف اليوم لإعادة حساب خصم الغياب. خصم السلفة قابل للتعديل. المستحق يشمل بدل النقل من الملف الأساسي. الجمعة عطلة. متوسط الساعات هو متوسط ساعات العمل الميدانية لمندوب أو محصل مرتبط، حتى اليوم، بدون الجمعة وبدون الأيام التي لم يعمل فيها أحد. صف الإجمالي يعرض متوسط المتوسطات الظاهرة.",
   },
+  fullDays: { en: "Full days", ar: "أيام كاملة" },
   avgHours: { en: "Avg hours", ar: "متوسط الساعات" },
   periodLabel: { en: "Attendance period", ar: "فترة الحضور" },
   prefillLocked: { en: "Prefill opens on/after the 25th of this month.", ar: "التعبئة تُفتح في/بعد يوم 25 من هذا الشهر." },
@@ -104,6 +107,10 @@ function formatAvgHours(entry) {
   return !label || label === "-" ? "0h" : label;
 }
 
+function formatFullDays(value) {
+  return value == null ? "—" : String(value);
+}
+
 function shownPresentDays(record, live) {
   if (record?.status === "FINAL") return Number(record.presentDays || 0);
   if (live && Number.isFinite(Number(live.presentDays))) return Number(live.presentDays);
@@ -113,6 +120,12 @@ function shownPresentDays(record, live) {
 function hoursTone(current, previous, isCurrentMonth) {
   if (!Number(current?.dayCount)) return "";
   const tone = Number(previous?.dayCount) ? compareTone(current.minutes, previous.minutes) : "";
+  return tone || (isCurrentMonth ? "moduleBiMonthCell--current" : "");
+}
+
+function fullDaysTone(current, previous, isCurrentMonth) {
+  if (current == null) return "";
+  const tone = previous != null ? compareTone(current, previous) : "";
   return tone || (isCurrentMonth ? "moduleBiMonthCell--current" : "");
 }
 
@@ -195,16 +208,21 @@ export default function HrMonthlyPage() {
       .map((employee) => {
         const record = recordByEmployee.get(employee.id) || null;
         const previous = previousByEmployee.get(employee.id) || null;
+        const hours = hoursByEmployee.get(employee.id) || null;
+        const previousHours = previousHoursByEmployee.get(employee.id) || null;
         return {
           employee,
           record,
           previous,
-          averageHours: hoursByEmployee.get(employee.id) || null,
-          previousAverageHours: previousHoursByEmployee.get(employee.id) || null,
+          averageHours: hours,
+          previousAverageHours: previousHours,
           presentDaysLive: presentByEmployee.get(employee.id) || null,
           previousPresentDaysLive: previousPresentByEmployee.get(employee.id) || null,
           presentDayCount: shownPresentDays(record, presentByEmployee.get(employee.id)),
           previousPresentDayCount: shownPresentDays(previous, previousPresentByEmployee.get(employee.id)),
+          fullDayCount: shownHrFullDays(hours),
+          previousFullDayCount: shownHrFullDays(previousHours),
+          halfDayCount: shownHrHalfDays(record, hours),
         };
       }), language);
   }, [employees, records, previousRecords, averageHours, previousAverageHours, presentDays, previousPresentDays, language]);
@@ -215,8 +233,9 @@ export default function HrMonthlyPage() {
     if (key === "status") return !record ? t("notEntered") : record.status === "FINAL" ? t("final") : t("draft");
     if (key === "workingDays") return String(record?.workingDays ?? 0);
     if (key === "presentDays") return String(row.presentDayCount ?? 0);
+    if (key === "fullDays") return formatFullDays(row.fullDayCount);
     if (key === "absentDays") return String(record?.absentDays ?? 0);
-    if (key === "halfDays") return String(record?.halfDays ?? 0);
+    if (key === "halfDays") return String(row.halfDayCount ?? 0);
     if (key === "leaveDays") return String(record?.leaveDays ?? 0);
     if (key === "avgHours") return formatAvgHours(row.averageHours);
     if (key === "gross") return formatHrAmount(record?.grossEarnings);
@@ -322,13 +341,24 @@ export default function HrMonthlyPage() {
   function openEditor(row) {
     const base = row.record || defaultMonthlyRecordForEmployee(row.employee);
     const locked = row.record?.status === "FINAL";
+    const halfDays = row.record ? base.halfDays : row.halfDayCount;
     setEditor({
       employee: row.employee,
       locked,
       averageHours: row.averageHours,
+      fullDayCount: row.fullDayCount,
       draft: {
         ...base,
         presentDays: locked ? base.presentDays : row.presentDayCount,
+        halfDays,
+        absenceDeduction: row.record
+          ? base.absenceDeduction
+          : computeAbsenceDeduction({
+            basicSalary: base.basicSalary,
+            workingDays: base.workingDays,
+            absentDays: base.absentDays,
+            halfDays,
+          }),
       },
     });
   }
@@ -454,7 +484,10 @@ export default function HrMonthlyPage() {
           {allowed && !loading && editor ? (
             <section className="moduleSection">
               <h2>{hrMonthlyStaffLabel(editor.employee, language)} ({month})</h2>
-              <p className="moduleHint">{t("avgHours")}: <strong>{formatAvgHours(editor.averageHours)}</strong></p>
+              <p className="moduleHint">
+                {t("avgHours")}: <strong>{formatAvgHours(editor.averageHours)}</strong>
+                {" · "}{t("fullDays")}: <strong>{formatFullDays(editor.fullDayCount)}</strong>
+              </p>
               <form onSubmit={saveEditor}>
                 <h3>{t("earningsGroup")}</h3>
                 <div className="moduleFormGrid">{HR_VISIBLE_EARNING_FIELDS.map(renderNumberField)}</div>
@@ -495,6 +528,7 @@ export default function HrMonthlyPage() {
                       <BiExcelHead {...headProps} label={t("status")} filterKey="status" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.workingDays[language === "ar" ? "ar" : "en"]} filterKey="workingDays" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.presentDays[language === "ar" ? "ar" : "en"]} filterKey="presentDays" />
+                      <BiExcelHead {...headProps} label={t("fullDays")} filterKey="fullDays" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.absentDays[language === "ar" ? "ar" : "en"]} filterKey="absentDays" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.halfDays[language === "ar" ? "ar" : "en"]} filterKey="halfDays" />
                       <BiExcelHead {...headProps} label={HR_FIELD_LABELS.leaveDays[language === "ar" ? "ar" : "en"]} filterKey="leaveDays" />
@@ -517,8 +551,9 @@ export default function HrMonthlyPage() {
                           </td>
                           <td>{record?.workingDays ?? 0}</td>
                           <td className={compareTone(row.presentDayCount, row.previousPresentDayCount)}>{row.presentDayCount}</td>
+                          <td className={fullDaysTone(row.fullDayCount, row.previousFullDayCount, month === today)}>{formatFullDays(row.fullDayCount)}</td>
                           <td className={Number(record?.absentDays || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{record?.absentDays ?? 0}</td>
-                          <td className={Number(record?.halfDays || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{record?.halfDays ?? 0}</td>
+                          <td className={Number(row.halfDayCount || 0) > 0 ? "moduleBiMonthCell--down" : ""}>{row.halfDayCount}</td>
                           <td>{record?.leaveDays ?? 0}</td>
                           <td className={`moduleBiTotalCol ${hoursTone(hours, previousHours, month === today)}`.trim()}>{formatAvgHours(hours)}</td>
                           <td className={compareTone(record?.grossEarnings, previous?.grossEarnings)}>{formatHrAmount(record?.grossEarnings)}</td>
@@ -538,11 +573,11 @@ export default function HrMonthlyPage() {
                         </tr>
                       );
                     })}
-                    {!visibleRows.length ? <tr><td colSpan={12}>{t("empty")}</td></tr> : null}
+                    {!visibleRows.length ? <tr><td colSpan={13}>{t("empty")}</td></tr> : null}
                   </tbody>
                   <tfoot>
                     <tr className="moduleBiTotalRow">
-                      <td colSpan={7}><strong>{t("totalFooter")}</strong></td>
+                      <td colSpan={8}><strong>{t("totalFooter")}</strong></td>
                       <td className="moduleBiTotalCol"><strong>{formatAvgHours({ minutes: totals.avgMinutes, dayCount: totals.avgDayCount })}</strong></td>
                       <td><strong>{formatHrAmount(totals.gross)}</strong></td>
                       <td><strong>{formatHrAmount(totals.deductions)}</strong></td>

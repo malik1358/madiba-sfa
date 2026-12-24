@@ -2,9 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  FULL_DAY_MIN_MINUTES,
   averageMonthlyAttendance,
   averageMonthlyAttendanceRows,
   averageWorkingHoursFromDayRows,
+  countFullAndHalfDaysFromDayRows,
+  isHalfDayWorkingMinutes,
   isKsaFriday,
   resolveCompanyIdleDates,
   ksaWeekdayName,
@@ -215,6 +218,24 @@ test("average leaves out KSA Fridays and dates can show the weekday", () => {
   assert.equal(hours.dayCount, 2);
   assert.equal(hours.minutes, 240);
   assert.deepEqual(averageWorkingHoursFromDayRows([]), { minutes: null, dayCount: 0 });
+});
+
+test("attended days under 4 hours are half days and 4 hours or more are full days", () => {
+  assert.equal(FULL_DAY_MIN_MINUTES, 240);
+  assert.equal(isHalfDayWorkingMinutes(0), true);
+  assert.equal(isHalfDayWorkingMinutes(239), true);
+  assert.equal(isHalfDayWorkingMinutes(240), false);
+  assert.equal(isHalfDayWorkingMinutes(360), false);
+
+  const split = countFullAndHalfDaysFromDayRows([
+    { date: "2026-10-01", attended: true, workingHoursMinutes: 300 },  // Thu, >=4h → full
+    { date: "2026-10-02", attended: true, workingHoursMinutes: 120 },  // Fri → ignored
+    { date: "2026-10-03", attended: true, workingHoursMinutes: 240 },  // Sat, exactly 4h → full
+    { date: "2026-10-04", attended: true, workingHoursMinutes: 239 },  // Sun, <4h → half
+    { date: "2026-10-05", attended: true, workingHoursMinutes: 0 },    // Mon, 0h → half
+    { date: "2026-10-06", attended: false, workingHoursMinutes: 0 },   // Tue, absent → neither
+  ]);
+  assert.deepEqual(split, { fullDays: 2, halfDays: 2 });
 });
 
 test("salesmen and collectors can open monthly attendance; promoters cannot", () => {

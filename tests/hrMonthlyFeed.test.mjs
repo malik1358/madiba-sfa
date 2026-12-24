@@ -25,6 +25,8 @@ import {
   parseHrMonthlyImportRows,
   resolveHrImportHeader,
   rowToMonthlyRecord,
+  shownHrFullDays,
+  shownHrHalfDays,
   summarizePayrollByDepartment,
   summarizePayrollByMonth,
 } from "../app/lib/hr/hrMonthlyFeed.js";
@@ -236,14 +238,17 @@ test("26–25 attendance period uses custom from/to dates", () => {
     fromDate: "2026-10-26",
     toDate: "2026-11-25",
     reportRows: [
-      { date: "2026-10-26", attended: true },
-      { date: "2026-10-27", attended: false },
-      { date: "2026-11-25", attended: false },
-      { date: "2026-11-26", attended: true }, // outside period
+      { date: "2026-10-26", attended: true, workingHoursMinutes: 300 },
+      { date: "2026-10-27", attended: false, workingHoursMinutes: 0 },
+      { date: "2026-10-28", attended: true, workingHoursMinutes: 180 },
+      { date: "2026-11-25", attended: false, workingHoursMinutes: 0 },
+      { date: "2026-11-26", attended: true, workingHoursMinutes: 300 }, // outside period
     ],
     leaveDates: new Set(["2026-10-27"]),
   });
-  assert.equal(attendance.presentDays, 1);
+  assert.equal(attendance.presentDays, 2);
+  assert.equal(attendance.fullDays, 1);
+  assert.equal(attendance.halfDays, 1);
   assert.equal(attendance.leaveDays, 1);
   assert.equal(attendance.absentDays, 1);
   assert.ok(attendance.workingDays > 20);
@@ -273,14 +278,14 @@ test("historic leave import maps codes, types and Excel-friendly dates", () => {
   assert.ok(errors.some((error) => /E999/.test(error.message)));
 });
 
-test("attendance ledger: present days, approved leave and absence; Friday logins do not count", () => {
+test("attendance ledger: present days, full/half days (<4h), approved leave and absence; Friday logins do not count", () => {
   const reportRows = [
-    { date: "2026-11-15", attended: true },
-    { date: "2026-11-16", attended: true },
-    { date: "2026-11-17", attended: false }, // leave
-    { date: "2026-11-18", attended: false }, // absent
-    { date: "2026-11-19", attended: true },
-    { date: "2026-11-20", attended: true }, // Friday login ignored
+    { date: "2026-11-15", attended: true, workingHoursMinutes: 300 },  // 5h → full
+    { date: "2026-11-16", attended: true, workingHoursMinutes: 240 },  // 4h → full
+    { date: "2026-11-17", attended: false, workingHoursMinutes: 0 },   // leave
+    { date: "2026-11-18", attended: false, workingHoursMinutes: 0 },   // absent
+    { date: "2026-11-19", attended: true, workingHoursMinutes: 239 },  // <4h → half
+    { date: "2026-11-20", attended: true, workingHoursMinutes: 400 },  // Friday login ignored
   ];
   const attendance = buildAttendanceFromLedger({
     month: "2026-11",
@@ -288,11 +293,22 @@ test("attendance ledger: present days, approved leave and absence; Friday logins
     leaveDates: new Set(["2026-11-17", "2026-11-24"]), // 24th is a future leave day
   });
   assert.equal(attendance.presentDays, 3);
+  assert.equal(attendance.fullDays, 2);
+  assert.equal(attendance.halfDays, 1);
   assert.equal(attendance.absentDays, 1);
   assert.equal(attendance.leaveDays, 2);
   assert.equal(attendance.holidayDays, 4);
   assert.equal(attendance.workingDays, 26);
   assert.throws(() => buildAttendanceFromLedger({ month: "bad" }), /Invalid month/);
+});
+
+test("shown full/half days use live <4h split until a payroll row is saved", () => {
+  assert.equal(shownHrFullDays({ fullDays: 18, halfDays: 4 }), 18);
+  assert.equal(shownHrFullDays(null), null);
+  assert.equal(shownHrHalfDays(null, { fullDays: 18, halfDays: 4 }), 4);
+  assert.equal(shownHrHalfDays(null, null), 0);
+  assert.equal(shownHrHalfDays({ status: "DRAFT", halfDays: 2 }, { fullDays: 18, halfDays: 4 }), 2);
+  assert.equal(shownHrHalfDays({ status: "FINAL", halfDays: 1 }, { fullDays: 18, halfDays: 4 }), 1);
 });
 
 test("monthly grid shows names and leaves out staff with no present day", () => {

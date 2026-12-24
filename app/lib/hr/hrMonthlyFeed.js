@@ -1,6 +1,13 @@
 import { addKsaCalendarDays, getKsaDateString } from "../workdayActivity.js";
-import { isKsaFriday, listKsaMonthDates } from "../monthlyAttendanceReport.js";
+import {
+  FULL_DAY_MIN_MINUTES,
+  isHalfDayWorkingMinutes,
+  isKsaFriday,
+  listKsaMonthDates,
+} from "../monthlyAttendanceReport.js";
 import { normalizeEmployeeCode, roundHrMoney } from "./hrEmployees.js";
+
+export { FULL_DAY_MIN_MINUTES, isHalfDayWorkingMinutes };
 
 export const HR_RECORD_STATUSES = ["DRAFT", "FINAL"];
 export const HR_RECORD_SOURCES = ["MANUAL", "IMPORT", "PREFILL"];
@@ -141,6 +148,25 @@ export function hrMonthlyGridRows(rows = [], language = "en") {
       undefined,
       { sensitivity: "base" },
     ));
+}
+
+/**
+ * Shown Half days: saved record wins once entered (so manual overrides & FINAL stay intact);
+ * otherwise shows the live count of attended days under 4 hours.
+ */
+export function shownHrHalfDays(record, liveHours) {
+  if (record) return Number(record.halfDays || 0);
+  if (liveHours && Number.isFinite(Number(liveHours.halfDays))) return Number(liveHours.halfDays);
+  return 0;
+}
+
+/**
+ * Shown Full days (>= 4h field working hours): live count for linked salesmen/collectors,
+ * null (shown as "—") when field working hours do not apply.
+ */
+export function shownHrFullDays(liveHours) {
+  if (liveHours && Number.isFinite(Number(liveHours.fullDays))) return Number(liveHours.fullDays);
+  return null;
 }
 
 /**
@@ -439,7 +465,8 @@ export function parseHrMonthlyImportRows(rows = [], { employees = [] } = {}) {
 /**
  * Own HR ledger numbers from My Day attendance rows for the 26th–25th payroll period.
  * Fridays are holidays. Approved leave turns a no-login day into leave instead of absence.
- * Half days start at 0 (editable after Prefill). Pass fromDate/toDate for the cycle;
+ * Attended days under 4 hours count as half days; 4 hours or more count as full days
+ * (half days remain editable after Prefill). Pass fromDate/toDate for the cycle;
  * `month` alone still uses the calendar month for older callers.
  */
 export function buildAttendanceFromLedger({
@@ -461,6 +488,8 @@ export function buildAttendanceFromLedger({
   const periodSet = new Set(allDates);
 
   let presentDays = 0;
+  let fullDays = 0;
+  let halfDays = 0;
   let absentDays = 0;
   const leaveCounted = new Set();
   for (const row of reportRows || []) {
@@ -468,6 +497,11 @@ export function buildAttendanceFromLedger({
     if (!date || !periodSet.has(date) || isKsaFriday(date)) continue;
     if (row.attended) {
       presentDays += 1;
+      if (isHalfDayWorkingMinutes(row.workingHoursMinutes)) {
+        halfDays += 1;
+      } else {
+        fullDays += 1;
+      }
     } else if (leaveDates.has(date)) {
       leaveCounted.add(date);
     } else {
@@ -481,8 +515,9 @@ export function buildAttendanceFromLedger({
   return {
     workingDays,
     presentDays,
+    fullDays,
     absentDays,
-    halfDays: 0,
+    halfDays,
     leaveDays: leaveCounted.size,
     holidayDays,
   };

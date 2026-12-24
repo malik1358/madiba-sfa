@@ -242,6 +242,29 @@ export function averageMonthlyAttendanceRows(rows = [], { companyIdleDates = [] 
   }, counted.length);
 }
 
+/** Attended days below 4 hours (240 minutes) count as half days; 4 hours or more are full days. */
+export const FULL_DAY_MIN_MINUTES = 240;
+
+export function isHalfDayWorkingMinutes(workingHoursMinutes = 0) {
+  const minutes = Number(workingHoursMinutes || 0);
+  return !Number.isFinite(minutes) || minutes < FULL_DAY_MIN_MINUTES;
+}
+
+/** Split non-Friday attended day rows into full days (>= 4h) and half days (< 4h). */
+export function countFullAndHalfDaysFromDayRows(rows = []) {
+  let fullDays = 0;
+  let halfDays = 0;
+  for (const row of rows || []) {
+    if (!row?.attended || isKsaFriday(row?.date)) continue;
+    if (isHalfDayWorkingMinutes(row.workingHoursMinutes)) {
+      halfDays += 1;
+    } else {
+      fullDays += 1;
+    }
+  }
+  return { fullDays, halfDays };
+}
+
 /**
  * Daily mean working minutes. `minutes` is null when no day is counted.
  * Zero-hour days that remain in the list stay in the divisor.

@@ -300,11 +300,13 @@ export async function loadHrAverageWorkingHours(admin, employees = [], month, to
   const results = [];
   for (const employee of employees || []) {
     const summary = byUser.get(String(employee?.profileId || ""));
-    if (!summary || !summary.dayCount) continue;
+    if (!summary || (!summary.dayCount && !summary.fullDays && !summary.halfDays)) continue;
     results.push({
       employeeId: employee.id,
       minutes: summary.minutes,
       dayCount: summary.dayCount,
+      fullDays: Number(summary.fullDays || 0),
+      halfDays: Number(summary.halfDays || 0),
     });
   }
   return results;

@@ -116,7 +116,13 @@ test("quotation PDF and WhatsApp labels include validity", () => {
     totalQuantity: 2,
     totals: { amountExclVat: 100, vatAmount: 15, amountInclVat: 115 },
   });
-  assert.match(whatsapp, /^Quotation\n/);
+  assert.match(whatsapp, /^Noor Shukran Trading Company\n/);
+  assert.match(whatsapp, /شركة نور شكران للتجارة/);
+  assert.match(whatsapp, /VAT No\. \/ الرقم الضريبي: 312618815600003/);
+  assert.match(whatsapp, /\nQuotation\n/);
   assert.match(whatsapp, /Quotation #: MOI01/);
   assert.match(whatsapp, /Valid until: 2026-09-06 \(3 working days\)/);
+  assert.match(whatsapp, /عرض سعر/);
+  assert.match(whatsapp, /رقم العرض: MOI01/);
+  assert.match(whatsapp, /صالح حتى: 2026-09-06/);
 });

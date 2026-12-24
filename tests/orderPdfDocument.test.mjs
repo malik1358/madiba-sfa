@@ -313,6 +313,7 @@ test("renderOrderPdfDocument draws the new order layout", () => {
 
   renderOrderPdfDocument(doc, snapshot);
 
+  assert.ok(doc.texts.includes("MADIBA SFA"));
   assert.ok(doc.texts.includes("Order No. 296"));
   assert.equal(doc.texts.includes("Cash Disc"), false);
   assert.equal(doc.texts.includes("Value Disc"), false);
@@ -366,11 +367,18 @@ test("quotation PDF omits Change History and Outstanding Details", () => {
   });
 
   assert.ok(doc.texts.includes("QUOTATION"));
+  assert.ok(doc.texts.includes("عرض سعر"));
+  assert.ok(doc.texts.includes("Noor Shukran Trading Company"));
+  assert.ok(doc.texts.includes("شركة نور شكران للتجارة"));
+  assert.ok(doc.texts.includes("VAT No. : 312618815600003"));
+  assert.equal(doc.texts.includes("MADIBA SFA"), false);
   assert.ok(doc.texts.includes("Quotation No. MOI01"));
   assert.ok(doc.texts.some((text) => String(text).includes("Valid until 2026-09-09")));
+  assert.ok(doc.texts.some((text) => String(text).includes("صالح حتى 2026-09-09")));
   assert.equal(doc.texts.includes("Outstanding Details"), false);
   assert.equal(doc.texts.includes("Outstanding Invoice Rows"), false);
   assert.equal(doc.texts.includes("Change History"), false);
+  assert.equal(doc.texts.some((text) => String(text).startsWith("Build:")), false);
 });
 
 test("renderOrderPdfDocument shows recent receipts not yet in Tally below outstanding", () => {

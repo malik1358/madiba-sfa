@@ -1,5 +1,11 @@
 import { formatAvgDaysToPayWhatsappLines } from "./avgDaysWhatsapp.js";
 import {
+  COMPANY_ADDRESS_LINES,
+  COMPANY_NAME,
+  COMPANY_NAME_AR,
+  COMPANY_VAT_NUMBER,
+} from "./companyLetterhead.js";
+import {
   appendWorkingHoursAndDayActivityLines,
   DAY_ACTIVITY_WHATSAPP_LABELS_AR,
   formatDayActivityWhatsappLines,
@@ -22,6 +28,24 @@ export function buildOrderWhatsappSummary(snapshot, language = "en", options = {
   const isAr = language === "ar";
   const isQuotation = String(snapshot?.documentKind || "").trim().toLowerCase() === "quotation"
     || Boolean(String(snapshot?.quotationValidUntil || "").trim());
+  if (isQuotation && !options.quotationSingleLanguage) {
+    return [
+      COMPANY_NAME,
+      COMPANY_NAME_AR,
+      ...COMPANY_ADDRESS_LINES,
+      `VAT No. / الرقم الضريبي: ${COMPANY_VAT_NUMBER}`,
+      "",
+      buildOrderWhatsappSummary(snapshot, "en", { ...options, quotationSingleLanguage: true }),
+      "",
+      "────────",
+      "",
+      buildOrderWhatsappSummary(snapshot, "ar", {
+        ...options,
+        quotationSingleLanguage: true,
+        omitFieldExtras: true,
+      }),
+    ].join("\n");
+  }
   const totals = snapshot.totals || {};
   const subtotal = Number(totals.amountExclVat || snapshot.grandTotal || 0);
   const vatAmount = Number.isFinite(Number(totals.vatAmount))
@@ -111,24 +135,28 @@ export function buildOrderWhatsappSummary(snapshot, language = "en", options = {
     `${labels.vat}: ${formatMoney(vatAmount)}`,
     `${labels.totalInclVat}: ${formatMoney(totalWithVat)}`,
     labels.pdfAttached,
-    ...formatAvgDaysToPayWhatsappLines(avgDaysToPay, labels),
-    ...formatVisitDistanceWhatsappLines(snapshot.visitDistance),
   ];
 
-  // Time on field sits above the day totals block near the end of the share.
-  appendWorkingHoursAndDayActivityLines(
-    lines,
-    formatWorkingHoursWhatsappLines(
-      options.workingHours ?? snapshot.workingHours ?? null,
-      { workingHours: labels.workingHours },
-    ),
-    formatDayActivityWhatsappLines(
-      options.dayActivity ?? snapshot.dayActivity ?? null,
-      isAr ? DAY_ACTIVITY_WHATSAPP_LABELS_AR : undefined,
-    ),
-  );
-  // GPS Maps URL last so a collapsed Android share cannot swallow later fields.
-  lines.push(...formatVisitGpsWhatsappLines(snapshot.visitDistance));
+  if (!options.omitFieldExtras) {
+    lines.push(
+      ...formatAvgDaysToPayWhatsappLines(avgDaysToPay, labels),
+      ...formatVisitDistanceWhatsappLines(snapshot.visitDistance),
+    );
+    // Time on field sits above the day totals block near the end of the share.
+    appendWorkingHoursAndDayActivityLines(
+      lines,
+      formatWorkingHoursWhatsappLines(
+        options.workingHours ?? snapshot.workingHours ?? null,
+        { workingHours: labels.workingHours },
+      ),
+      formatDayActivityWhatsappLines(
+        options.dayActivity ?? snapshot.dayActivity ?? null,
+        isAr ? DAY_ACTIVITY_WHATSAPP_LABELS_AR : undefined,
+      ),
+    );
+    // GPS Maps URL last so a collapsed Android share cannot swallow later fields.
+    lines.push(...formatVisitGpsWhatsappLines(snapshot.visitDistance));
+  }
 
   return lines.join("\n");
 }

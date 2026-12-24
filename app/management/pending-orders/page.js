@@ -1492,9 +1492,9 @@ export default function PendingOrdersPage() {
         ? buildOrderWhatsappSummary(pdfSnapshot, language)
         : `Sales order for ${order.customer_name || order.customer_code || "customer"}`;
       await saveOrShareOrderPdf(doc, fileName, {
-        title: isQuotationPdf ? `Quotation #${orderNumber}` : `Order #${orderNumber}`,
+        title: isQuotationPdf ? `Quotation / عرض سعر #${orderNumber}` : `Order #${orderNumber}`,
         text: shareText,
-        dialogTitle: isQuotationPdf ? "Share quotation PDF" : "Save order PDF",
+        dialogTitle: isQuotationPdf ? "Share quotation PDF / مشاركة عرض السعر" : "Save order PDF",
         forceDownload,
       });
     } catch (error) {

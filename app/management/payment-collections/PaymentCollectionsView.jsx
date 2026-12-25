@@ -2409,6 +2409,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
       formData.append("probabilityScore", String(row.probability_score || 0));
       formData.append("probabilityLabel", String(row.probability_label || ""));
       formData.append("visitNumberForDay", String(visitNumberForDay));
+      formData.append("capturedAt", visitSavedAt);
       formData.append("customerGpsUpdateAccepted", locationChoice === CUSTOMER_LOCATION_UPDATE_UPDATE ? "1" : "0");
       formData.append("legalNote", form.legalNote || t("defaultLegalNote"));
 
@@ -2502,6 +2503,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
           remarkArabic: form.remarkArabic,
           remarkEnglish: effectiveEnglishRemark,
           summaryText: whatsappSummary,
+          savedAt: visitSavedAt,
         }, session.user.id, scope);
         void processOfflineQueue(async () => session.access_token);
       }

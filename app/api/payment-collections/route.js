@@ -27,6 +27,7 @@ import {
   recoverPartialOutstandingDataset,
 } from "../../lib/outstandingDatasetGuard.js";
 import { validateNextVisitDate } from "../../lib/nextVisitDate.js";
+import { resolveCollectionVisitSavedAt } from "../../lib/phoneCaptureTime.js";
 import { buildGpsActivityNote, normalizeGpsCapturePlatform } from "../../lib/geo.js";
 import { shouldRequireGpsAccessGate, shouldRequireTransactionGps, isManagementRole } from "../../lib/moduleAccess.js";
 import { queueTransactionBossAlerts } from "../../lib/transactionBossAlerts.js";
@@ -1327,10 +1328,17 @@ export async function POST(request) {
     const receiptCopyUrl = legacyCopyRef(receiptCopy);
     const copyAttachmentIds = [paymentCopy?.attachmentId, receiptCopy?.attachmentId].filter(Boolean);
 
-    // Insert new collection visit
-    const existingVisitCount = await countCollectionVisitsForUserDay(admin, user.id);
+    // Insert new collection visit. saved_at is the phone capture time, not the upload clock.
+    const savedAtIso = resolveCollectionVisitSavedAt({
+      capturedAt: formData.get("capturedAt") || formData.get("savedAt") || "",
+      summaryText,
+    });
+    const existingVisitCount = await countCollectionVisitsForUserDay(
+      admin,
+      user.id,
+      getKsaDateString(new Date(savedAtIso)),
+    );
     const authoritativeVisitNumber = Math.max(visitNumberForDay, existingVisitCount + 1);
-    const savedAtIso = new Date().toISOString();
     let finalSummaryText = summaryText
       ? patchCollectionVisitSummaryEnglishRemark(summaryText, remarkEnglish)
       : summaryText;

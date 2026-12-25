@@ -1,7 +1,9 @@
 import { distanceFromCustomerKm, isFarFromCustomer } from "./customerLocation.js";
 import { isAtMadibaStore } from "./madibaStoreLocation.js";
 import { hydrateOutstandingInvoices, OUTSTANDING_DATASET_KEY } from "./outstanding.js";
-import { getKsaDateString, isKsaOrderDay, ksaDayBounds } from "./workdayActivity.js";
+import { formatWorkingHours, getKsaDateString, isKsaOrderDay, ksaDayBounds } from "./workdayActivity.js";
+import { buildDailyVisitReport } from "./dailyVisitReportServer.js";
+import { buildDailyWorkingHoursRow } from "./dailyWorkingHoursReport.js";
 import { getMailerConfig, isEmailConfigured, sendEmail } from "./mailer.js";
 import { buildCollectorIncentiveEmailSection } from "./salesmanIncentiveEmail.js";
 import {
@@ -25,6 +27,7 @@ import {
   collectorPlanActualDateList,
   collectorScreenVisitDate,
   collectorVisitBranch,
+  collectorPlanActualCollections,
   compareCollectorPlanVisits,
   formatCollectorFarDistance,
   formatCollectorOutcome,
@@ -738,10 +741,6 @@ export async function runCollectorVisitPlanActualEmail(admin, {
   return { ...summary, emailed: true, to: recipients };
 }
 
-function collectedAmount(rows) {
-  return Math.round((rows || []).reduce((sum, row) => sum + (Number(row?.amount) || 0), 0) * 100) / 100;
-}
-
 function slimActualVisit(stop) {
   return {
     code: stop.code || "",
@@ -763,6 +762,22 @@ function dayStatus(date, today) {
   if (date < today) return "past";
   if (date === today) return "today";
   return "upcoming";
+}
+
+function formatCollectorTimeOnField(minutes) {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0h";
+  return formatWorkingHours(minutes);
+}
+
+/** Same near-stop Time on field as Daily Visit Report, summed across active collectors. */
+async function loadCollectorTimeOnField(admin, date, collectorIds) {
+  const ids = [...(collectorIds || [])].filter(Boolean);
+  if (!ids.length) return { minutes: 0, label: "0h" };
+  const report = await buildDailyVisitReport(admin, { date, userIdFilter: ids });
+  const minutes = (report.users || [])
+    .filter((user) => collectorIds.has(user.userId))
+    .reduce((sum, user) => sum + Number(buildDailyWorkingHoursRow(user).workingHoursMinutes || 0), 0);
+  return { minutes, label: formatCollectorTimeOnField(minutes) };
 }
 
 /**
@@ -813,10 +828,13 @@ export async function loadCollectorPlanActualView(admin, { now = new Date(), rep
     const actual = status === "upcoming"
       ? { visits: [] }
       : await loadCollectorDayVisits(admin, date, masters, collectorIds);
+    const timeOnField = status === "upcoming"
+      ? { minutes: 0, label: "—" }
+      : await loadCollectorTimeOnField(admin, date, collectorIds);
     const compared = compareCollectorPlanVisits(planned.stops, actual.visits);
     const pending = status === "past" ? [] : compared.missed;
     const missed = status === "past" ? compared.missed : [];
-    const collected = collectedAmount(compared.visited) + collectedAmount(compared.unplanned);
+    const collections = collectorPlanActualCollections(compared);
     days.push({
       date,
       area: planned.area,
@@ -829,7 +847,10 @@ export async function loadCollectorPlanActualView(admin, { now = new Date(), rep
       pending: pending.length,
       unplanned: compared.unplanned.length,
       far: compared.far.length,
-      collected: Math.round(collected * 100) / 100,
+      timeOnFieldMinutes: timeOnField.minutes,
+      timeOnField: timeOnField.label,
+      collected: collections.collected,
+      farCollected: collections.farCollected,
     });
     if (date === selected) {
       detail = {

@@ -75,7 +75,9 @@ const TEXT = {
   pending: { en: "Not visited yet", ar: "لم تُزر بعد" },
   unplanned: { en: "Without a plan", ar: "بلا خطة" },
   farVisits: { en: "Far", ar: "بعيد" },
-  collected: { en: "Collected", ar: "المحصل" },
+  timeOnField: { en: "Time on field", ar: "الوقت في الميدان" },
+  collected: { en: "Visited collected", ar: "تحصيل الزيارات" },
+  farCollected: { en: "Far collected", ar: "تحصيل بعيد" },
   status: { en: "Day", ar: "اليوم" },
   statusPast: { en: "Finished", ar: "منتهٍ" },
   statusToday: { en: "Today", ar: "اليوم" },
@@ -99,7 +101,7 @@ const TEXT = {
 const WEEK_KEYS = ["date", "area", "zone", "above90", "toVisit"];
 const STOP_KEYS = ["code", "customer", "area", "salesman", "lastVisit", "lastCollection", "outstanding", "above90", "reason"];
 const INVOICE_KEYS = ["code", "customer", "invoice", "invoiceDate", "days", "amount"];
-const ACTUAL_DAY_KEYS = ["date", "area", "status", "planned", "visited", "missed", "pending", "unplanned", "far", "collected"];
+const ACTUAL_DAY_KEYS = ["date", "area", "status", "planned", "visited", "missed", "pending", "unplanned", "far", "timeOnField", "collected", "farCollected"];
 const VISITED_KEYS = ["code", "customer", "area", "outstanding", "above90", "time", "outcome", "amount"];
 const MISSED_KEYS = ["code", "customer", "area", "outstanding", "above90", "lastVisit"];
 const UNPLANNED_KEYS = ["code", "customer", "area", "time", "outcome", "amount"];
@@ -107,6 +109,15 @@ const FAR_KEYS = ["code", "customer", "area", "distance", "time", "outcome", "am
 
 function formatAmount(value) {
   return Number(value || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatTimeOnFieldTotal(minutes) {
+  const total = Number(minutes) || 0;
+  if (total <= 0) return "0h";
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (hours <= 0) return `${mins}m`;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
 function formatDay(value, language) {
@@ -298,7 +309,8 @@ export default function CollectorVisitPlanPage() {
   const actualDayValue = useCallback((row, key) => {
     if (key === "date") return row.dateLabel || row.date;
     if (key === "status") return row.statusLabel || "";
-    if (key === "collected") return formatAmount(row.collected);
+    if (key === "collected" || key === "farCollected") return formatAmount(row[key]);
+    if (key === "timeOnField") return row.timeOnField || "";
     return String(row[key] ?? "");
   }, []);
   const actualDayFilters = useBiExcelFilters(actualDayRows, ACTUAL_DAY_KEYS, actualDayValue);
@@ -352,8 +364,10 @@ export default function CollectorVisitPlanPage() {
     pending: totals.pending + Number(row.pending || 0),
     unplanned: totals.unplanned + Number(row.unplanned || 0),
     far: totals.far + Number(row.far || 0),
+    timeOnFieldMinutes: totals.timeOnFieldMinutes + (row.status === "upcoming" ? 0 : Number(row.timeOnFieldMinutes || 0)),
     collected: totals.collected + Number(row.collected || 0),
-  }), { count: 0, planned: 0, visited: 0, missed: 0, pending: 0, unplanned: 0, far: 0, collected: 0 }), [actualDayFilters.visibleRows]);
+    farCollected: totals.farCollected + Number(row.farCollected || 0),
+  }), { count: 0, planned: 0, visited: 0, missed: 0, pending: 0, unplanned: 0, far: 0, timeOnFieldMinutes: 0, collected: 0, farCollected: 0 }), [actualDayFilters.visibleRows]);
   const visitedCollected = useMemo(
     () => visitedFilters.visibleRows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
     [visitedFilters.visibleRows],
@@ -609,7 +623,9 @@ export default function CollectorVisitPlanPage() {
                           <BiExcelHead label={t("pending")} filterKey="pending" options={actualDayFilters.options} filters={actualDayFilters.filters} onChange={actualDayFilters.setFilter} className="moduleBiTotalCol" />
                           <BiExcelHead label={t("unplanned")} filterKey="unplanned" options={actualDayFilters.options} filters={actualDayFilters.filters} onChange={actualDayFilters.setFilter} className="moduleBiTotalCol" />
                           <BiExcelHead label={t("farVisits")} filterKey="far" options={actualDayFilters.options} filters={actualDayFilters.filters} onChange={actualDayFilters.setFilter} className="moduleBiTotalCol" />
+                          <BiExcelHead label={t("timeOnField")} filterKey="timeOnField" options={actualDayFilters.options} filters={actualDayFilters.filters} onChange={actualDayFilters.setFilter} className="moduleBiTotalCol" />
                           <BiExcelHead label={t("collected")} filterKey="collected" options={actualDayFilters.options} filters={actualDayFilters.filters} onChange={actualDayFilters.setFilter} className="moduleBiTotalCol" />
+                          <BiExcelHead label={t("farCollected")} filterKey="farCollected" options={actualDayFilters.options} filters={actualDayFilters.filters} onChange={actualDayFilters.setFilter} className="moduleBiTotalCol" />
                         </tr>
                       </thead>
                       <tbody>
@@ -624,7 +640,9 @@ export default function CollectorVisitPlanPage() {
                             <td data-label={t("pending")} className="moduleBiTotalCol">{day.status === "past" ? "—" : day.pending}</td>
                             <td data-label={t("unplanned")} className="moduleBiTotalCol moduleBiMonthCell--current">{day.unplanned}</td>
                             <td data-label={t("farVisits")} className="moduleBiTotalCol">{day.far}</td>
-                            <td data-label={t("collected")} className="moduleBiTotalCol">{formatAmount(day.collected)}</td>
+                            <td data-label={t("timeOnField")} className="moduleBiTotalCol">{day.timeOnField || "—"}</td>
+                            <td data-label={t("collected")} className="moduleBiTotalCol moduleBiMonthCell--up">{formatAmount(day.collected)}</td>
+                            <td data-label={t("farCollected")} className="moduleBiTotalCol moduleBiMonthCell--current">{formatAmount(day.farCollected)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -637,7 +655,9 @@ export default function CollectorVisitPlanPage() {
                           <td className="moduleBiTotalCol"><strong>{actualDayTotals.pending}</strong></td>
                           <td className="moduleBiTotalCol"><strong>{actualDayTotals.unplanned}</strong></td>
                           <td className="moduleBiTotalCol"><strong>{actualDayTotals.far}</strong></td>
+                          <td className="moduleBiTotalCol"><strong>{formatTimeOnFieldTotal(actualDayTotals.timeOnFieldMinutes)}</strong></td>
                           <td className="moduleBiTotalCol"><strong>{formatAmount(actualDayTotals.collected)}</strong></td>
+                          <td className="moduleBiTotalCol"><strong>{formatAmount(actualDayTotals.farCollected)}</strong></td>
                         </tr>
                       </tfoot>
                     </table>
@@ -791,7 +811,7 @@ export default function CollectorVisitPlanPage() {
                                 <BiExcelHead label={t("distance")} filterKey="distance" options={farFilters.options} filters={farFilters.filters} onChange={farFilters.setFilter} />
                                 <BiExcelHead label={t("time")} filterKey="time" options={farFilters.options} filters={farFilters.filters} onChange={farFilters.setFilter} />
                                 <BiExcelHead label={t("outcome")} filterKey="outcome" options={farFilters.options} filters={farFilters.filters} onChange={farFilters.setFilter} />
-                                <BiExcelHead label={t("collected")} filterKey="amount" options={farFilters.options} filters={farFilters.filters} onChange={farFilters.setFilter} className="moduleBiTotalCol" />
+                                <BiExcelHead label={t("farCollected")} filterKey="amount" options={farFilters.options} filters={farFilters.filters} onChange={farFilters.setFilter} className="moduleBiTotalCol" />
                                 <BiExcelHead label={t("onPlan")} filterKey="onPlan" options={farFilters.options} filters={farFilters.filters} onChange={farFilters.setFilter} />
                               </tr>
                             </thead>
@@ -804,7 +824,7 @@ export default function CollectorVisitPlanPage() {
                                   <td data-label={t("distance")}>{stop.distance || "—"}</td>
                                   <td data-label={t("time")}>{stop.time || "—"}</td>
                                   <td data-label={t("outcome")}>{stop.outcome || "—"}</td>
-                                  <td data-label={t("collected")} className="moduleBiTotalCol">{formatAmount(stop.amount)}</td>
+                                  <td data-label={t("farCollected")} className="moduleBiTotalCol">{formatAmount(stop.amount)}</td>
                                   <td data-label={t("onPlan")}>{stop.onPlanLabel}</td>
                                 </tr>
                               ))}

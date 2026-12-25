@@ -12,6 +12,7 @@ import {
   compareCollectorPlanVisits,
   collectorPayChanceScore,
   collectorVisitBranch,
+  collectorPlanActualCollections,
   collectorPlanActualDateList,
   collectorScreenVisitDate,
   resolveCollectorPlanActualScreenDate,
@@ -657,4 +658,16 @@ test("plan vs visits screen lists working days and opens on the requested day", 
   assert.equal(resolveCollectorPlanActualScreenDate(dates, "2026-12-23", "2026-12-22"), "2026-12-23");
   assert.equal(resolveCollectorPlanActualScreenDate(dates, "", "2026-12-22"), "2026-12-22");
   assert.equal(resolveCollectorPlanActualScreenDate(dates, "2026-12-18", "2026-12-19"), "2026-12-17");
+});
+
+test("plan vs visits keeps far collection apart from visited collection", () => {
+  const compared = compareCollectorPlanVisits(
+    [{ code: "A1", name: "Planned Hit", total: 100, over90: 100 }],
+    [
+      { code: "A1", amount: 40, far: false, savedAt: "2026-12-19T10:00:00.000Z" },
+      { code: "C3", amount: 15, far: false, savedAt: "2026-12-19T11:00:00.000Z" },
+      { code: "D4", amount: 90, far: true, savedAt: "2026-12-19T12:00:00.000Z" },
+    ],
+  );
+  assert.deepEqual(collectorPlanActualCollections(compared), { collected: 55, farCollected: 90 });
 });

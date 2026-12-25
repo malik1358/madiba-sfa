@@ -34,6 +34,7 @@ export function buildOptimisticLatestCollection(row, {
   remarkArabic,
   remarkEnglish,
   summaryText,
+  savedAt,
 }) {
   return {
     ...(row?.latest_collection || {}),
@@ -43,7 +44,7 @@ export function buildOptimisticLatestCollection(row, {
     payment_attachment_id: null,
     has_receipt_copy: false,
     has_payment_copy: false,
-    saved_at: new Date().toISOString(),
+    saved_at: savedAt || new Date().toISOString(),
     visit_outcome: visitOutcome,
     payment_status: paymentStatus,
     amount_received: Number(amountReceived || 0),

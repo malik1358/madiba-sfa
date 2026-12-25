@@ -23,11 +23,13 @@ The workflow also runs automatically when `android/` or Capacitor config changes
 2. **Allow notifications** when prompted
 3. **Battery â†’ Unrestricted** for MADIBA SFA â€” **required before login**; the app blocks sign-in and morning attendance until this is set
 4. Complete **morning attendance** â€” this starts the native field-tracking notification
+5. **Alarms & reminders -> Allow** for MADIBA SFA (Android 12+). MADIBA opens this screen by itself after the first native start (at most 3 times, a day apart). Without it Android delays the 15-minute ping by several minutes on an idle phone.
 
 While logged in during an active work session, the app will:
 
 - Show a persistent **“MADIBA field tracking active”** notification (Android foreground service `FieldTrackingService`)
 - Wake every **15 minutes** natively via `AlarmManager` (even when the screen is locked or the app is minimized), fetch GPS via Android `LocationManager`, and post a `GPS_PING` during the active work session (requires **Battery → Unrestricted** and **Location → Allow all the time**; older APKs fall back to the WebView JS loop)
+- Native service timing (APK `FieldTrackingService`): the alarm is **exact** (`setExactAndAllowWhileIdle`) when **Alarms & reminders** is allowed, otherwise inexact and Android may delay it several minutes. The next ping is timed from when the previous cycle **started** (no drift from slow GPS/upload). A cycle that fails (no GPS fix, no network, HTTP error) is **retried after 2 minutes**, up to 5 times, then the normal interval resumes. `BootReceiver` restarts tracking after a phone reboot or an app update if tracking was running before.
 - Show a **lock-screen alert** if no visit/order/collection is recorded for 45 minutes (repeats every 15 minutes while still idle)
 
 **Important:** Android may pause JavaScript timers when the screen is off or another app is in front. For reliable tracking, keep MADIBA open or return to it periodically, set **Battery â†’ Unrestricted**, and grant **Location â†’ Allow all the time**. Pings are also paused during **lunch break** (between Lunch out and Lunch in).
@@ -255,7 +257,6 @@ Android APK (Capacitor)
 
 ## Next phase (optional)
 
-- Boot-time restart of field tracking after phone reboot
 - Admin UI button to send push from User Activity screen
 
 ---

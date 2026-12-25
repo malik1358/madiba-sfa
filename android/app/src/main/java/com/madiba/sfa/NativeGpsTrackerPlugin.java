@@ -64,6 +64,31 @@ public class NativeGpsTrackerPlugin extends Plugin {
         ret.put("running", FieldTrackingService.isRunning(context));
         ret.put("lastPingAtMs", FieldTrackingService.getLastPingMs(context));
         ret.put("intervalMs", FieldTrackingService.getIntervalMs(context));
+        ret.put("exactAlarmAllowed", FieldTrackingService.canScheduleExactAlarms(context));
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
+        call.resolve(ret);
+    }
+
+    /** Opens Android's "Alarms & reminders" screen for this app (Android 12+). */
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        Context context = getContext();
+        boolean opened = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && !FieldTrackingService.canScheduleExactAlarms(context)) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                intent.setData(Uri.fromParts("package", context.getPackageName(), null));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                opened = true;
+            } catch (Exception ignored) {
+                // Some OEM builds do not expose this screen; the service falls back to inexact alarms.
+            }
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("opened", opened);
         call.resolve(ret);
     }
 

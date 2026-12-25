@@ -575,6 +575,19 @@ export function collectorPlanActualDateList({ sentDates = [], weekDates = [] } =
   return [...dates].sort();
 }
 
+function sumVisitAmounts(rows) {
+  return Math.round((rows || []).reduce((sum, row) => sum + (Number(row?.amount) || 0), 0) * 100) / 100;
+}
+
+/** Near visits count as visited collection. Far visit amounts stay in their own total. */
+export function collectorPlanActualCollections(compared) {
+  const visited = sumVisitAmounts(compared?.visited) + sumVisitAmounts(compared?.unplanned);
+  return {
+    collected: Math.round(visited * 100) / 100,
+    farCollected: sumVisitAmounts(compared?.far),
+  };
+}
+
 /** Requested day if it is on the list, otherwise today, otherwise the latest day already reached. */
 export function resolveCollectorPlanActualScreenDate(dates, requested, today) {
   const list = Array.isArray(dates) ? dates : [];

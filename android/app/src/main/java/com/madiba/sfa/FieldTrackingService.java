@@ -69,12 +69,33 @@ public class FieldTrackingService extends Service {
     private static final long DEFAULT_INTERVAL_MS = 15L * 60L * 1000L;
     private static final long MIN_INTERVAL_MS = 5L * 60L * 1000L;
     private static final long MAX_LAST_KNOWN_AGE_MS = 10L * 60L * 1000L;
+    /** Shortest delay before the next alarm; avoids a tight loop if a cycle runs long. */
+    private static final long MIN_RESCHEDULE_MS = 30_000L;
+    /** A failed cycle (no GPS fix, no network, HTTP error) is retried this soon instead of waiting a full interval. */
+    private static final long RETRY_DELAY_MS = 2L * 60L * 1000L;
+    /** After this many failed retries in a row, fall back to the normal interval so a dead phone does not drain battery. */
+    private static final int MAX_CONSECUTIVE_RETRIES = 5;
+    /** Location lookup (up to ~40 s) plus HTTP (up to ~30 s) must fit inside the wake lock. */
+    private static final long WAKE_LOCK_MS = 100_000L;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean pingInFlight = new AtomicBoolean(false);
+    private int consecutiveFailures = 0;
 
     public static SharedPreferences getPrefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * Exact alarms keep the 15-minute rhythm on idle phones. Android 12+ needs the user to allow
+     * "Alarms & reminders" (SCHEDULE_EXACT_ALARM); without it the service falls back to inexact
+     * alarms that Android may delay by several minutes.
+     */
+    public static boolean canScheduleExactAlarms(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
+        AlarmManager alarmManager = (AlarmManager) context.getApplicationContext()
+            .getSystemService(Context.ALARM_SERVICE);
+        return alarmManager != null && alarmManager.canScheduleExactAlarms();
     }
 
     public static boolean isRunning(Context context) {
@@ -132,6 +153,8 @@ public class FieldTrackingService extends Service {
             if (intervalMs < MIN_INTERVAL_MS) intervalMs = DEFAULT_INTERVAL_MS;
 
             if (token == null || token.trim().isEmpty() || apiUrl == null || apiUrl.trim().isEmpty()) {
+                // Started via startForegroundService: must call startForeground before stopping.
+                startInForeground();
                 stopTrackingInternal();
                 return START_NOT_STICKY;
             }
@@ -156,7 +179,9 @@ public class FieldTrackingService extends Service {
             return START_STICKY;
         }
 
-        // ACTION_PING or START_STICKY restart (null intent)
+        // ACTION_PING (alarm, boot, app update) or START_STICKY restart (null intent).
+        // Alarm and boot starts use startForegroundService, so startForeground must run first.
+        startInForeground();
         boolean running = prefs.getBoolean(KEY_RUNNING, false);
         String token = prefs.getString(KEY_TOKEN, "");
         String apiUrl = prefs.getString(KEY_API_URL, "");
@@ -165,11 +190,18 @@ public class FieldTrackingService extends Service {
             return START_NOT_STICKY;
         }
 
-        startInForeground();
         if (ACTION_PING.equals(action)) {
             triggerBackgroundPing();
         } else {
-            scheduleNextAlarm(prefs.getLong(KEY_INTERVAL_MS, DEFAULT_INTERVAL_MS));
+            // Restarted by Android after the process was killed: ping now if one is already due.
+            long intervalMs = prefs.getLong(KEY_INTERVAL_MS, DEFAULT_INTERVAL_MS);
+            long lastPing = prefs.getLong(KEY_LAST_PING_MS, 0L);
+            long age = System.currentTimeMillis() - lastPing;
+            if (lastPing == 0L || age >= intervalMs - MIN_RESCHEDULE_MS) {
+                triggerBackgroundPing();
+            } else {
+                scheduleNextAlarm(intervalMs - age);
+            }
         }
         return START_STICKY;
     }
@@ -229,10 +261,20 @@ public class FieldTrackingService extends Service {
     private void scheduleNextAlarm(long delayMs) {
         AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
-        long triggerAt = SystemClock.elapsedRealtime() + Math.max(60_000L, delayMs);
+        long triggerAt = SystemClock.elapsedRealtime() + Math.max(MIN_RESCHEDULE_MS, delayMs);
         PendingIntent pendingIntent = buildAlarmPendingIntent();
         alarmManager.cancel(pendingIntent);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (canScheduleExactAlarms(this)) {
+                try {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pendingIntent);
+                    return;
+                } catch (SecurityException e) {
+                    // Permission revoked between the check and the call: use the inexact alarm below.
+                    Log.w(TAG, "Exact alarm denied, falling back to inexact: " + e.getMessage());
+                }
+            }
             alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pendingIntent);
         } else {
             alarmManager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pendingIntent);
@@ -251,16 +293,21 @@ public class FieldTrackingService extends Service {
             return;
         }
 
+        // The next ping is timed from when this cycle STARTED, so slow GPS fixes or uploads do not
+        // push every later ping further back.
+        final long cycleStartedAt = SystemClock.elapsedRealtime();
+
         executor.execute(() -> {
             PowerManager.WakeLock wakeLock = null;
             boolean shouldReschedule = true;
+            boolean cycleFailed = false;
             long intervalMs = getIntervalMs(this);
             try {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
                     wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "madiba:FieldTrackingPing");
                     wakeLock.setReferenceCounted(false);
-                    wakeLock.acquire(45_000L);
+                    wakeLock.acquire(WAKE_LOCK_MS);
                 }
 
                 SharedPreferences prefs = getPrefs(this);
@@ -290,15 +337,28 @@ public class FieldTrackingService extends Service {
                     if (result.saved) {
                         prefs.edit().putLong(KEY_LAST_PING_MS, System.currentTimeMillis()).apply();
                     }
+                    cycleFailed = result.failed;
                 } else {
                     Log.w(TAG, "Location unavailable during background ping cycle.");
+                    cycleFailed = true;
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Background GPS ping error: " + e.getMessage());
+                cycleFailed = true;
             } finally {
                 pingInFlight.set(false);
                 if (shouldReschedule && isRunning(this)) {
-                    scheduleNextAlarm(intervalMs);
+                    long delayMs;
+                    if (cycleFailed && consecutiveFailures < MAX_CONSECUTIVE_RETRIES) {
+                        // No GPS fix / no network / server error: try again soon, not in 15 minutes.
+                        consecutiveFailures++;
+                        delayMs = RETRY_DELAY_MS;
+                    } else {
+                        consecutiveFailures = 0;
+                        long cycleElapsed = SystemClock.elapsedRealtime() - cycleStartedAt;
+                        delayMs = Math.max(MIN_RESCHEDULE_MS, intervalMs - cycleElapsed);
+                    }
+                    scheduleNextAlarm(delayMs);
                 }
                 if (wakeLock != null && wakeLock.isHeld()) {
                     try {
@@ -440,10 +500,17 @@ public class FieldTrackingService extends Service {
     private static class PingResult {
         final boolean saved;
         final boolean shouldStopService;
+        /** True when the ping did not reach the server (HTTP error); the cycle is retried soon. */
+        final boolean failed;
 
         PingResult(boolean saved, boolean shouldStopService) {
+            this(saved, shouldStopService, false);
+        }
+
+        PingResult(boolean saved, boolean shouldStopService, boolean failed) {
             this.saved = saved;
             this.shouldStopService = shouldStopService;
+            this.failed = failed;
         }
     }
 
@@ -510,7 +577,7 @@ public class FieldTrackingService extends Service {
             }
 
             Log.w(TAG, "GPS ping HTTP " + status + ": " + responseText);
-            return new PingResult(false, false);
+            return new PingResult(false, false, true);
         } finally {
             if (conn != null) {
                 conn.disconnect();

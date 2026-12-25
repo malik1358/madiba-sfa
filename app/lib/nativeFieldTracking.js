@@ -238,6 +238,39 @@ async function reportNativeGpsDiag(accessToken, diag) {
   }
 }
 
+const EXACT_ALARM_PROMPT_MAX = 3;
+const EXACT_ALARM_PROMPT_MIN_GAP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Android 12+ delays inexact alarms by minutes on idle phones. Ask the user (at most 3 times, a day
+ * apart) to allow "Alarms & reminders" so the 15-minute ping stays on time. Never blocks start.
+ */
+function maybePromptExactAlarmPermission(plugin, status, userId) {
+  try {
+    if (!status || status.exactAlarmAllowed !== false) return false;
+    if (typeof plugin?.openExactAlarmSettings !== "function") return false;
+    const key = `madiba-exact-alarm-prompt-v1:${String(userId || "").toLowerCase()}`;
+    let state = { count: 0, lastAt: 0 };
+    try {
+      state = { ...state, ...JSON.parse(window.localStorage.getItem(key) || "{}") };
+    } catch {
+      // Ignore a corrupt prompt record.
+    }
+    const now = Date.now();
+    if (state.count >= EXACT_ALARM_PROMPT_MAX) return false;
+    if (state.lastAt && now - state.lastAt < EXACT_ALARM_PROMPT_MIN_GAP_MS) return false;
+    try {
+      window.localStorage.setItem(key, JSON.stringify({ count: state.count + 1, lastAt: now }));
+    } catch {
+      // Without storage we may prompt again next start; still harmless.
+    }
+    Promise.resolve(plugin.openExactAlarmSettings()).catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function startNativeAndroidGpsService(userId) {
   const supabase = getSupabaseClient();
   if (!supabase) return false;
@@ -301,9 +334,11 @@ async function startNativeAndroidGpsService(userId) {
       ? await withTimeout(plugin.getStatus(), 4000, "PLUGIN_STATUS_TIMEOUT").catch(() => null)
       : null;
     setNativeGpsStatus("native GPS service running");
+    const exactAlarmPrompted = maybePromptExactAlarmPermission(plugin, status, userId);
     await reportNativeGpsDiag(session.access_token, {
       step: "plugin_started",
       status,
+      exactAlarmPrompted,
     });
     return true;
   } catch (err) {

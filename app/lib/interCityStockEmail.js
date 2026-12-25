@@ -423,7 +423,7 @@ export function buildInterCityStockEmail(report = {}, {
         HTML preview shows key columns. The attached Excel has every Inter-city Stock Transfer column.
       </p>
       ${group.key === "jeddahCities" && report.jeddahStockReady === false
-        ? `<p style="margin:0 0 16px;color:#9a3412;font-size:13px;">Jeddah end-of-day stock is not on the latest snapshot yet. Upload the Jeddah warehouse file before using these lists.</p>`
+        ? `<p style="margin:0 0 16px;color:#9a3412;font-size:13px;">Jeddah end-of-day stock is not on the latest snapshot yet. Riyadh → Jeddah and Dammam → Jeddah treat Jeddah qty as 0 until the Jeddah warehouse file is uploaded. Listed transfers still leave at least 30 days at the origin warehouse.</p>`
         : ""}
       <p style="margin:0 0 16px;font-size:13px;">
         ${sectionParts.map((part) => `<strong>${escapeHtml(part.section.sheetName)}:</strong> ${part.itemCount}`).join(" · ")}

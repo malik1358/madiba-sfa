@@ -75,9 +75,10 @@ export function interCityTransferCityLabel(city) {
 }
 
 /**
- * Jeddah transfer lists stay empty until Jeddah EOD stock is on the snapshot.
- * A missing Jeddah upload must not look like every Riyadh/Dammam item is absent from Jeddah.
- * Positive Jeddah qty also counts as ready when citiesPresent was not stored.
+ * Jeddah stock is on the snapshot when the upload named Jeddah, or any catalogue
+ * row already has Jeddah qty. A missing upload still allows inbound lists
+ * (Riyadh/Dammam → Jeddah) by treating Jeddah qty as 0 for a new warehouse.
+ * Outbound Jeddah lists stay empty until Jeddah stock is actually uploaded.
  */
 export function interCityJeddahStockReady({ citiesPresent = [], coverage = null } = {}) {
   const present = (Array.isArray(citiesPresent) ? citiesPresent : [])
@@ -86,9 +87,9 @@ export function interCityJeddahStockReady({ citiesPresent = [], coverage = null 
   return Number(coverage?.jeddahItems || 0) > 0;
 }
 
-export function isInterCityJeddahDirection(key) {
+export function isInterCityJeddahOutboundDirection(key) {
   const direction = INTER_CITY_TRANSFER_DIRECTIONS[key];
-  return Boolean(direction && (direction.source === "jeddah" || direction.destination === "jeddah"));
+  return Boolean(direction && direction.source === "jeddah");
 }
 
 export function normalizeInterCityItemCode(value) {
@@ -529,8 +530,10 @@ export function buildInterCityStockTransferReport({
   const imbalances = findInterCityStockImbalances(stockRows, { categoryByCode });
   const jeddahReady = interCityJeddahStockReady({ citiesPresent, coverage });
   if (!jeddahReady) {
+    // New warehouse / missing Jeddah upload: still suggest transfers INTO Jeddah
+    // (Jeddah qty reads as 0). Do not invent outbound Jeddah stock.
     INTER_CITY_TRANSFER_DIRECTION_KEYS.forEach((key) => {
-      if (isInterCityJeddahDirection(key)) imbalances[key] = [];
+      if (isInterCityJeddahOutboundDirection(key)) imbalances[key] = [];
     });
   }
   const peaks = buildPeakWeeklySalesByItemCity(windowSaleRows);

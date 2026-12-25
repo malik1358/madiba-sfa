@@ -15,8 +15,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Inter-city Stock Transfer", ar: "نقل المخزون بين المدن" },
   subtitle: {
-    en: "Catalogue items stocked in one warehouse city but not another among Riyadh, Dammam, and Jeddah, plus Store (Dukan) → Riyadh warehouse returns. City-to-city Riyadh qty is warehouse + store. Quantities show in cartons (master units) when a conversion exists. Peak weekly sales use the last 5 weeks (Store has no voucher sales — Store peak stays 0, not Riyadh’s peak). Suggested transfer covers ≥15 days at the destination, but the source keeps ≥30 days of its own peak weekly sales when it has pace; never-sold destinations get a minimum of 5. Each direction is calculated on its own and does not split the same source stock across destinations. Blocked / under-30 source-cover zeros are hidden; blank source cover (no sales pace) with a positive suggestion stays listed. On Store → Riyadh, Riyadh qty is warehouse only. Jeddah lists stay empty until Jeddah end-of-day stock is uploaded. CBM = cartons × CBM/Ctn (costing sheet column F). Building materials excluded.",
-    ar: "أصناف الكتالوج المتوفرة في مدينة مستودع وغير المتوفرة في مدينة أخرى بين الرياض والدمام وجدة، بالإضافة إلى مرتجعات المتجر (الدكان) ← مستودع الرياض. كمية الرياض بين المدن = المستودع + المتجر. الكميات بالكراتين عند توفر التحويل. أعلى مبيعات أسبوعية خلال آخر 5 أسابيع (المتجر بلا قسائم — ذروة المتجر 0، وليست ذروة الرياض). النقل المقترح يغطي 15 يوماً في الوجهة مع إبقاء 30 يوماً في المصدر عند وجود وتيرة؛ الوجهات غير المباعة حد أدنى 5. كل اتجاه يُحسب وحده ولا يقسم مخزون المصدر على أكثر من وجهة. تُخفى أصفار التغطية الممنوعة/تحت 30؛ التغطية الفارغة مع اقتراح موجب تبقى. في تبويب المتجر ← الرياض كمية الرياض للمستودع فقط. قوائم جدة تبقى فارغة حتى رفع مخزون نهاية اليوم لجدة. الحجم (CBM) = الكراتين × CBM/كرتون (عمود F). مواد البناء مستثناة.",
+    en: "Catalogue items stocked in one warehouse city but not another among Riyadh, Dammam, and Jeddah, plus Store (Dukan) → Riyadh warehouse returns. City-to-city Riyadh qty is warehouse + store. Quantities show in cartons (master units) when a conversion exists. Peak weekly sales use the last 5 weeks (Store has no voucher sales — Store peak stays 0, not Riyadh’s peak). Suggested transfer covers ≥15 days at the destination, but the source keeps ≥30 days of its own peak weekly sales when it has pace; never-sold destinations get a minimum of 5. Each direction is calculated on its own and does not split the same source stock across destinations. Blocked / under-30 source-cover zeros are hidden; blank source cover (no sales pace) with a positive suggestion stays listed. On Store → Riyadh, Riyadh qty is warehouse only. If Jeddah end-of-day stock is not uploaded yet, Riyadh → Jeddah and Dammam → Jeddah still list transfers and treat Jeddah qty as 0; Jeddah → Riyadh and Jeddah → Dammam stay empty until that file is uploaded. Every listed transfer leaves at least 30 days at the origin warehouse when that warehouse has sales pace. CBM = cartons × CBM/Ctn (costing sheet column F). Building materials excluded.",
+    ar: "أصناف الكتالوج المتوفرة في مدينة مستودع وغير المتوفرة في مدينة أخرى بين الرياض والدمام وجدة، بالإضافة إلى مرتجعات المتجر (الدكان) ← مستودع الرياض. كمية الرياض بين المدن = المستودع + المتجر. الكميات بالكراتين عند توفر التحويل. أعلى مبيعات أسبوعية خلال آخر 5 أسابيع (المتجر بلا قسائم — ذروة المتجر 0، وليست ذروة الرياض). النقل المقترح يغطي 15 يوماً في الوجهة مع إبقاء 30 يوماً في المصدر عند وجود وتيرة؛ الوجهات غير المباعة حد أدنى 5. كل اتجاه يُحسب وحده ولا يقسم مخزون المصدر على أكثر من وجهة. تُخفى أصفار التغطية الممنوعة/تحت 30؛ التغطية الفارغة مع اقتراح موجب تبقى. في تبويب المتجر ← الرياض كمية الرياض للمستودع فقط. إذا لم يُرفع مخزون نهاية اليوم لجدة بعد، تبقى قوائم الرياض ← جدة والدمام ← جدة وتعامل كمية جدة كصفر؛ قوائم جدة ← الرياض وجدة ← الدمام تبقى فارغة حتى رفع ذلك الملف. كل نقل مدرج يُبقي 30 يوماً على الأقل في مستودع المصدر عند وجود وتيرة مبيعات. الحجم (CBM) = الكراتين × CBM/كرتون (عمود F). مواد البناء مستثناة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },
@@ -71,8 +71,12 @@ const TEXT = {
     ar: "ارفع أولاً مخزون نهاية اليوم للرياض والدمام وجدة. ارفع المتجر/الدكان عند توفره.",
   },
   jeddahMissing: {
-    en: "Jeddah end-of-day stock is not on the latest snapshot yet. Upload the Jeddah warehouse file (Imports → End-of-day Stock) before using Jeddah transfer lists.",
-    ar: "مخزون نهاية اليوم لجدة غير موجود في آخر لقطة. ارفع ملف مستودع جدة قبل استخدام قوائم نقل جدة.",
+    en: "Jeddah end-of-day stock is not on the latest snapshot yet. Riyadh → Jeddah and Dammam → Jeddah treat Jeddah qty as 0 until the Jeddah warehouse file is uploaded (Imports → End-of-day Stock). Transfers still leave at least 30 days at the origin warehouse.",
+    ar: "مخزون نهاية اليوم لجدة غير موجود في آخر لقطة. قوائم الرياض ← جدة والدمام ← جدة تعامل كمية جدة كصفر حتى رفع ملف مستودع جدة. النقل يبقى يترك 30 يوماً على الأقل في مستودع المصدر.",
+  },
+  jeddahOutboundMissing: {
+    en: "Jeddah end-of-day stock is not on the latest snapshot yet. Upload the Jeddah warehouse file before using Jeddah → Riyadh or Jeddah → Dammam.",
+    ar: "مخزون نهاية اليوم لجدة غير موجود في آخر لقطة. ارفع ملف مستودع جدة قبل استخدام جدة ← الرياض أو جدة ← الدمام.",
   },
   capped: { en: "Capped by source stock", ar: "محدود بمخزون المصدر" },
   reserveCapped: { en: "Capped: source keeps 30 days", ar: "محدود: المصدر يحتفظ بـ 30 يوماً" },
@@ -383,11 +387,12 @@ export default function InterCityStockTransferPage() {
     && Number(summary.storeStockItems || 0) === 0
     ? withCity(t("thinSource"), t("store")).replace("{count}", "0")
     : "";
-  const jeddahDirection = cities.source === "jeddah" || cities.destination === "jeddah";
-  const jeddahMissingHint = jeddahDirection && report?.jeddahStockReady === false
-    ? t("jeddahMissing")
+  const jeddahInbound = cities.destination === "jeddah";
+  const jeddahOutbound = cities.source === "jeddah";
+  const jeddahMissingHint = report?.jeddahStockReady === false && (jeddahInbound || jeddahOutbound)
+    ? (jeddahOutbound ? t("jeddahOutboundMissing") : t("jeddahMissing"))
     : "";
-  const emptyHint = jeddahMissingHint || thinSourceHint || emptyStoreHint || t("noRows");
+  const emptyHint = (jeddahOutbound ? jeddahMissingHint : "") || thinSourceHint || emptyStoreHint || t("noRows");
   const citiesPresentLabel = Array.isArray(report?.citiesPresent) && report.citiesPresent.length
     ? report.citiesPresent.map((city) => t(city) || city).join(", ")
     : "—";
@@ -427,7 +432,7 @@ export default function InterCityStockTransferPage() {
               )).join("")}
             </p>
             {jeddahMissingHint && !loading ? <p className="moduleHint">{jeddahMissingHint}</p> : null}
-            {thinSourceHint && !loading && !jeddahMissingHint ? <p className="moduleHint">{thinSourceHint}</p> : null}
+            {thinSourceHint && !loading ? <p className="moduleHint">{thinSourceHint}</p> : null}
 
             <div className="moduleInlineActions" style={{ marginBottom: "12px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
               {DIRECTION_ORDER.map((key) => (

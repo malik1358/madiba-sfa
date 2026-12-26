@@ -156,6 +156,7 @@ export function buildMonthlyAttendanceDayRow({ date, entries = [] } = {}) {
   return {
     date: String(date || ""),
     attended: Boolean(times.loginAt),
+    hadWork: prepared.some((entry) => visitEntryType(entry) !== "GPS_PING"),
     loginAt: times.loginAt,
     workingHoursMinutes: Number(hours.minutes || 0),
     workingHoursLabel: hours.value || "0h",

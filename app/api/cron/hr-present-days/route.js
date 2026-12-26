@@ -23,7 +23,7 @@ export async function GET(request) {
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     return NextResponse.json(
-      { success: false, error: error?.message || "Unable to update present days." },
+      { success: false, error: error?.message || "Unable to update present and absent days." },
       { status: 500 },
     );
   }

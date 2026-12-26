@@ -12,10 +12,15 @@ import { approvedLeaveDatesInRange, rowToLeave } from "./hrLeave.js";
 import {
   applyMasterPayAndAbsence,
   buildAttendanceFromLedger,
+  computeAbsenceDeduction,
+  countHrAbsentDays,
   countHrPresentDays,
+  countHrWorkingAndHolidayDays,
   hrPayrollDatesThroughToday,
   hrPayrollMonthForDate,
   hrPayrollPeriodForMonth,
+  listHrPayrollPeriodDates,
+  mergeMonthlyRecord,
   rowToMonthlyRecord,
 } from "./hrMonthlyFeed.js";
 
@@ -165,7 +170,7 @@ export async function buildHrAttendancePrefill(admin, employee, month, leaveEntr
   }
 }
 
-async function fetchMorningAttendanceLogs(admin, userIds, startIso, endIso) {
+async function fetchHrActivityLogs(admin, userIds, startIso, endIso) {
   const rows = [];
   for (let index = 0; index < userIds.length; index += 20) {
     const chunk = userIds.slice(index, index + 20);
@@ -173,9 +178,9 @@ async function fetchMorningAttendanceLogs(admin, userIds, startIso, endIso) {
     while (from <= 20000) {
       const { data, error } = await admin
         .from("daily_activity_logs")
-        .select("user_id,note,created_at")
+        .select("user_id,entry_type,note,created_at")
         .in("user_id", chunk)
-        .eq("entry_type", "MORNING_ATTENDANCE")
+        .neq("entry_type", "GPS_PING")
         .gte("created_at", startIso)
         .lte("created_at", endIso)
         .range(from, from + 999);
@@ -188,17 +193,54 @@ async function fetchMorningAttendanceLogs(admin, userIds, startIso, endIso) {
   return rows;
 }
 
+async function fetchHrCollectionDays(admin, userIds, startIso, endIso) {
+  const rows = [];
+  for (let index = 0; index < userIds.length; index += 20) {
+    const chunk = userIds.slice(index, index + 20);
+    let from = 0;
+    while (from <= 20000) {
+      const { data, error } = await admin
+        .from("collection_visits")
+        .select("created_by,saved_at")
+        .in("created_by", chunk)
+        .gte("saved_at", startIso)
+        .lte("saved_at", endIso)
+        .range(from, from + 999);
+      if (error) {
+        if (isMissingRelationError(error)) return rows;
+        throw error;
+      }
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+      from += 1000;
+    }
+  }
+  return rows;
+}
+
+function addDateToUser(map, userId, date) {
+  if (!userId || !date) return;
+  if (!map.has(userId)) map.set(userId, new Set());
+  map.get(userId).add(date);
+}
+
 /**
  * Present days so far in the payroll cycle: one per non-Friday Login punch, through today.
- * Staff with no linked login are omitted. A linked login with no punches is 0.
+ * Absent days are completed non-Friday days with no Login and no other action, minus approved leave.
+ * Staff with no linked login are omitted. A linked login with no punches is 0 present.
  */
-export async function loadHrPresentDays(admin, employees = [], month, today = getKsaDateString()) {
+export async function loadHrPresentDays(admin, employees = [], month, today = getKsaDateString(), {
+  includeTodayInAbsences = false,
+} = {}) {
   const dates = hrPayrollDatesThroughToday(month, today);
   if (!dates.length) return [];
   const linked = (employees || []).filter((employee) => String(employee?.profileId || "").trim());
   if (!linked.length) return [];
   const profileIds = [...new Set(linked.map((employee) => String(employee.profileId)))];
   const dateSet = new Set(dates);
+  const period = hrPayrollPeriodForMonth(month);
+  const cycleDates = listHrPayrollPeriodDates(period.fromDate, period.toDate);
+  const { workingDays, holidayDays } = countHrWorkingAndHolidayDays(cycleDates);
   const { startIso } = ksaDayBounds(dates[0]);
   const { endIso } = ksaDayBounds(dates[dates.length - 1]);
   const widenedStart = new Date(startIso);
@@ -207,39 +249,96 @@ export async function loadHrPresentDays(admin, employees = [], month, today = ge
   widenedEnd.setUTCDate(widenedEnd.getUTCDate() + 1);
 
   let logs = [];
+  let collections = [];
   try {
-    logs = await fetchMorningAttendanceLogs(
-      admin,
-      profileIds,
-      widenedStart.toISOString(),
-      widenedEnd.toISOString(),
-    );
+    [logs, collections] = await Promise.all([
+      fetchHrActivityLogs(
+        admin,
+        profileIds,
+        widenedStart.toISOString(),
+        widenedEnd.toISOString(),
+      ),
+      fetchHrCollectionDays(
+        admin,
+        profileIds,
+        startIso,
+        endIso,
+      ),
+    ]);
   } catch (error) {
     if (isMissingRelationError(error)) return [];
     throw error;
   }
 
-  const datesByUser = new Map();
+  let leaveEntries = [];
+  try {
+    leaveEntries = await loadHrLeaveEntries(admin, {
+      fromDate: period.fromDate,
+      toDate: period.toDate,
+    });
+  } catch (error) {
+    if (!isMissingRelationError(error)) throw error;
+  }
+  const leaveByEmployee = new Map();
+  for (const entry of leaveEntries) {
+    const employeeId = String(entry?.employeeId || "");
+    if (!employeeId) continue;
+    if (!leaveByEmployee.has(employeeId)) leaveByEmployee.set(employeeId, []);
+    leaveByEmployee.get(employeeId).push(entry);
+  }
+
+  const loginDatesByUser = new Map();
+  const workedDatesByUser = new Map();
   for (const row of logs) {
     const date = ksaEventDate(row);
     const userId = String(row?.user_id || "");
     if (!userId || !dateSet.has(date)) continue;
-    if (!datesByUser.has(userId)) datesByUser.set(userId, new Set());
-    datesByUser.get(userId).add(date);
+    addDateToUser(workedDatesByUser, userId, date);
+    if (String(row?.entry_type || "").trim().toUpperCase() === "MORNING_ATTENDANCE") {
+      addDateToUser(loginDatesByUser, userId, date);
+    }
+  }
+  for (const row of collections) {
+    const userId = String(row?.created_by || "");
+    const savedAt = Date.parse(String(row?.saved_at || ""));
+    const date = Number.isFinite(savedAt) ? getKsaDateString(new Date(savedAt)) : "";
+    if (!userId || !dateSet.has(date)) continue;
+    addDateToUser(workedDatesByUser, userId, date);
   }
 
-  return linked.map((employee) => ({
-    employeeId: employee.id,
-    presentDays: countHrPresentDays([...(datesByUser.get(String(employee.profileId)) || [])], dates),
-  }));
+  return linked.map((employee) => {
+    const profileId = String(employee.profileId);
+    const leaveDates = approvedLeaveDatesInRange(
+      leaveByEmployee.get(employee.id) || [],
+      period.fromDate,
+      period.toDate,
+    );
+    return {
+      employeeId: employee.id,
+      presentDays: countHrPresentDays([...(loginDatesByUser.get(profileId) || [])], dates),
+      absentDays: countHrAbsentDays({
+        workedDates: [...(workedDatesByUser.get(profileId) || [])],
+        leaveDates,
+        periodDates: dates,
+        today,
+        includeToday: includeTodayInAbsences,
+      }),
+      workingDays,
+      holidayDays,
+      leaveDays: [...leaveDates].filter((date) => dates.includes(date)).length,
+    };
+  });
 }
 
-/** Write today's present-day count onto existing DRAFT rows. FINAL rows and missing rows stay put. */
+/**
+ * Write today's present-day and absent-day counts onto existing DRAFT rows.
+ * FINAL rows and missing rows stay put. Absence deduction is recalculated from the new absent count.
+ */
 export async function syncHrDraftPresentDays(admin, { today = getKsaDateString() } = {}) {
   const month = hrPayrollMonthForDate(today);
   const employees = await loadHrEmployees(admin);
   const [counts, records] = await Promise.all([
-    loadHrPresentDays(admin, employees, month, today),
+    loadHrPresentDays(admin, employees, month, today, { includeTodayInAbsences: true }),
     loadHrMonthlyRecords(admin, { month }),
   ]);
   const byEmployee = new Map(records.map((record) => [record.employeeId, record]));
@@ -247,10 +346,41 @@ export async function syncHrDraftPresentDays(admin, { today = getKsaDateString()
   for (const row of counts) {
     const existing = byEmployee.get(row.employeeId);
     if (!existing || existing.status === "FINAL") continue;
-    if (Number(existing.presentDays) === Number(row.presentDays)) continue;
+    const workingDays = Number(row.workingDays || existing.workingDays || 0);
+    const absenceDeduction = computeAbsenceDeduction({
+      basicSalary: existing.basicSalary,
+      workingDays,
+      absentDays: row.absentDays,
+      halfDays: existing.halfDays,
+    });
+    const unchanged = Number(existing.presentDays) === Number(row.presentDays)
+      && Number(existing.absentDays) === Number(row.absentDays)
+      && Number(existing.workingDays) === workingDays
+      && Number(existing.holidayDays) === Number(row.holidayDays || 0)
+      && Number(existing.leaveDays) === Number(row.leaveDays || 0)
+      && Number(existing.absenceDeduction) === Number(absenceDeduction);
+    if (unchanged) continue;
+    const merged = mergeMonthlyRecord(existing, {
+      presentDays: row.presentDays,
+      absentDays: row.absentDays,
+      workingDays,
+      holidayDays: row.holidayDays,
+      leaveDays: row.leaveDays,
+      absenceDeduction,
+    });
     const { error } = await admin
       .from("hr_monthly_records")
-      .update({ present_days: row.presentDays })
+      .update({
+        present_days: merged.presentDays,
+        absent_days: merged.absentDays,
+        working_days: merged.workingDays,
+        holiday_days: merged.holidayDays,
+        leave_days: merged.leaveDays,
+        absence_deduction: merged.absenceDeduction,
+        gross_earnings: merged.grossEarnings,
+        total_deductions: merged.totalDeductions,
+        net_pay: merged.netPay,
+      })
       .eq("id", existing.id)
       .eq("status", "DRAFT");
     if (error) throw error;

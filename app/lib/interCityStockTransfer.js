@@ -212,8 +212,8 @@ function emptyInterCityImbalanceBuckets() {
  * Items with stock in one place and none in the other:
  * Riyadh ↔ Dammam ↔ Jeddah and Store → Riyadh warehouse (one-way return from Store).
  * Local/non-A0 item codes and building-material items (category or name pattern) are omitted.
- * City↔city Riyadh qty is warehouse + store. Suggestions are pairwise and do not
- * reserve the same source stock across more than one destination.
+ * City↔city Riyadh qty is warehouse + store. Jeddah inbound is filled from
+ * Riyadh first; Dammam sends only the Jeddah need Riyadh cannot cover.
  */
 export function findInterCityStockImbalances(stockRows = [], { categoryByCode = null } = {}) {
   const buckets = emptyInterCityImbalanceBuckets();
@@ -716,6 +716,114 @@ export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
     ...report,
     directions,
     summary,
+  };
+}
+
+function jeddahInboundNeed(row = {}) {
+  const destination = Math.max(0, roundEodQty(row.destinationQty));
+  const target = Math.max(0, roundEodQty(row.targetCoverQty));
+  return Math.max(0, roundEodQty(target - destination));
+}
+
+function withJeddahInboundSuggestion(row = {}, suggestedQty, jeddahAfterQty) {
+  const source = Math.max(0, roundEodQty(row.sourceQty));
+  const suggested = Math.max(0, roundEodQty(suggestedQty));
+  const remainingAtSource = roundEodQty(source - suggested);
+  const sourceDaily = roundEodQty(Number(row.sourcePeakWeeklyQty || 0) / 7);
+  const destDaily = roundEodQty(Number(row.peakWeeklyQty || 0) / 7);
+  const afterAtDestination = roundEodQty(jeddahAfterQty);
+  const daysCoverAfterAtSource = sourceDaily > 0
+    ? roundEodQty(remainingAtSource / sourceDaily)
+    : null;
+  const daysCoverAfterAtDestination = destDaily > 0
+    ? roundEodQty(afterAtDestination / destDaily)
+    : (afterAtDestination > 0 ? null : 0);
+  const reduced = suggested < Number(row.suggestedQty || 0);
+  return {
+    ...row,
+    suggestedQty: suggested,
+    remainingAtSource,
+    afterAtDestination,
+    daysCoverAfter: daysCoverAfterAtDestination,
+    daysCoverAfterAtDestination,
+    daysCoverAfterAtSource,
+    remainderAfterRiyadh: reduced,
+    cappedBySource: reduced ? false : row.cappedBySource,
+    cappedBySourceReserve: reduced ? false : row.cappedBySourceReserve,
+    usedUnsoldMinimum: Boolean(row.usedUnsoldMinimum) && suggested > 0 && !reduced,
+  };
+}
+
+/**
+ * Jeddah stock is one destination need. Riyadh sends first, up to its own
+ * 30-day reserve cap. Dammam sends only what Jeddah still needs after that.
+ * Call after master-unit conversion so quantities are cartons.
+ */
+export function allocateJeddahInboundFromRiyadhFirst(report) {
+  if (!report || typeof report !== "object") return report;
+  const riyadhRows = Array.isArray(report.directions?.riyadhToJeddah?.rows)
+    ? report.directions.riyadhToJeddah.rows
+    : [];
+  const dammamRows = Array.isArray(report.directions?.dammamToJeddah?.rows)
+    ? report.directions.dammamToJeddah.rows
+    : [];
+  const riyadhByCode = new Map();
+  riyadhRows.forEach((row) => {
+    const code = normalizeInterCityItemCode(row?.itemCode);
+    if (code) riyadhByCode.set(code, row);
+  });
+
+  const nextRiyadh = riyadhRows.map((row) => {
+    const code = normalizeInterCityItemCode(row?.itemCode);
+    const dammam = dammamRows.find((entry) => normalizeInterCityItemCode(entry?.itemCode) === code);
+    const need = jeddahInboundNeed(row);
+    const riyadhSend = Math.max(0, roundEodQty(row.suggestedQty));
+    const dammamCap = dammam ? Math.max(0, roundEodQty(dammam.suggestedQty)) : 0;
+    const dammamSend = Math.max(0, roundEodQty(Math.min(dammamCap, Math.max(0, need - riyadhSend))));
+    const jeddahAfter = roundEodQty(Math.max(0, roundEodQty(row.destinationQty)) + riyadhSend + dammamSend);
+    return withJeddahInboundSuggestion(row, riyadhSend, jeddahAfter);
+  });
+
+  const nextDammam = [];
+  dammamRows.forEach((row) => {
+    const code = normalizeInterCityItemCode(row?.itemCode);
+    const riyadh = riyadhByCode.get(code);
+    const need = jeddahInboundNeed(riyadh || row);
+    const riyadhSend = riyadh ? Math.max(0, roundEodQty(riyadh.suggestedQty)) : 0;
+    const dammamCap = Math.max(0, roundEodQty(row.suggestedQty));
+    const dammamSend = Math.max(0, roundEodQty(Math.min(dammamCap, Math.max(0, need - riyadhSend))));
+    if (!(dammamSend > 0)) return;
+    const jeddahAfter = roundEodQty(Math.max(0, roundEodQty(row.destinationQty)) + riyadhSend + dammamSend);
+    nextDammam.push(withJeddahInboundSuggestion(row, dammamSend, jeddahAfter));
+  });
+
+  const sumSuggested = (rows) => roundEodQty(
+    rows.reduce((total, row) => total + Number(row.suggestedQty || 0), 0),
+  );
+  return {
+    ...report,
+    directions: {
+      ...report.directions,
+      riyadhToJeddah: {
+        ...report.directions?.riyadhToJeddah,
+        rows: nextRiyadh,
+        itemCount: nextRiyadh.length,
+        suggestedTotalQty: sumSuggested(nextRiyadh),
+      },
+      dammamToJeddah: {
+        ...report.directions?.dammamToJeddah,
+        rows: nextDammam,
+        itemCount: nextDammam.length,
+        suggestedTotalQty: sumSuggested(nextDammam),
+      },
+    },
+    summary: {
+      ...report.summary,
+      riyadhToJeddahItems: nextRiyadh.length,
+      riyadhToJeddahSuggestedQty: sumSuggested(nextRiyadh),
+      dammamToJeddahItems: nextDammam.length,
+      dammamToJeddahSuggestedQty: sumSuggested(nextDammam),
+    },
   };
 }
 

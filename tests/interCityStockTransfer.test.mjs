@@ -4,6 +4,7 @@ import { isEodStockSectionLabel } from "../app/lib/eodStock.js";
 import {
   INTER_CITY_TRANSFER_SALES_DAYS,
   INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
+  allocateJeddahInboundFromRiyadhFirst,
   applyCbmToInterCityReport,
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
@@ -222,6 +223,91 @@ test("missing Jeddah upload still lists transfers into Jeddah and keeps 30 days 
   assert.equal(toJeddah.peakWeeklyQty, 14);
   assert.equal(ready.directions.jeddahToRiyadh.rows[0].itemCode, "A004901");
   assert.equal(ready.directions.jeddahToDammam.rows[0].itemCode, "A004901");
+});
+
+test("Jeddah inbound is filled from Riyadh first and Dammam sends only the remainder", () => {
+  const report = applyMasterUnitsToInterCityReport(buildInterCityStockTransferReport({
+    stockDate: "2026-12-20",
+    citiesPresent: ["riyadh", "dammam"],
+    now: new Date("2026-12-26T08:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A004910",
+        itemName: "Covered by Riyadh",
+        unit: "CTN",
+        cities: { riyadh: { qty: 40 }, dammam: { qty: 40 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      {
+        itemCode: "A004911",
+        itemName: "Riyadh short, Dammam remainder",
+        unit: "CTN",
+        cities: { riyadh: { qty: 12 }, dammam: { qty: 40 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      {
+        itemCode: "A004912",
+        itemName: "Dammam only",
+        unit: "CTN",
+        cities: { riyadh: { qty: 0 }, dammam: { qty: 25 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [],
+  }), {});
+
+  // Independent lists would send 5 from Riyadh and 5 from Dammam for the same never-sold item.
+  assert.equal(report.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A004910").suggestedQty, 5);
+  assert.equal(report.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A004910").suggestedQty, 5);
+
+  const allocated = allocateJeddahInboundFromRiyadhFirst(report);
+  const coveredRiyadh = allocated.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A004910");
+  assert.equal(coveredRiyadh.suggestedQty, 5);
+  assert.equal(allocated.directions.dammamToJeddah.rows.some((row) => row.itemCode === "A004910"), false);
+
+  const shortRiyadh = allocated.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A004911");
+  const remainderDammam = allocated.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A004911");
+  // Never-sold Jeddah need is 5. Riyadh has only 12 and no sales pace, so it can send 5.
+  // Use a sales-driven need below: this never-sold case is fully covered by Riyadh.
+  assert.equal(shortRiyadh.suggestedQty, 5);
+  assert.equal(remainderDammam, undefined);
+
+  const dammamOnly = allocated.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A004912");
+  assert.equal(dammamOnly.suggestedQty, 5);
+  assert.equal(allocated.directions.riyadhToJeddah.rows.some((row) => row.itemCode === "A004912"), false);
+});
+
+test("Dammam sends only the Jeddah sales need Riyadh cannot cover", () => {
+  const report = applyMasterUnitsToInterCityReport(buildInterCityStockTransferReport({
+    stockDate: "2026-12-20",
+    citiesPresent: ["riyadh", "dammam"],
+    now: new Date("2026-12-26T08:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A004913",
+        itemName: "Split Jeddah need",
+        unit: "CTN",
+        cities: { riyadh: { qty: 100 }, dammam: { qty: 80 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [
+      // Riyadh peak 21 → reserve 90; stock 100 → Riyadh can send at most 10.
+      { item_code: "A004913", quantity: 21, sales_amount: 210, transaction_date: "2026-12-10", voucher_type: "RIYADH W/S CREDIT", category: "Personal Care" },
+      // Jeddah peak 35 → 15-day target 75.
+      { item_code: "A004913", quantity: 35, sales_amount: 350, transaction_date: "2026-12-11", voucher_type: "JEDDAH W/S CREDIT", category: "Personal Care" },
+      // Dammam peak 14 → reserve 60; stock 80 → Dammam can send at most 20.
+      { item_code: "A004913", quantity: 14, sales_amount: 140, transaction_date: "2026-12-12", voucher_type: "DAMMAM W/S CREDIT", category: "Personal Care" },
+    ],
+  }), {});
+
+  const allocated = allocateJeddahInboundFromRiyadhFirst(report);
+  const fromRiyadh = allocated.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A004913");
+  const fromDammam = allocated.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A004913");
+  assert.equal(fromRiyadh.suggestedQty, 10);
+  assert.ok(fromRiyadh.daysCoverAfterAtSource >= 30);
+  // Need 75, Riyadh sends 10, Dammam can spare 20, so Dammam sends 20 and Jeddah is still short.
+  assert.equal(fromDammam.suggestedQty, 20);
+  assert.equal(fromDammam.remainderAfterRiyadh, false);
+  assert.ok(fromDammam.daysCoverAfterAtSource >= 30);
+  assert.equal(fromRiyadh.afterAtDestination, 30);
+  assert.equal(fromDammam.afterAtDestination, 30);
 });
 
 test("keeps only A0 import codes and drops local LP / non-A0 series", () => {

@@ -78,6 +78,7 @@ test("long unlogged gaps are removed and duplicate money is counted once", () =>
   assert.equal(row.collectionAmount, 100);
   assert.equal(row.orderAmount, 500);
   assert.equal(row.attended, false);
+  assert.equal(row.hadWork, true);
 });
 
 test("a month report keeps empty days and totals the columns", () => {
@@ -94,6 +95,7 @@ test("a month report keeps empty days and totals the columns", () => {
   });
 
   assert.equal(report.rows[0].workingHoursMinutes, 0);
+  assert.equal(report.rows[0].hadWork, false);
   assert.equal(report.rows[0].customerVisits, 0);
   assert.equal(report.rows[1].customerVisits, 1);
   assert.equal(report.rows[1].collectionAmount, 25.5);

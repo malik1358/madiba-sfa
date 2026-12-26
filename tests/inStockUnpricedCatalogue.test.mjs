@@ -100,8 +100,12 @@ test("inactive EOD stock does not invent an unpriced list", () => {
   assert.deepEqual(report.rows, []);
 });
 
-test("in-stock unpriced email goes to Malik by default", () => {
-  assert.deepEqual(inStockUnpricedCatalogueEmailRecipients({}), ["malik@pinasz.com"]);
+test("in-stock unpriced email goes to Vinit, Swami, and Malik by default", () => {
+  assert.deepEqual(inStockUnpricedCatalogueEmailRecipients({}), [
+    "vinit.kulkarni@noorshukran.com",
+    "swami@pinasz.com",
+    "malik@pinasz.com",
+  ]);
   assert.deepEqual(
     inStockUnpricedCatalogueEmailRecipients({ IN_STOCK_UNPRICED_CATALOGUE_EMAIL_TO: "ops@example.com" }),
     ["ops@example.com"],
@@ -163,6 +167,11 @@ test("daily in-stock unpriced email sends once and skips a second claim", async 
   assert.equal(result.sentCount, 1);
   assert.equal(result.missing, 1);
   assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].to, [
+    "vinit.kulkarni@noorshukran.com",
+    "swami@pinasz.com",
+    "malik@pinasz.com",
+  ]);
 
   const skipped = await runInStockUnpricedCatalogueEmailCycle({}, {
     now: new Date("2026-12-21T06:00:00Z"),

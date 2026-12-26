@@ -1,6 +1,10 @@
 import { isLikelyEmail, parseEmailList } from "./mailer.js";
 
-export const DEFAULT_IN_STOCK_UNPRICED_CATALOGUE_EMAIL_TO = "malik@pinasz.com";
+export const DEFAULT_IN_STOCK_UNPRICED_CATALOGUE_EMAIL_TO = [
+  "vinit.kulkarni@noorshukran.com",
+  "swami@pinasz.com",
+  "malik@pinasz.com",
+].join(",");
 export const IN_STOCK_UNPRICED_CATALOGUE_EMAIL_KEY_PREFIX = "in_stock_unpriced_catalogue_email:";
 
 function escapeHtml(value) {

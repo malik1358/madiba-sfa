@@ -242,6 +242,7 @@ function suggestedNote(row) {
   if (row?.blockedBySourceReserve) return "Blocked: need 30 days at source";
   if (row?.cappedBySourceReserve) return "Capped: source keeps 30 days";
   if (row?.cappedBySource) return "Capped by source stock";
+  if (row?.remainderAfterRiyadh) return "Remainder after Riyadh";
   if (row?.usedUnsoldMinimum) return "Min 5 (not sold yet)";
   return "";
 }

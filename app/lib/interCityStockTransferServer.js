@@ -1,5 +1,6 @@
 import { EOD_STOCK_DATASET_KEY, readEodStockDataset } from "./eodStock.js";
 import {
+  allocateJeddahInboundFromRiyadhFirst,
   applyCbmToInterCityReport,
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
@@ -195,7 +196,9 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
   }).catch(() => ({}));
   const cbmPerCtnMap = await loadCbmPerCtnMap(admin).catch(() => ({}));
   return applyCbmToInterCityReport(
-    applyMasterUnitsToInterCityReport(report, masterUnits),
+    allocateJeddahInboundFromRiyadhFirst(
+      applyMasterUnitsToInterCityReport(report, masterUnits),
+    ),
     cbmPerCtnMap,
   );
 }
@@ -242,7 +245,9 @@ export async function probeInterCityStockItems(admin, {
   }).catch(() => ({}));
   const cbmPerCtnMap = await loadCbmPerCtnMap(admin).catch(() => ({}));
   const decoratedReport = applyCbmToInterCityReport(
-    applyMasterUnitsToInterCityReport(report, masterUnits),
+    allocateJeddahInboundFromRiyadhFirst(
+      applyMasterUnitsToInterCityReport(report, masterUnits),
+    ),
     cbmPerCtnMap,
   );
 

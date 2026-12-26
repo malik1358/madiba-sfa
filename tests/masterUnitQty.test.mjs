@@ -126,6 +126,12 @@ test("parsePackingMasterConv reads CTN OF N Pack OF M PC", () => {
   assert.equal(merged.A000057.conv, 5);
   assert.equal(merged.A006789.conv, 72);
   assert.equal(merged.A006789.masterUom, "Ctn");
+  const promoted = mergePackingMasterUnitConvMap(
+    { A003601: { masterUom: "Pckt of 6 Pcs", baseUom: "Pcs", conv: 6 } },
+    { A003601: "CTN OF 8 PACK OF 6 PC" },
+  );
+  assert.equal(promoted.A003601.masterUom, "Ctn");
+  assert.equal(promoted.A003601.conv, 48);
 });
 
 test("formatItemQtyMasterDisplay converts sales qty and keeps sign", () => {

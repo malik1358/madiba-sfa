@@ -30,13 +30,19 @@ export function unitsMatch(a, b) {
   return false;
 }
 
+function leadingUnitToken(value) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  const word = raw.split(/[^a-z0-9]+/).find(Boolean) || "";
+  return word || normalizeUnitKey(value);
+}
+
 /** Bigger packing unit ranks higher (Ctn > Pack > RM > Pcs). Unknown units rank 0. */
 export function unitSizeRank(value) {
-  const key = normalizeUnitKey(value);
+  const key = leadingUnitToken(value);
   if (!key) return 0;
-  if (["ctn", "carton", "cartons", "cx"].includes(key)) return 50;
+  if (["ctn", "carton", "cartons", "cx"].includes(key) || key.startsWith("ctn")) return 50;
   if (["box", "boxes"].includes(key)) return 45;
-  if (["pack", "packs", "pkt", "packet", "packets"].includes(key)) return 30;
+  if (["pack", "packs", "pkt", "pckt", "packet", "packets"].includes(key)) return 30;
   if (["rm", "rim", "ream", "reams"].includes(key)) return 20;
   if (["pcs", "pc", "piece", "pieces"].includes(key)) return 10;
   return 0;
@@ -199,6 +205,16 @@ export function mergePackingMasterUnitConvMap(existing = {}, packingByCode = {})
     ) {
       byCode.set(code, oriented);
       continue;
+    }
+    // Packing carton is the biggest unit. A Tally master of Pack/Pcs must not
+    // leave stock and sales in that smaller unit when the sheet names the carton.
+    if (
+      prev
+      && oriented
+      && unitSizeRank(oriented.masterUom) > unitSizeRank(prev.masterUom)
+      && Number(oriented.conv) > 1
+    ) {
+      byCode.set(code, oriented);
     }
   }
   return Object.fromEntries(byCode);

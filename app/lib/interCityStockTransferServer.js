@@ -4,6 +4,7 @@ import {
   applyCbmToInterCityReport,
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
+  convertInterCityStockRowsToMaster,
   findInterCityStockImbalances,
   INTER_CITY_TRANSFER_DIRECTION_KEYS,
   mergeItemCategoryMaps,
@@ -163,7 +164,13 @@ export async function loadCbmPerCtnMap(admin) {
 
 export async function loadInterCityStockTransferReport(admin, { now = new Date() } = {}) {
   const dataset = await loadEodStockDataset(admin);
-  const stockRows = Array.isArray(dataset?.rows) ? dataset.rows : [];
+  const masterUnits = await loadMasterUnitConvMap(admin, {
+    loadSheetPacking: loadCatalogueSheetPacking,
+  }).catch(() => ({}));
+  const stockRows = convertInterCityStockRowsToMaster(
+    Array.isArray(dataset?.rows) ? dataset.rows : [],
+    masterUnits,
+  );
   const window = resolveInterCitySalesWindow({ now });
   const imbalances = findInterCityStockImbalances(stockRows);
   const itemCodes = [
@@ -190,10 +197,8 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
     stockDate: dataset?.stockDate || "",
     fileName: dataset?.fileName || "",
     citiesPresent: Array.isArray(dataset?.citiesPresent) ? dataset.citiesPresent : [],
+    masterUnits,
   });
-  const masterUnits = await loadMasterUnitConvMap(admin, {
-    loadSheetPacking: loadCatalogueSheetPacking,
-  }).catch(() => ({}));
   const cbmPerCtnMap = await loadCbmPerCtnMap(admin).catch(() => ({}));
   return applyCbmToInterCityReport(
     allocateJeddahInboundFromRiyadhFirst(
@@ -221,7 +226,13 @@ export async function probeInterCityStockItems(admin, {
   }
 
   const dataset = await loadEodStockDataset(admin);
-  const stockRows = Array.isArray(dataset?.rows) ? dataset.rows : [];
+  const masterUnits = await loadMasterUnitConvMap(admin, {
+    loadSheetPacking: loadCatalogueSheetPacking,
+  }).catch(() => ({}));
+  const stockRows = convertInterCityStockRowsToMaster(
+    Array.isArray(dataset?.rows) ? dataset.rows : [],
+    masterUnits,
+  );
   const window = resolveInterCitySalesWindow({ now });
   const [saleRows, masterCategoryRows] = await Promise.all([
     loadCitySalesForItems(admin, window, wanted),
@@ -239,10 +250,8 @@ export async function probeInterCityStockItems(admin, {
     stockDate: dataset?.stockDate || "",
     fileName: dataset?.fileName || "",
     citiesPresent: Array.isArray(dataset?.citiesPresent) ? dataset.citiesPresent : [],
+    masterUnits,
   });
-  const masterUnits = await loadMasterUnitConvMap(admin, {
-    loadSheetPacking: loadCatalogueSheetPacking,
-  }).catch(() => ({}));
   const cbmPerCtnMap = await loadCbmPerCtnMap(admin).catch(() => ({}));
   const decoratedReport = applyCbmToInterCityReport(
     allocateJeddahInboundFromRiyadhFirst(

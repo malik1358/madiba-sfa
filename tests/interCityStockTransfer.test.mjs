@@ -751,6 +751,55 @@ test("unsold min stays 5 cartons after master-unit conversion when source cover 
   assert.ok(row.daysCoverAfterAtSource >= 30);
 });
 
+test("sales, stock, and suggested transfer use the carton when closing qty is base", () => {
+  const converted = buildInterCityStockTransferReport({
+    stockDate: "2026-11-08",
+    now: new Date("2026-11-09T08:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A004462",
+        itemName: "Kettle pcs labeled CTN",
+        unit: "CTN",
+        unitIsMaster: false,
+        cities: { riyadh: { qty: 480 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
+      },
+      {
+        itemCode: "A003234",
+        itemName: "Paper already cartons",
+        unit: "",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 80 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
+      },
+    ],
+    saleRows: [
+      { item_code: "A004462", quantity: 160, sales_amount: 1600, transaction_date: "2026-10-20", voucher_type: "DAMMAM W/S CREDIT", category: "Sundry" },
+      { item_code: "A004462", quantity: 80, sales_amount: 800, transaction_date: "2026-10-21", voucher_type: "RIYADH W/S CREDIT", category: "Sundry" },
+      { item_code: "A003234", quantity: 50, sales_amount: 500, transaction_date: "2026-10-20", voucher_type: "DAMMAM W/S CREDIT", category: "Stationary" },
+      { item_code: "A003234", quantity: 25, sales_amount: 250, transaction_date: "2026-10-21", voucher_type: "RIYADH W/S CREDIT", category: "Stationary" },
+    ],
+    masterUnits: {
+      A004462: { masterUom: "CTN", baseUom: "PCS", conv: 16 },
+      A003234: { masterUom: "Ctn", baseUom: "RIM", conv: 5 },
+    },
+  });
+  const kettle = converted.directions.riyadhToDammam.rows.find((row) => row.itemCode === "A004462");
+  assert.equal(kettle.unit, "CTN");
+  assert.equal(kettle.sourceQty, 30);
+  assert.equal(kettle.peakWeeklyQty, 10);
+  assert.equal(kettle.sourcePeakWeeklyQty, 5);
+  // 15-day dest need is 22 CTN, but Riyadh must keep 30 days of its own pace (22 CTN).
+  assert.equal(kettle.suggestedQty, 8);
+  assert.equal(kettle.cappedBySourceReserve, true);
+  assert.ok(kettle.daysCoverAfterAtSource >= 30);
+
+  const paper = converted.directions.riyadhToDammam.rows.find((row) => row.itemCode === "A003234");
+  assert.equal(paper.unit, "CTN");
+  assert.equal(paper.sourceQty, 80);
+  assert.equal(paper.peakWeeklyQty, 10);
+  assert.ok(paper.suggestedQty > 0);
+  assert.ok(paper.suggestedQty < 80);
+});
+
 test("negative destination qty is shown but treated as zero for suggestions", () => {
   const raw = suggestTransferQty({
     sourceQty: 50,

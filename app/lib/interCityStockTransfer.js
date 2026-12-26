@@ -1,5 +1,5 @@
 import { isEodStockSectionLabel, normalizeEodCity, roundEodQty } from "./eodStock.js";
-import { lookupMasterUnitConv, toMasterStockQty } from "./masterUnitQty.js";
+import { lookupMasterUnitConv, toMasterStockQty, unitSizeRank } from "./masterUnitQty.js";
 import { isBuildingMaterialItem } from "./pricePayload.js";
 import { isCatalogueProductCode } from "./productCatalogue.js";
 import { isReturnsAboveSalesReturn } from "./returnsAboveSales.js";
@@ -239,6 +239,8 @@ export function findInterCityStockImbalances(stockRows = [], { categoryByCode = 
       itemCode,
       itemName,
       unit,
+      unitIsMaster: Boolean(row?.unitIsMaster),
+      qtyInMasterUnits: Boolean(row?.qtyInMasterUnits),
       category,
       riyadhQty,
       dammamQty,
@@ -418,7 +420,7 @@ export function isReportableInterCityTransferRow(row = {}) {
   return numeric >= INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS;
 }
 
-export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new Map()) {
+export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new Map(), { filter = true } = {}) {
   return (imbalanceRows || []).map((row) => {
     // Store has no sales vouchers — do not borrow Riyadh peak as Store demand/reserve.
     const peakCity = row.destinationCity === "store" ? "" : row.destinationCity;
@@ -464,7 +466,7 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
       sourceLabel: interCityTransferCityLabel(row.sourceCity),
       destinationLabel: interCityTransferCityLabel(row.destinationCity),
     };
-  }).filter(isReportableInterCityTransferRow).sort((a, b) => {
+  }).filter((row) => !filter || isReportableInterCityTransferRow(row)).sort((a, b) => {
     const qtyDiff = Number(b.suggestedQty || 0) - Number(a.suggestedQty || 0);
     if (qtyDiff) return qtyDiff;
     return String(a.itemCode).localeCompare(String(b.itemCode));
@@ -514,8 +516,13 @@ export function buildInterCityStockTransferReport({
   stockDate = "",
   citiesPresent = [],
   fileName = "",
+  masterUnits = null,
 } = {}) {
   const window = resolveInterCitySalesWindow({ now });
+  const convertFirst = masterUnits && typeof masterUnits === "object";
+  if (convertFirst) {
+    stockRows = convertInterCityStockRowsToMaster(stockRows, masterUnits);
+  }
   const categoryByCode = categoryByCodeOverride instanceof Map
     ? categoryByCodeOverride
     : mergeItemCategoryMaps(
@@ -549,7 +556,7 @@ export function buildInterCityStockTransferReport({
     bothCityStockItems: coverage.bothItems,
   };
   INTER_CITY_TRANSFER_DIRECTION_KEYS.forEach((key) => {
-    const rows = decorateInterCityTransferRows(imbalances[key] || [], peaks);
+    const rows = decorateInterCityTransferRows(imbalances[key] || [], peaks, { filter: !convertFirst });
     directions[key] = {
       ...INTER_CITY_TRANSFER_DIRECTIONS[key],
       rows,
@@ -560,7 +567,7 @@ export function buildInterCityStockTransferReport({
     summary[`${key}SuggestedQty`] = sumSuggested(rows);
   });
 
-  return {
+  const report = {
     stockDate: String(stockDate || "").trim(),
     fileName: String(fileName || "").trim(),
     citiesPresent: Array.isArray(citiesPresent) ? citiesPresent.map((city) => String(city || "").trim()).filter(Boolean) : [],
@@ -571,6 +578,7 @@ export function buildInterCityStockTransferReport({
     directions,
     summary,
   };
+  return convertFirst ? applyMasterUnitsToInterCityReport(report, masterUnits) : report;
 }
 
 function convertInterCityQty(raw, stockUnit, master) {
@@ -581,6 +589,52 @@ function convertInterCityQty(raw, stockUnit, master) {
     baseUom: master.baseUom,
     conv: master.conv,
   }).qty;
+}
+
+/** EOD closing stays as-is only when the upload proved it is already the master unit. */
+function interCityStockUnit(row = {}, master = null) {
+  if (row?.unitIsMaster && master?.masterUom) return master.masterUom;
+  const unit = String(row?.unit || "").trim();
+  // A bare CTN label on a Location Summary is not proof the closing qty is cartons.
+  // Alt/Qty sets unitIsMaster when the closing quantity is already the bigger unit.
+  if (master && unitSizeRank(unit) >= 50 && unitSizeRank(master.masterUom) >= 50 && !row?.unitIsMaster) {
+    return master.baseUom || "";
+  }
+  return unit;
+}
+
+function interCityMasterUnitLabel(master, fallback = "") {
+  if (!master) return fallback;
+  if (unitSizeRank(master.masterUom) >= 50) return "CTN";
+  return master.masterUom || fallback;
+}
+
+function convertInterCityCityQty(raw, stockUnit, master) {
+  return convertInterCityQty(raw, stockUnit, master);
+}
+
+/** Convert EOD city qtys to the master unit before gap and cover math. */
+export function convertInterCityStockRowsToMaster(stockRows = [], masterUnits = {}) {
+  return (stockRows || []).map((row) => {
+    const itemCode = normalizeInterCityItemCode(row?.itemCode || row?.item_code);
+    const master = lookupMasterUnitConv(masterUnits, itemCode);
+    if (!master || row?.qtyInMasterUnits) return row;
+    const stockUnit = interCityStockUnit(row, master);
+    const cities = {};
+    Object.entries(row?.cities || {}).forEach(([city, value]) => {
+      cities[city] = {
+        ...(value && typeof value === "object" ? value : {}),
+        qty: convertInterCityCityQty(value?.qty, stockUnit, master),
+      };
+    });
+    return {
+      ...row,
+      cities,
+      unit: interCityMasterUnitLabel(master, row?.unit || ""),
+      unitIsMaster: true,
+      qtyInMasterUnits: true,
+    };
+  });
 }
 
 /**
@@ -660,32 +714,44 @@ function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
       if (/^(ctn|carton|cartons|cx)$/i.test(unit)) {
         next = { ...row, unit: "CTN" };
       }
+    } else if (row.qtyInMasterUnits) {
+      const salesUnit = master.baseUom || "";
+      next = {
+        ...row,
+        unit: interCityMasterUnitLabel(master, row.unit || ""),
+        peakWeeklyQty: convertInterCityQty(row.peakWeeklyQty, salesUnit, master),
+        sourcePeakWeeklyQty: convertInterCityQty(row.sourcePeakWeeklyQty, salesUnit, master),
+        destinationSalesQty: convertInterCityQty(row.destinationSalesQty, salesUnit, master),
+        destinationSalesQty6m: convertInterCityQty(row.destinationSalesQty6m, salesUnit, master),
+        dailyDemand: convertInterCityQty(row.dailyDemand, salesUnit, master),
+      };
     } else {
-      const unit = row.unit || "";
-      const masterUnit = /^(ctn|carton|cartons|cx|box|boxes)$/i.test(master.masterUom)
-        ? "CTN"
-        : (master.masterUom || unit);
+      const stockUnit = interCityStockUnit(row, master);
+      // active_sales quantity is the base unit. Do not reuse the stock unit label,
+      // or a CTN stock label leaves peak sales and the suggested transfer in pieces.
+      const salesUnit = master.baseUom || "";
+      const masterUnit = interCityMasterUnitLabel(master, row.unit || "");
       next = {
         ...row,
         unit: masterUnit,
-        sourceQty: convertInterCityQty(row.sourceQty, unit, master),
-        destinationQty: convertInterCityQty(row.destinationQty, unit, master),
-        riyadhQty: convertInterCityQty(row.riyadhQty, unit, master),
-        dammamQty: convertInterCityQty(row.dammamQty, unit, master),
-        jeddahQty: convertInterCityQty(row.jeddahQty, unit, master),
-        storeQty: convertInterCityQty(row.storeQty, unit, master),
-        riyadhWarehouseQty: convertInterCityQty(row.riyadhWarehouseQty, unit, master),
-        peakWeeklyQty: convertInterCityQty(row.peakWeeklyQty, unit, master),
-        sourcePeakWeeklyQty: convertInterCityQty(row.sourcePeakWeeklyQty, unit, master),
-        sourceMonthReserveQty: convertInterCityQty(row.sourceMonthReserveQty, unit, master),
-        maxTransferableQty: convertInterCityQty(row.maxTransferableQty, unit, master),
-        destinationSalesQty: convertInterCityQty(row.destinationSalesQty, unit, master),
-        destinationSalesQty6m: convertInterCityQty(row.destinationSalesQty6m, unit, master),
-        dailyDemand: convertInterCityQty(row.dailyDemand, unit, master),
-        targetCoverQty: convertInterCityQty(row.targetCoverQty, unit, master),
-        suggestedQty: convertInterCityQty(row.suggestedQty, unit, master),
-        remainingAtSource: convertInterCityQty(row.remainingAtSource, unit, master),
-        afterAtDestination: convertInterCityQty(row.afterAtDestination, unit, master),
+        sourceQty: convertInterCityQty(row.sourceQty, stockUnit, master),
+        destinationQty: convertInterCityQty(row.destinationQty, stockUnit, master),
+        riyadhQty: convertInterCityQty(row.riyadhQty, stockUnit, master),
+        dammamQty: convertInterCityQty(row.dammamQty, stockUnit, master),
+        jeddahQty: convertInterCityQty(row.jeddahQty, stockUnit, master),
+        storeQty: convertInterCityQty(row.storeQty, stockUnit, master),
+        riyadhWarehouseQty: convertInterCityQty(row.riyadhWarehouseQty, stockUnit, master),
+        peakWeeklyQty: convertInterCityQty(row.peakWeeklyQty, salesUnit, master),
+        sourcePeakWeeklyQty: convertInterCityQty(row.sourcePeakWeeklyQty, salesUnit, master),
+        sourceMonthReserveQty: convertInterCityQty(row.sourceMonthReserveQty, stockUnit, master),
+        maxTransferableQty: convertInterCityQty(row.maxTransferableQty, stockUnit, master),
+        destinationSalesQty: convertInterCityQty(row.destinationSalesQty, salesUnit, master),
+        destinationSalesQty6m: convertInterCityQty(row.destinationSalesQty6m, salesUnit, master),
+        dailyDemand: convertInterCityQty(row.dailyDemand, salesUnit, master),
+        targetCoverQty: convertInterCityQty(row.targetCoverQty, stockUnit, master),
+        suggestedQty: convertInterCityQty(row.suggestedQty, stockUnit, master),
+        remainingAtSource: convertInterCityQty(row.remainingAtSource, stockUnit, master),
+        afterAtDestination: convertInterCityQty(row.afterAtDestination, stockUnit, master),
       };
     }
     return finalizeInterCityDisplayRow(next);
@@ -695,6 +761,7 @@ function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
 /** Convert stock/sales qty columns to master units (cartons when Master UOM is CTN). */
 export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
   if (!report || typeof report !== "object") return report;
+  if (report.masterUnitsApplied) return report;
   const map = masterUnits && typeof masterUnits === "object" ? masterUnits : {};
   const sumSuggested = (rows) => roundEodQty(
     rows.reduce((total, row) => total + Number(row.suggestedQty || 0), 0),
@@ -716,6 +783,7 @@ export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
     ...report,
     directions,
     summary,
+    masterUnitsApplied: true,
   };
 }
 

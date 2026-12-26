@@ -17,7 +17,7 @@ import {
   resolveOutstandingBucketLabels,
   syncOutstandingCustomerFromInvoices,
 } from "../../lib/outstanding";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../lib/customerAccess.js";
 import { filterOutstandingForSalesScope } from "../../lib/businessDashboardAccess.js";
 import { hashOfflineDataContent, publishOfflineDataUpdate } from "../../lib/offlineDataBroadcast.js";
 import { storeUploadedExcel } from "../../lib/uploadFilesStorage.js";
@@ -124,7 +124,7 @@ export async function GET(request) {
     const profile = await resolveProfile(admin, authHeader.replace("Bearer ", ""));
     const dataset = await readDataset(admin);
     const salesScope = await resolveSalesScopeForUserId(admin, profile.id);
-    const scope = withSalesScopeMatchers(salesScope);
+    const scope = customerVisibilityScope(salesScope);
     const scopedDataset = scope.hasAllAccess
       ? dataset
       : {

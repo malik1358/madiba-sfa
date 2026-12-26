@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../lib/customerAccess.js";
 import { canonicalCustomerCode } from "../../lib/customerCode.js";
 import { formatFieldVisitOutcome } from "../../lib/fieldVisitWhatsapp.js";
 import { formatCollectionUserDisplayName } from "../../lib/geo.js";
@@ -83,13 +83,7 @@ async function resolveScope(admin, token) {
   }
 
   const payload = await resolveSalesScopeForUserId(admin, user.id);
-  return withSalesScopeMatchers({
-    userId: user.id,
-    role: payload.role,
-    hasAllAccess: payload.hasAllAccess,
-    visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
-    visibleMembers: payload.visibleMembers || [],
-  });
+  return customerVisibilityScope(payload);
 }
 
 async function loadCollectionVisits(admin, codes) {

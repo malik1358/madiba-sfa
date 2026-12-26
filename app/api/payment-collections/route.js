@@ -39,7 +39,7 @@ import {
   normalizeSalesmanCode,
   salesmanScopeSearchIdentities,
 } from "../../lib/mutualSalesmanGroups.js";
-import { resolveSubordinateUserIds } from "../../lib/salesHierarchy.js";
+import { appendDirectBossProfile, resolveDirectBossProfile, resolveSubordinateUserIds } from "../../lib/salesHierarchy.js";
 import { loadShareRowsForScope } from "../../lib/customerBookShares.js";
 import { loadSharedCustomerCodesForViewer } from "../../lib/customerShares.js";
 import {
@@ -477,6 +477,19 @@ export async function getSalesScope(admin, userId) {
         visibleSalesmanCodes = [...new Set(subordinateCodes.filter(Boolean))];
       }
 
+      const directBoss = resolveDirectBossProfile({
+        actorUserId: profile.id,
+        profiles: teamProfiles || [],
+        authUsers: allAuthUsers?.users || [],
+      });
+      if (directBoss) {
+        visibleSalesmanCodes = [...new Set([
+          ...visibleSalesmanCodes,
+          directBoss.salesman_code,
+          ...salesmanScopeSearchIdentities(directBoss),
+        ].filter(Boolean))];
+      }
+
       const shareRows = await loadShareRowsForScope(admin, teamProfiles || []);
       const shareOptions = shareRows == null ? {} : { shareRows };
       const mutualProfiles = resolveMutualGroupProfiles(teamProfiles || [], profile);
@@ -491,7 +504,7 @@ export async function getSalesScope(admin, userId) {
 
       const scopeCodeSet = new Set(visibleSalesmanCodes.map((code) => normalizeSalesmanCode(code)).filter(Boolean));
       const scopeProfilesByKey = new Map();
-      [profile, ...mutualProfiles, ...sharedProfiles].forEach((entry) => {
+      [profile, directBoss, ...mutualProfiles, ...sharedProfiles].forEach((entry) => {
         if (!entry) return;
         const key = String(entry.id || entry.salesman_code || entry.salesman_name || "").trim();
         if (key) scopeProfilesByKey.set(key, entry);

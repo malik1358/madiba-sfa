@@ -129,6 +129,23 @@ export function findHeadProfile(metadata, profiles = [], seenIds = new Set()) {
     || candidates[0];
 }
 
+/** Immediate reporting boss only. Higher bosses and peers stay out. */
+export function resolveDirectBossProfile({
+  actorUserId,
+  profiles = [],
+  authUsers = [],
+} = {}) {
+  return resolveReportingChainFromAuth({ actorUserId, profiles, authUsers })[0] || null;
+}
+
+export function appendDirectBossProfile(members, bossProfile) {
+  const list = Array.isArray(members) ? [...members] : [];
+  if (!bossProfile?.id) return list;
+  if (list.some((profile) => String(profile?.id || "") === String(bossProfile.id))) return list;
+  list.push(bossProfile);
+  return list;
+}
+
 export function resolveReportingChainFromAuth({
   actorUserId,
   profiles = [],

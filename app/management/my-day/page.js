@@ -729,7 +729,10 @@ export default function MyDayPage({ mode = "default" } = {}) {
           // no-op
         } else {
           todaySalesQuery = todaySalesQuery.in("salesman_code", scope.visibleSalesmanCodes);
-          routeQuery = applyCustomerSalesmanScopeFilter(routeQuery, scope.visibleSalesmanCodes);
+          routeQuery = applyCustomerSalesmanScopeFilter(
+            routeQuery,
+            scope.customerVisibleSalesmanCodes || scope.visibleSalesmanCodes,
+          );
           todayOrdersQuery = todayOrdersQuery.in("salesman_code", scope.visibleSalesmanCodes);
           pendingOrdersQuery = pendingOrdersQuery.in("salesman_code", scope.visibleSalesmanCodes);
           submittedOrdersQuery = submittedOrdersQuery.in("salesman_code", scope.visibleSalesmanCodes);

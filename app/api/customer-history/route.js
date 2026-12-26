@@ -29,6 +29,8 @@ import {
 } from "../../lib/customerAccess.js";
 import {
   customerSalesmanAssignmentMatchesScope,
+  appendDirectBossProfile,
+  resolveDirectBossProfile,
   resolvePeersUnderSameHeadUserIds,
   resolveSubordinateUserIds,
 } from "../../lib/salesHierarchy.js";
@@ -457,6 +459,11 @@ async function resolveScope(admin, token) {
     if (!members.some((profile) => profile.id === currentProfile.id)) {
       members = [currentProfile, ...members];
     }
+    members = appendDirectBossProfile(members, resolveDirectBossProfile({
+      actorUserId: currentProfile.id,
+      profiles: allProfiles,
+      authUsers,
+    }));
   }
 
   const shareRows = await loadShareRowsForScope(admin, allProfiles);

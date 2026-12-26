@@ -67,11 +67,7 @@ export async function GET(request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { scope } = await resolveAuth(admin, request);
-    await ensureCustomerVisibleToScope(admin, customerCode, {
-      hasAllAccess: scope.hasAllAccess,
-      visibleSalesmanCodes: scope.visibleSalesmanCodes || [],
-      visibleMembers: scope.visibleMembers || [],
-    });
+    await ensureCustomerVisibleToScope(admin, customerCode, scope);
 
     const override = await readOverride(admin, customerCode);
     return NextResponse.json({
@@ -113,11 +109,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Customer code is required." }, { status: 400 });
     }
 
-    await ensureCustomerVisibleToScope(admin, customerCode, {
-      hasAllAccess: scope.hasAllAccess,
-      visibleSalesmanCodes: scope.visibleSalesmanCodes || [],
-      visibleMembers: scope.visibleMembers || [],
-    });
+    await ensureCustomerVisibleToScope(admin, customerCode, scope);
 
     const key = orderBlockOverrideKey(customerCode);
     if (isUnblocked) {

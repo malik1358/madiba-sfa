@@ -800,6 +800,39 @@ test("sales, stock, and suggested transfer use the carton when closing qty is ba
   assert.ok(paper.suggestedQty < 80);
 });
 
+test("Jeddah 15-day target follows the carton peak, not the base-unit sales qty", () => {
+  // A004092 packing is 96 pcs/CTN. A Jeddah peak week of 192 pcs is 2 CTN.
+  // The old path converted the peak to 2 but left the target at the raw 412 pcs.
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-26",
+    citiesPresent: ["riyadh", "dammam"],
+    now: new Date("2026-12-26T12:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A004092",
+        itemName: "MADIBA A5 SC NOTEBOOK 100SHEET",
+        unit: "PCS",
+        cities: { riyadh: { qty: 9600 }, dammam: { qty: 0 }, jeddah: { qty: 0 } },
+      },
+    ],
+    saleRows: [
+      { item_code: "A004092", quantity: 192, sales_amount: 192, transaction_date: "2026-12-15", voucher_type: "JEDDAH W/S CREDIT", category: "Stationery" },
+      { item_code: "A004092", quantity: 960, sales_amount: 960, transaction_date: "2026-12-16", voucher_type: "RIYADH W/S CREDIT", category: "Stationery" },
+    ],
+    masterUnits: {
+      A004092: { masterUom: "CTN", baseUom: "PCS", conv: 96 },
+    },
+  });
+  const row = report.directions.riyadhToJeddah.rows.find((entry) => entry.itemCode === "A004092");
+  assert.equal(row.unit, "CTN");
+  assert.equal(row.peakWeeklyQty, 2);
+  assert.equal(row.sourceQty, 100);
+  assert.equal(row.targetCoverQty, 5);
+  assert.ok(row.suggestedQty > 0);
+  assert.ok(row.suggestedQty <= 5);
+  assert.notEqual(row.targetCoverQty, 412);
+});
+
 test("negative destination qty is shown but treated as zero for suggestions", () => {
   const raw = suggestTransferQty({
     sourceQty: 50,

@@ -658,8 +658,11 @@ function finalizeInterCityDisplayRow(row = {}) {
   sourceMonthReserveQty = roundEodQty(sourceMonthReserveQty);
   const maxTransferable = Math.max(0, roundEodQty(source - sourceMonthReserveQty));
 
-  let targetCoverQty = roundEodQty(row.targetCoverQty);
-  const usedUnsoldMinimum = Boolean(row.usedUnsoldMinimum) || (peakWeekly <= 0 && INTER_CITY_TRANSFER_UNSOLD_MIN_QTY > 0);
+  // Rebuild the 15-day target from the peak already converted to master units.
+  // Leaving the pre-conversion target made A004092 show peak 2 CTN with target 412.
+  const coverDays = Math.max(1, Number(row.coverDays) || INTER_CITY_TRANSFER_COVER_DAYS);
+  let targetCoverQty = destDaily > 0 ? Math.ceil(destDaily * coverDays - 1e-9) : 0;
+  const usedUnsoldMinimum = peakWeekly <= 0 && INTER_CITY_TRANSFER_UNSOLD_MIN_QTY > 0;
   if (usedUnsoldMinimum) {
     targetCoverQty = Math.max(targetCoverQty, INTER_CITY_TRANSFER_UNSOLD_MIN_QTY);
   }
@@ -689,6 +692,8 @@ function finalizeInterCityDisplayRow(row = {}) {
     ...row,
     // Keep signed destination for display; math above used destinationForCalc.
     destinationQty: destinationDisplayed,
+    dailyDemand: destDaily,
+    sourceDailyDemand: sourceDaily,
     sourceMonthReserveQty,
     maxTransferableQty: maxTransferable,
     targetCoverQty,

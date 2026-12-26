@@ -131,6 +131,86 @@ export function countHrPresentDays(attendedDates = [], periodDates = []) {
   return presentDays;
 }
 
+function hrDateSet(dates = []) {
+  return new Set((dates || []).map((date) => String(date || "").trim().slice(0, 10)).filter(Boolean));
+}
+
+/** Login punch or any field action other than a GPS ping. */
+export function hrDayHadWork(row) {
+  if (!row) return false;
+  if (row.attended || row.loginAt || row.hadWork) return true;
+  if (Number(row.customerVisits) > 0) return true;
+  if (Number(row.collectionAmount) > 0) return true;
+  if (Number(row.orderAmount) > 0) return true;
+  if (Number(row.workingHoursMinutes) > 0) return true;
+  return false;
+}
+
+/**
+ * Completed non-Friday days with no Login and no other action.
+ * Today stays open, so it is not absent yet. Approved leave is leave, not absence.
+ * Friday is a holiday.
+ */
+export function countHrAbsentDays({
+  workedDates = [],
+  leaveDates = [],
+  periodDates = [],
+  today = "",
+  includeToday = false,
+} = {}) {
+  const worked = hrDateSet(workedDates);
+  const leave = hrDateSet(leaveDates instanceof Set ? [...leaveDates] : leaveDates);
+  const asOf = String(today || "").trim().slice(0, 10);
+  let absentDays = 0;
+  for (const date of periodDates || []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || isKsaFriday(date)) continue;
+    if (asOf && (includeToday ? date > asOf : date >= asOf)) continue;
+    if (worked.has(date) || leave.has(date)) continue;
+    absentDays += 1;
+  }
+  return absentDays;
+}
+
+/** Non-Friday days and Fridays in a payroll date list. */
+export function countHrWorkingAndHolidayDays(periodDates = []) {
+  let workingDays = 0;
+  let holidayDays = 0;
+  for (const date of periodDates || []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) continue;
+    if (isKsaFriday(date)) holidayDays += 1;
+    else workingDays += 1;
+  }
+  return { workingDays, holidayDays };
+}
+
+/**
+ * Shown Absent days: FINAL keeps the locked payroll count.
+ * A saved DRAFT keeps a positive manual count. Zero on an open row is treated as
+ * not filled yet, so the live count can appear before Prefill.
+ */
+export function shownHrAbsentDays(record, live) {
+  if (record?.status === "FINAL") return Number(record.absentDays || 0);
+  const saved = Number(record?.absentDays || 0);
+  if (record && saved > 0) return saved;
+  if (live && Number.isFinite(Number(live.absentDays))) return Number(live.absentDays);
+  return saved;
+}
+
+export function shownHrWorkingDays(record, live) {
+  if (record?.status === "FINAL") return Number(record.workingDays || 0);
+  const saved = Number(record?.workingDays || 0);
+  if (record && saved > 0) return saved;
+  if (live && Number.isFinite(Number(live.workingDays))) return Number(live.workingDays);
+  return saved;
+}
+
+export function shownHrLeaveDays(record, live) {
+  if (record?.status === "FINAL") return Number(record.leaveDays || 0);
+  if (record) return Number(record.leaveDays || 0);
+  if (live && Number.isFinite(Number(live.leaveDays))) return Number(live.leaveDays);
+  return 0;
+}
+
 /** Name shown on the monthly grid. Arabic uses the Arabic name when one is stored. */
 export function hrMonthlyStaffLabel(employee, language = "en") {
   const arabic = String(employee?.fullNameAr || "").trim();
@@ -464,10 +544,11 @@ export function parseHrMonthlyImportRows(rows = [], { employees = [] } = {}) {
 
 /**
  * Own HR ledger numbers from My Day attendance rows for the 26th–25th payroll period.
- * Fridays are holidays. Approved leave turns a no-login day into leave instead of absence.
- * Attended days under 4 hours count as half days; 4 hours or more count as full days
- * (half days remain editable after Prefill). Pass fromDate/toDate for the cycle;
- * `month` alone still uses the calendar month for older callers.
+ * Fridays are holidays. A completed day with no Login and no other action is absent,
+ * unless approved leave covers it. Attended days under 4 hours count as half days;
+ * 4 hours or more count as full days (half days remain editable after Prefill).
+ * Pass fromDate/toDate for the cycle; `month` alone still uses the calendar month
+ * for older callers. `today` leaves that open day out of absences.
  */
 export function buildAttendanceFromLedger({
   month = "",
@@ -475,6 +556,8 @@ export function buildAttendanceFromLedger({
   toDate = "",
   reportRows = [],
   leaveDates = new Set(),
+  today = "",
+  includeToday = false,
 } = {}) {
   let allDates;
   if (fromDate && toDate) {
@@ -486,31 +569,41 @@ export function buildAttendanceFromLedger({
   const holidayDays = allDates.filter((date) => isKsaFriday(date)).length;
   const workingDays = allDates.length - holidayDays;
   const periodSet = new Set(allDates);
+  const rowsByDate = new Map();
+  for (const row of reportRows || []) {
+    const date = String(row?.date || "");
+    if (!date || !periodSet.has(date)) continue;
+    rowsByDate.set(date, row);
+  }
 
   let presentDays = 0;
   let fullDays = 0;
   let halfDays = 0;
-  let absentDays = 0;
-  const leaveCounted = new Set();
-  for (const row of reportRows || []) {
-    const date = String(row?.date || "");
-    if (!date || !periodSet.has(date) || isKsaFriday(date)) continue;
-    if (row.attended) {
+  const workedDates = [];
+  for (const date of allDates) {
+    if (isKsaFriday(date)) continue;
+    const row = rowsByDate.get(date);
+    if (row?.attended) {
       presentDays += 1;
       if (isHalfDayWorkingMinutes(row.workingHoursMinutes)) {
         halfDays += 1;
       } else {
         fullDays += 1;
       }
-    } else if (leaveDates.has(date)) {
-      leaveCounted.add(date);
-    } else {
-      absentDays += 1;
     }
+    if (hrDayHadWork(row)) workedDates.push(date);
   }
+  const leaveCounted = new Set();
   for (const date of leaveDates) {
     if (periodSet.has(date) && !isKsaFriday(date)) leaveCounted.add(date);
   }
+  const absentDays = countHrAbsentDays({
+    workedDates,
+    leaveDates: leaveCounted,
+    periodDates: allDates,
+    today,
+    includeToday,
+  });
 
   return {
     workingDays,

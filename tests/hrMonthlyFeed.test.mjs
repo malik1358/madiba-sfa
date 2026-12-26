@@ -10,7 +10,10 @@ import {
   computeAbsenceDeduction,
   computeMonthlyTotals,
   defaultMonthlyRecordForEmployee,
+  countHrAbsentDays,
   countHrPresentDays,
+  countHrWorkingAndHolidayDays,
+  hrDayHadWork,
   hrMonthlyGridRows,
   hrMonthlyStaffLabel,
   hrPayrollDatesThroughToday,
@@ -25,8 +28,11 @@ import {
   parseHrMonthlyImportRows,
   resolveHrImportHeader,
   rowToMonthlyRecord,
+  shownHrAbsentDays,
   shownHrFullDays,
   shownHrHalfDays,
+  shownHrLeaveDays,
+  shownHrWorkingDays,
   summarizePayrollByDepartment,
   summarizePayrollByMonth,
 } from "../app/lib/hr/hrMonthlyFeed.js";
@@ -222,6 +228,38 @@ test("present days count Login punches through today and skip Friday", () => {
   assert.equal(countHrPresentDays([], ["2026-12-17"]), 0);
 });
 
+test("absent days are completed non-Friday days with no login or action", () => {
+  // 2026-12-17 Thu, 18 Fri, 19 Sat, 20 Sun. Today 20th stays open.
+  assert.equal(countHrAbsentDays({
+    workedDates: ["2026-12-17"],
+    leaveDates: ["2026-12-19"],
+    periodDates: ["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"],
+    today: "2026-12-20",
+  }), 0);
+  assert.equal(countHrAbsentDays({
+    workedDates: ["2026-12-17"],
+    periodDates: ["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"],
+    today: "2026-12-20",
+  }), 1);
+  assert.equal(countHrAbsentDays({
+    workedDates: [],
+    periodDates: ["2026-12-17", "2026-12-18", "2026-12-19"],
+    today: "2026-12-20",
+  }), 2);
+  assert.equal(countHrAbsentDays({
+    workedDates: [],
+    periodDates: ["2026-12-19"],
+    today: "2026-12-19",
+    includeToday: true,
+  }), 1);
+  assert.deepEqual(countHrWorkingAndHolidayDays(["2026-12-17", "2026-12-18", "2026-12-19"]), {
+    workingDays: 2,
+    holidayDays: 1,
+  });
+  assert.equal(hrDayHadWork({ attended: false, customerVisits: 2 }), true);
+  assert.equal(hrDayHadWork({ attended: false }), false);
+});
+
 test("average-hours dates follow the 26–25 cycle and stop at today", () => {
   const open = hrPayrollDatesThroughToday("2026-12", "2026-12-17");
   assert.equal(open[0], "2026-11-26");
@@ -250,7 +288,7 @@ test("26–25 attendance period uses custom from/to dates", () => {
   assert.equal(attendance.fullDays, 1);
   assert.equal(attendance.halfDays, 1);
   assert.equal(attendance.leaveDays, 1);
-  assert.equal(attendance.absentDays, 1);
+  assert.equal(attendance.absentDays, attendance.workingDays - 2 - 1);
   assert.ok(attendance.workingDays > 20);
 });
 
@@ -295,11 +333,35 @@ test("attendance ledger: present days, full/half days (<4h), approved leave and 
   assert.equal(attendance.presentDays, 3);
   assert.equal(attendance.fullDays, 2);
   assert.equal(attendance.halfDays, 1);
-  assert.equal(attendance.absentDays, 1);
+  assert.equal(attendance.absentDays, 21);
   assert.equal(attendance.leaveDays, 2);
   assert.equal(attendance.holidayDays, 4);
   assert.equal(attendance.workingDays, 26);
   assert.throws(() => buildAttendanceFromLedger({ month: "bad" }), /Invalid month/);
+});
+
+test("a day with field action and no Login is not absent; missing report days are absent", () => {
+  const attendance = buildAttendanceFromLedger({
+    fromDate: "2026-12-17",
+    toDate: "2026-12-20",
+    reportRows: [
+      { date: "2026-12-17", attended: false, customerVisits: 3, workingHoursMinutes: 90 },
+      { date: "2026-12-19", attended: true, workingHoursMinutes: 300 },
+    ],
+  });
+  assert.equal(attendance.presentDays, 1);
+  assert.equal(attendance.absentDays, 1); // 20th had no login and no action; 18th is Friday
+  assert.equal(attendance.workingDays, 3);
+});
+
+test("shown absent days fill live until a DRAFT or FINAL count is stored", () => {
+  assert.equal(shownHrAbsentDays(null, { absentDays: 4 }), 4);
+  assert.equal(shownHrAbsentDays({ status: "DRAFT", absentDays: 0 }, { absentDays: 4 }), 4);
+  assert.equal(shownHrAbsentDays({ status: "DRAFT", absentDays: 2 }, { absentDays: 4 }), 2);
+  assert.equal(shownHrAbsentDays({ status: "FINAL", absentDays: 1 }, { absentDays: 4 }), 1);
+  assert.equal(shownHrWorkingDays(null, { workingDays: 26 }), 26);
+  assert.equal(shownHrLeaveDays(null, { leaveDays: 2 }), 2);
+  assert.equal(shownHrLeaveDays({ status: "DRAFT", leaveDays: 1 }, { leaveDays: 2 }), 1);
 });
 
 test("shown full/half days use live <4h split until a payroll row is saved", () => {

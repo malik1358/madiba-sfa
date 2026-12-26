@@ -1,7 +1,7 @@
 import { isManagementRole } from "../../lib/moduleAccess.js";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../lib/customerAccess.js";
 import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 import { extractCustomerDocumentTextSafe } from "../../lib/extractCustomerDocumentText.js";
 import {
@@ -220,7 +220,7 @@ export async function GET(request) {
     const customerCode = String(url.searchParams.get("customerCode") || "").trim();
     const customer = await loadCustomer(admin, customerCode);
     const salesScope = await resolveSalesScopeForUserId(admin, auth.user.id);
-    const scope = withSalesScopeMatchers(salesScope);
+    const scope = customerVisibilityScope(salesScope);
     if (!scope.hasAllAccess) {
       try {
         await ensureCustomerVisibleToScope(admin, customer.customer_code, scope);

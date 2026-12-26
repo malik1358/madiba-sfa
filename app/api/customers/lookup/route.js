@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../../lib/customerAccess.js";
 import { resolveCustomerMasterExportFields } from "../../../lib/customerCode.js";
 import { findCustomersByMobile, isValidKsaMobile, normalizeKsaMobile } from "../../../lib/customerContact.js";
 import {
@@ -55,24 +55,14 @@ export async function GET(request) {
     if (searchQuery.length >= 2 && !customerCode && !isValidKsaMobile(mobile)) {
       // Company-wide roles skip Auth listUsers; scoped roles reuse the 60s scope cache.
       const payload = await resolveCustomerLookupScope(admin, user, resolveSalesScopeForUserId);
-      const scope = withSalesScopeMatchers({
-        hasAllAccess: payload.hasAllAccess,
-        visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
-        visibleMembers: payload.visibleMembers || [],
-        sharedCustomerCodes: payload.sharedCustomerCodes || [],
-      });
+      const scope = customerVisibilityScope(payload);
       const customers = await findCustomersForSettlementSearch(admin, scope, searchQuery);
       return Response.json({ success: true, customers });
     }
 
     if (isValidKsaMobile(mobile) && !customerCode) {
       const payload = await resolveSalesScopeForUserId(admin, user.id);
-      const scope = withSalesScopeMatchers({
-        hasAllAccess: payload.hasAllAccess,
-        visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
-        visibleMembers: payload.visibleMembers || [],
-        sharedCustomerCodes: payload.sharedCustomerCodes || [],
-      });
+      const scope = customerVisibilityScope(payload);
       const matches = await findCustomersByMobile(admin, mobile);
       const visible = [];
       for (const row of matches) {
@@ -98,12 +88,7 @@ export async function GET(request) {
     }
 
     const payload = await resolveSalesScopeForUserId(admin, user.id);
-    const scope = withSalesScopeMatchers({
-      hasAllAccess: payload.hasAllAccess,
-      visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
-      visibleMembers: payload.visibleMembers || [],
-      sharedCustomerCodes: payload.sharedCustomerCodes || [],
-    });
+    const scope = customerVisibilityScope(payload);
 
     const customer = await ensureCustomerVisibleToScope(admin, customerCode, scope);
     const display = resolveCustomerMasterExportFields(customer);

@@ -28,6 +28,8 @@ import {
   salesmanValueMatchesScope,
 } from "../../../lib/mutualSalesmanGroups.js";
 import {
+  appendDirectBossProfile,
+  resolveDirectBossProfile,
   resolvePeersUnderSameHeadUserIds,
   resolveSubordinateUserIds,
 } from "../../../lib/salesHierarchy.js";
@@ -183,6 +185,15 @@ async function resolveScopeForUser(admin, user, { reportingTeamOnly = false } = 
     : scopedProfiles.filter((profile) => profile.id === currentProfile.id || subordinateIds.has(profile.id));
   if (!reportingTeamMembers.some((profile) => profile.id === currentProfile.id)) {
     reportingTeamMembers.push(currentProfile);
+  }
+  if (reportingTeamOnlyActive) {
+    const directBoss = resolveDirectBossProfile({
+      actorUserId: currentProfile.id,
+      profiles: allProfiles,
+      authUsers,
+    });
+    const withBoss = appendDirectBossProfile(reportingTeamMembers, directBoss);
+    reportingTeamMembers.splice(0, reportingTeamMembers.length, ...withBoss);
   }
   const membersWithTeam = reportingTeamOnlyActive
     ? reportingTeamMembers

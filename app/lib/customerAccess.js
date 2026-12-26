@@ -55,6 +55,28 @@ export function withSalesScopeMatchers(scope) {
   };
 }
 
+/**
+ * Customer books: reporting team plus the direct boss's own customers.
+ * Sales, incentive, KPI, and BI stay on reportingTeam* / visibleSalesmanCodes.
+ */
+export function customerVisibilityScope(scope) {
+  if (!scope || scope.hasAllAccess) return withSalesScopeMatchers(scope);
+  const customerCodes = Array.isArray(scope.customerVisibleSalesmanCodes)
+    ? scope.customerVisibleSalesmanCodes
+    : null;
+  const customerMembers = Array.isArray(scope.customerVisibleMembers)
+    ? scope.customerVisibleMembers
+    : null;
+  if (!customerCodes && !customerMembers) return withSalesScopeMatchers(scope);
+
+  const { scopeMatchers: _ignored, ...rest } = scope;
+  return withSalesScopeMatchers({
+    ...rest,
+    visibleSalesmanCodes: customerCodes || scope.visibleSalesmanCodes || [],
+    visibleMembers: customerMembers || scope.visibleMembers || [],
+  });
+}
+
 function customerCodeCandidates(customerCode) {
   const normalizedInput = normalizeCode(customerCode);
   const leadingCode = normalizeCode(normalizedInput.match(/^([A-Z0-9]+)/)?.[1] || "");
@@ -113,7 +135,7 @@ function outstandingDatasetGrantsAccess(dataset, customerCode, matchedScope) {
 }
 
 export async function customerHasOutstandingAccess(admin, customerCode, scope) {
-  const matchedScope = withSalesScopeMatchers(scope);
+  const matchedScope = customerVisibilityScope(scope);
   const dataset = await readOutstandingDataset(admin);
   return outstandingDatasetGrantsAccess(dataset, customerCode, matchedScope);
 }
@@ -178,7 +200,7 @@ async function ensureProspectVisibleToScope(admin, customerCode, scope) {
 }
 
 export async function ensureCustomerVisibleToScope(admin, customerCode, scope) {
-  const matchedScope = withSalesScopeMatchers(scope);
+  const matchedScope = customerVisibilityScope(scope);
   const normalizedCode = normalizeCode(customerCode);
 
   const customer = await findCustomerByCode(admin, normalizedCode || customerCode);

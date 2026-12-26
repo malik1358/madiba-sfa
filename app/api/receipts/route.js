@@ -15,7 +15,7 @@ import {
   prioritizeReceiptSheets,
   removeReceiptRowsFromDataset,
 } from "../../lib/receiptRegister.js";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../lib/customerAccess.js";
 import { canDeleteReceiptRegisterEntry } from "../../lib/moduleAccess.js";
 import { hashOfflineDataContent, publishOfflineDataUpdate } from "../../lib/offlineDataBroadcast.js";
 import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
@@ -149,7 +149,7 @@ export async function GET(request) {
 
     if ((customerCode || customerName) && receipts.length) {
       const salesScope = await resolveSalesScopeForUserId(admin, profile.id);
-      const scope = withSalesScopeMatchers(salesScope);
+      const scope = customerVisibilityScope(salesScope);
       if (!scope.hasAllAccess) {
         const gateCode = String(receipts[0]?.customer_code || customerCode || "").trim();
         if (!gateCode) {

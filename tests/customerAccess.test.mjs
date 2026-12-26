@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { ensureCustomerVisibleToScope } from "../app/lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../app/lib/customerAccess.js";
 
 function createFakeAdmin({ customersRows = new Map(), dataset = null } = {}) {
   const upserts = [];
@@ -145,4 +145,20 @@ test("Belal can open master-owned customer 1583 even when outstanding salesman i
   });
   assert.equal(customer.customer_code, "1583");
   assert.equal(customer.current_salesman_code, "BELAL");
+});
+
+test("customerVisibilityScope includes the direct boss book and leaves sales codes alone", () => {
+  const scope = customerVisibilityScope({
+    hasAllAccess: false,
+    visibleSalesmanCodes: ["SM004", "FATIMA"],
+    visibleMembers: [{ salesman_code: "SM004", salesman_name: "Fatima" }],
+    customerVisibleSalesmanCodes: ["SM004", "FATIMA", "OSAMA"],
+    customerVisibleMembers: [
+      { salesman_code: "SM004", salesman_name: "Fatima" },
+      { salesman_code: "OSAMA", salesman_name: "Osama" },
+    ],
+  });
+
+  assert.deepEqual(scope.visibleSalesmanCodes, ["SM004", "FATIMA", "OSAMA"]);
+  assert.equal(scope.scopeMatchers.codes.has("OSAMA"), true);
 });

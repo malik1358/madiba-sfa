@@ -9,6 +9,8 @@ import {
 } from "../../lib/mutualSalesmanGroups.js";
 import {
   customerSalesmanAssignmentMatchesScope,
+  appendDirectBossProfile,
+  resolveDirectBossProfile,
   resolvePeersUnderSameHeadUserIds,
   resolveSubordinateUserIds,
 } from "../../lib/salesHierarchy.js";
@@ -109,6 +111,11 @@ async function resolveScope(admin, token) {
       visibleProfiles = scopedProfiles.filter((profile) => (
         profile.id === currentProfile.id || subordinateIds.has(profile.id)
       ));
+      visibleProfiles = appendDirectBossProfile(visibleProfiles, resolveDirectBossProfile({
+        actorUserId: currentProfile.id,
+        profiles: allProfiles,
+        authUsers,
+      }));
     }
   }
 

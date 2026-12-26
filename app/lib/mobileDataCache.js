@@ -45,8 +45,8 @@ export const CACHE_TTL = {
 };
 
 function scopeCacheKey(userId) {
-  // v5: salesman scope is reporting team only; Soyeb is not company-wide.
-  return `scope:v5:${String(userId || "").trim()}`;
+  // v6: field customer books also include the direct boss.
+  return `scope:v6:${String(userId || "").trim()}`;
 }
 
 function customersCacheKey(
@@ -55,8 +55,8 @@ function customersCacheKey(
   includeInactive = false,
   { includeLatestNearVisit = false, includeVisitSchedule = false, reportingTeamOnly = false } = {},
 ) {
-  // v13: field customer lists are reporting-team only.
-  const prefix = enriched ? "customers:visible:enriched:v13" : "customers:visible:basic:v7";
+  // v14: field customer lists include the direct boss's own customers.
+  const prefix = enriched ? "customers:visible:enriched:v14" : "customers:visible:basic:v8";
   const inactiveSuffix = includeInactive ? ":with-inactive" : "";
   const nearVisitSuffix = includeLatestNearVisit ? ":near-visit" : "";
   const scheduleSuffix = includeVisitSchedule ? ":visit-schedule" : "";
@@ -181,9 +181,9 @@ export function subscribeCustomerHistoryCacheCleared(handler) {
   };
 }
 
-const COLLECTION_QUEUE_CACHE_VERSION = 6;
+const COLLECTION_QUEUE_CACHE_VERSION = 7;
 // Keep reading older queue caches so an app update does not blank the offline list.
-const LEGACY_COLLECTION_QUEUE_CACHE_VERSIONS = [5, 4];
+const LEGACY_COLLECTION_QUEUE_CACHE_VERSIONS = [6, 5, 4];
 
 function collectionQueuesCacheKey(scope, version = COLLECTION_QUEUE_CACHE_VERSION) {
   return `collectionQueues:v${version}:${buildScopeHash(scope)}`;
@@ -690,9 +690,13 @@ export async function invalidateVisibleCustomersCache(scope) {
 }
 
 function toCollectionScope(scope) {
+  const customerCodes = Array.isArray(scope?.customerVisibleSalesmanCodes)
+    ? scope.customerVisibleSalesmanCodes
+    : null;
   return {
     hasAllAccess: Boolean(scope?.hasAllAccess),
-    visibleSalesmanCodes: Array.isArray(scope?.visibleSalesmanCodes) ? scope.visibleSalesmanCodes : [],
+    visibleSalesmanCodes: customerCodes
+      || (Array.isArray(scope?.visibleSalesmanCodes) ? scope.visibleSalesmanCodes : []),
   };
 }
 

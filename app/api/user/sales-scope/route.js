@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
   resolvePeersUnderSameHeadUserIds,
+  appendDirectBossProfile,
+  resolveDirectBossProfile,
   resolveReportingChainFromAuth,
   resolveSubordinateUserIds,
 } from "../../../lib/salesHierarchy.js";
@@ -187,6 +189,26 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     reportingTeamProfiles.flatMap((member) => profileCodeCandidates(member)),
   )];
   const reportingTeamUserIds = [...new Set(reportingTeamProfiles.map((profile) => profile.id).filter(Boolean))];
+  const fieldSalesman = !companyWideSalesScope && !isProductPromoterRole(role);
+  const directBoss = fieldSalesman
+    ? resolveDirectBossProfile({
+      actorUserId: currentProfile.id,
+      profiles: allProfiles,
+      authUsers,
+    })
+    : null;
+  const customerVisibleProfiles = fieldSalesman
+    ? appendDirectBossProfile(reportingTeamProfiles, directBoss)
+    : reportingTeamProfiles;
+  const customerVisibleMembers = customerVisibleProfiles.map((profile) => ({
+    id: profile.id,
+    role: profile.role || "",
+    salesman_code: profile.salesman_code || "",
+    salesman_name: profile.salesman_name || "",
+  }));
+  const customerVisibleSalesmanCodes = [...new Set(
+    customerVisibleProfiles.flatMap((member) => profileCodeCandidates(member)),
+  )];
   const visibleUserIds = isProductPromoterRole(role)
     ? [...new Set([currentProfile.id].filter(Boolean))]
     : [...new Set(visibleMembers.map((member) => member.id).filter(Boolean))];
@@ -226,6 +248,8 @@ async function resolveSalesScopeForUserIdUncached(admin, userId) {
     reportingTeamMembers,
     reportingTeamSalesmanCodes,
     reportingTeamUserIds,
+    customerVisibleMembers,
+    customerVisibleSalesmanCodes,
     hasSubordinates: reportingTeamMembers.some((member) => member.id !== currentProfile.id),
     pricingRegion: pricingRegionsFromMetadata(currentMetadata)[0],
     pricingRegions: pricingRegionsFromMetadata(currentMetadata),

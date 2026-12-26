@@ -1098,6 +1098,29 @@ test("customerMatchesCollectionScope falls back to customer master when invoice 
   }), true);
 });
 
+test("direct boss customers stay visible to the reporting salesman", () => {
+  const fatimaWithBoss = buildSalesmanScopeMatchers([
+    { salesman_code: "SM004", salesman_name: "Fatima" },
+    { salesman_code: "OSAMA", salesman_name: "Osama" },
+  ]);
+  const fatimaOnly = buildSalesmanScopeMatchers([
+    { salesman_code: "SM004", salesman_name: "Fatima" },
+  ]);
+  const osamaCustomer = {
+    customer: { customer_code: "1027C", current_salesman_code: "OSAMA" },
+    customerInvoices: [{ salesman: "OSAMA", pending_amount: 1000 }],
+    normalizedScopeCodes: ["SM004", "FATIMA", "OSAMA"],
+    hasAllAccess: false,
+  };
+
+  assert.equal(customerMatchesCollectionScope({ ...osamaCustomer, scopeMatchers: fatimaWithBoss }), true);
+  assert.equal(customerMatchesCollectionScope({
+    ...osamaCustomer,
+    scopeMatchers: fatimaOnly,
+    normalizedScopeCodes: ["SM004", "FATIMA"],
+  }), false);
+});
+
 test("scoped salesman matchers exclude other salesmen such as Ahmed Nabil", () => {
   const abdulScope = buildSalesmanScopeMatchers([
     { salesman_code: "ABDUL REHMAN", salesman_name: "ABDUL REHMAN" },

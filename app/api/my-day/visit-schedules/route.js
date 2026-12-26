@@ -28,7 +28,10 @@ async function loadVisibleCustomerCodes(admin, scope) {
     .limit(2000);
 
   if (!scope?.hasAllAccess) {
-    query = applyCustomerSalesmanScopeFilter(query, scope.visibleSalesmanCodes || []);
+    query = applyCustomerSalesmanScopeFilter(
+      query,
+      scope.customerVisibleSalesmanCodes || scope.visibleSalesmanCodes || [],
+    );
   }
 
   const { data, error } = await query;

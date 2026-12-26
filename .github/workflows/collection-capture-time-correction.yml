@@ -1,0 +1,47 @@
+name: Collection capture time correction
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Set true to rewrite stored times. Empty or false is a dry run."
+        required: false
+        default: "false"
+      payrollMonth:
+        description: "Payroll month YYYY-MM whose DRAFT half days are refreshed after apply."
+        required: false
+        default: "2026-12"
+
+permissions: {}
+
+jobs:
+  correct:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Correct delayed collection visit times
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APPLY: ${{ github.event.inputs.apply }}
+          PAYROLL_MONTH: ${{ github.event.inputs.payrollMonth }}
+        run: |
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+          APPLY_VALUE="$(printf '%s' "$APPLY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          MONTH_VALUE="$(printf '%s' "$PAYROLL_MONTH" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ -z "$MONTH_VALUE" ]]; then
+            MONTH_VALUE="2026-12"
+          fi
+          BODY="$(printf '{"apply":%s,"payrollMonth":"%s"}' "$([[ "$APPLY_VALUE" == "true" ]] && echo true || echo false)" "$MONTH_VALUE")"
+          status_code="$(curl -sS -L --post301 --post302 --post303 --max-time 300 -o response.json -w "%{http_code}" -X POST "https://madiba-sfa.vercel.app/api/cron/collection-capture-time-correction" \
+            -H "x-cron-secret: $(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" \
+            -H "Content-Type: application/json" \
+            -d "$BODY")"
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            echo "Collection capture time correction failed with HTTP $status_code"
+            cat response.json
+            exit 1
+          fi
+          echo "Collection capture time correction succeeded with HTTP $status_code"
+          cat response.json

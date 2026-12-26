@@ -38,17 +38,20 @@ export const defaultAccessDeps = {
     return Boolean(route.findScopedCollectionRecord(records, customerCode));
   },
   async getSalesScope(admin, userId) {
-    const [{ resolveSalesScopeForUserId }, { withSalesScopeMatchers }] = await Promise.all([
+    const [{ resolveSalesScopeForUserId }, { customerVisibilityScope }] = await Promise.all([
       import("../../api/user/sales-scope/route.js"),
       import("../customerAccess.js"),
     ]);
     const payload = await resolveSalesScopeForUserId(admin, userId);
-    return withSalesScopeMatchers({
+    return customerVisibilityScope({
       userId,
       role: payload.role,
       hasAllAccess: payload.hasAllAccess,
       visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
       visibleMembers: payload.visibleMembers || [],
+      customerVisibleSalesmanCodes: payload.customerVisibleSalesmanCodes,
+      customerVisibleMembers: payload.customerVisibleMembers,
+      sharedCustomerCodes: payload.sharedCustomerCodes || [],
     });
   },
   async customerVisibleToSalesScope(admin, scope, customerCode) {

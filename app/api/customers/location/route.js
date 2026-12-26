@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../../lib/customerAccess.js";
 import { formatCustomerLookupPreview } from "../../../lib/prospectCustomerLink.js";
 import { shouldRequireTransactionGps, isManagementRole } from "../../../lib/moduleAccess.js";
 import { resolveSalesScopeForUserId } from "../../user/sales-scope/route.js";
@@ -53,11 +53,7 @@ async function ensureCustomerAccess(admin, profile, customerCode) {
   }
 
   const payload = await resolveSalesScopeForUserId(admin, profile.id);
-  const scope = withSalesScopeMatchers({
-    hasAllAccess: payload.hasAllAccess,
-    visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
-    visibleMembers: payload.visibleMembers || [],
-  });
+  const scope = customerVisibilityScope(payload);
   return ensureCustomerVisibleToScope(admin, customerCode, scope);
 }
 

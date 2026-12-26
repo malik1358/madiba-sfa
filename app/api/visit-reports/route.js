@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { ensureCustomerVisibleToScope, withSalesScopeMatchers } from "../../lib/customerAccess.js";
+import { customerVisibilityScope, ensureCustomerVisibleToScope } from "../../lib/customerAccess.js";
 import { shouldRequireTransactionGps } from "../../lib/moduleAccess.js";
 import { buildGpsActivityNote, normalizeGpsCapturePlatform } from "../../lib/geo.js";
 import {
@@ -49,12 +49,15 @@ async function resolveScope(admin, token) {
   }
 
   const payload = await resolveSalesScopeForUserId(admin, user.id);
-  return withSalesScopeMatchers({
+  return customerVisibilityScope({
     userId: user.id,
     role: payload.role,
     hasAllAccess: payload.hasAllAccess,
     visibleSalesmanCodes: payload.visibleSalesmanCodes || [],
     visibleMembers: payload.visibleMembers || [],
+    customerVisibleSalesmanCodes: payload.customerVisibleSalesmanCodes,
+    customerVisibleMembers: payload.customerVisibleMembers,
+    sharedCustomerCodes: payload.sharedCustomerCodes || [],
   });
 }
 

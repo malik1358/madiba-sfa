@@ -6,6 +6,8 @@ import {
   filterVisitReportAvailableUsers,
   findHeadProfile,
   headSalesmanMetadataMatchesLeader,
+  appendDirectBossProfile,
+  resolveDirectBossProfile,
   resolveReportingChain,
   resolveReportingChainFromAuth,
   resolveSubordinateUserIds,
@@ -80,6 +82,29 @@ test("findHeadProfile returns the direct boss for a salesman", () => {
   assert.equal(head?.id, "nabil");
   assert.equal(head?.salesman_name, "Ahmed Nabil");
   assert.equal(findHeadProfile({}, profiles), null);
+});
+
+test("resolveDirectBossProfile returns only the immediate boss", () => {
+  const profiles = [
+    { id: "fatima", salesman_code: "SM004", salesman_name: "Fatima" },
+    { id: "osama", salesman_code: "OSAMA", salesman_name: "Osama" },
+    { id: "soyeb", salesman_code: "SOYEB", salesman_name: "Soyeb" },
+    { id: "peer", salesman_code: "SABRY", salesman_name: "Sabry" },
+  ];
+  const authUsers = [
+    { id: "fatima", user_metadata: { head_salesman_code: "OSAMA", head_salesman_name: "Osama" } },
+    { id: "osama", user_metadata: { head_salesman_code: "SOYEB" } },
+    { id: "soyeb", user_metadata: {} },
+    { id: "peer", user_metadata: { head_salesman_code: "OSAMA" } },
+  ];
+
+  const boss = resolveDirectBossProfile({ actorUserId: "fatima", profiles, authUsers });
+  assert.equal(boss?.id, "osama");
+  assert.deepEqual(
+    appendDirectBossProfile([profiles[0]], boss).map((row) => row.id),
+    ["fatima", "osama"],
+  );
+  assert.equal(resolveDirectBossProfile({ actorUserId: "soyeb", profiles, authUsers }), null);
 });
 
 test("resolveReportingChainFromAuth walks Belal to Nabil to Soyeb", () => {

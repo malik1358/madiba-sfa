@@ -1,6 +1,6 @@
 export function buildScopeHash(scope) {
   if (scope?.hasAllAccess) return "all";
-  const codes = [...(scope?.visibleSalesmanCodes || [])]
+  const codes = [...(scope?.customerVisibleSalesmanCodes || scope?.visibleSalesmanCodes || [])]
     .map((code) => String(code || "").trim().toUpperCase())
     .filter(Boolean)
     .sort();

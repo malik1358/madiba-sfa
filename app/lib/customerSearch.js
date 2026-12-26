@@ -1,4 +1,4 @@
-import { withSalesScopeMatchers } from "./customerAccess.js";
+import { customerVisibilityScope } from "./customerAccess.js";
 import { canonicalCustomerCode, removeDuplicateNameCodeCustomers } from "./customerCode.js";
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
 import {
@@ -35,7 +35,7 @@ export function searchDedupeKey(row) {
 
 export function customerMatchesSearchScope(customer, scope) {
   if (!customer?.customer_code) return false;
-  const matched = withSalesScopeMatchers(scope);
+  const matched = customerVisibilityScope(scope);
   if (matched.hasAllAccess) return true;
   if (customerAssignmentMatchesScope(customer, matched.scopeMatchers, matched.visibleSalesmanCodes)) {
     return true;
@@ -123,7 +123,7 @@ export async function findCustomersForSettlementSearch(admin, scope, query) {
   const filter = customerSearchOrFilter(query);
   if (!filter || !admin) return [];
 
-  const matched = withSalesScopeMatchers(scope);
+  const matched = customerVisibilityScope(scope);
   const salesmanCodes = [...new Set((matched.visibleSalesmanCodes || []).map((code) => String(code || "").trim()).filter(Boolean))];
   const sharedCodes = [...new Set((matched.sharedCustomerCodes || []).map((code) => normalizeSearchText(code)).filter(Boolean))];
 

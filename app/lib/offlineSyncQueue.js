@@ -304,6 +304,23 @@ async function fetchWithSyncTimeout(url, options = {}, timeoutMs = SYNC_UPLOAD_T
   }
 }
 
+/**
+ * Sync fresh items (FIFO) ahead of previously failing retries so an older
+ * stuck item (e.g. validation error) cannot delay newer visits/orders when the
+ * browser/app only stays open for a few seconds. Retries run fewest-attempts-first.
+ */
+export function orderOfflineQueueForSync(items = []) {
+  return [...items].sort((left, right) => {
+    const leftAttempts = Number(left?.attempts || 0);
+    const rightAttempts = Number(right?.attempts || 0);
+    const leftStuck = leftAttempts > 0 || Boolean(String(left?.lastError || "").trim());
+    const rightStuck = rightAttempts > 0 || Boolean(String(right?.lastError || "").trim());
+    if (leftStuck !== rightStuck) return leftStuck ? 1 : -1;
+    if (leftStuck && leftAttempts !== rightAttempts) return leftAttempts - rightAttempts;
+    return Number(left?.createdAt || 0) - Number(right?.createdAt || 0);
+  });
+}
+
 export async function processOfflineQueue(getAccessToken, options = {}) {
   await requeueFailedOfflineItems(shouldKeepRetryingQueueItem);
 
@@ -316,7 +333,7 @@ export async function processOfflineQueue(getAccessToken, options = {}) {
     return { processed: 0, failed: 0, pending: await countPendingOfflineQueue(), skipped: true };
   }
 
-  const pending = await listOfflineQueue("pending");
+  const pending = orderOfflineQueueForSync(await listOfflineQueue("pending"));
   let processed = 0;
   let failed = 0;
 

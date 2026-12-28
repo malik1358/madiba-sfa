@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   APP_ONLY_BASE_VERSION_CODE,
   evaluateAppOnlyWebBlock,
+  isAppOnlyForcedUser,
   isPasswordSessionToken,
   parseAppOnlyPolicy,
   parseUserApkVersion,
@@ -41,6 +42,27 @@ test("Sohail and Fazlur keep web access whatever their role", () => {
   }
   assert.equal(evaluateAppOnlyWebBlock({ ...base, role: "report_user" }).blocked, false);
   assert.equal(evaluateAppOnlyWebBlock({ ...base, userId: "22c23484-4bb5-413d-9038-77690b334629" }).blocked, true);
+});
+
+test("collector SM001 is force-blocked from web regardless of installed APK build", () => {
+  const sm001 = "c6112962-7bcc-4e70-acb7-cc48cc4c8a35";
+  assert.equal(isAppOnlyForcedUser(sm001), true);
+  assert.deepEqual(
+    evaluateAppOnlyWebBlock({ ...base, userId: sm001, role: "collector", installedVersionCode: 60 }),
+    { blocked: true, reason: "user_forced" },
+  );
+  assert.deepEqual(
+    evaluateAppOnlyWebBlock({ ...base, userId: sm001, role: "collector", installedVersionCode: 0 }),
+    { blocked: true, reason: "user_forced" },
+  );
+  assert.deepEqual(
+    evaluateAppOnlyWebBlock({ ...base, userId: sm001, role: "collector", installedVersionCode: 60, requiredVersionCode: 95 }),
+    { blocked: true, reason: "user_forced" },
+  );
+  // Android app, admin Login-as, and disabled policy still allow access.
+  assert.equal(evaluateAppOnlyWebBlock({ ...base, userId: sm001, role: "collector", platform: "android", installedVersionCode: 60 }).blocked, false);
+  assert.equal(evaluateAppOnlyWebBlock({ ...base, userId: sm001, role: "collector", passwordSession: false, installedVersionCode: 60 }).blocked, false);
+  assert.equal(evaluateAppOnlyWebBlock({ ...base, userId: sm001, role: "collector", enabled: false, installedVersionCode: 60 }).blocked, false);
 });
 
 test("required build follows release notes and never drops below the rollout base", () => {

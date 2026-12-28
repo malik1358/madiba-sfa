@@ -5,6 +5,7 @@ import fs from "node:fs";
 import {
   isCollectionVisitQueueItem,
   isOfflineLikeError,
+  orderOfflineQueueForSync,
 } from "../app/lib/offlineSyncQueue.js";
 import { resolveUploadContentType } from "../app/lib/collectionUploadFile.js";
 
@@ -45,6 +46,21 @@ test("Payment Collections counts failed collection syncs and requeues them onlin
   assert.match(source, /listOfflineQueue\("failed"\)/);
   assert.match(source, /requeueFailedCollectionVisits/);
   assert.match(source, /isCollectionVisitQueueItem/);
+});
+
+test("orderOfflineQueueForSync runs fresh items FIFO ahead of older failing retries", () => {
+  const ordered = orderOfflineQueueForSync([
+    { id: "stuck-old", createdAt: 100, attempts: 4, lastError: "Next visit date cannot be in the past." },
+    { id: "retry-once", createdAt: 200, attempts: 1, lastError: "Failed to fetch" },
+    { id: "fresh-second", createdAt: 400, attempts: 0, lastError: "" },
+    { id: "fresh-first", createdAt: 300, attempts: 0, lastError: "" },
+    { id: "requeued-failed", createdAt: 150, attempts: 0, lastError: "Validation failed" },
+  ]);
+
+  assert.deepEqual(
+    ordered.map((item) => item.id),
+    ["fresh-first", "fresh-second", "requeued-failed", "retry-once", "stuck-old"],
+  );
 });
 
 test("GlobalAppStatus shows unresolved sync count and retries failed collections online", () => {

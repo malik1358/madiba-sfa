@@ -22,8 +22,17 @@ export const APP_ONLY_EXEMPT_USER_IDS = new Set([
   "8eeeffe7-8af7-4326-84cd-267f30921ea0", // FAZLUR RAHMAN
 ]);
 
+/** Users whose website access is blocked regardless of their installed APK build. */
+export const APP_ONLY_FORCED_USER_IDS = new Set([
+  "c6112962-7bcc-4e70-acb7-cc48cc4c8a35", // collector (SM001)
+]);
+
 export function isAppOnlyExemptUser(userId) {
   return APP_ONLY_EXEMPT_USER_IDS.has(String(userId || "").trim().toLowerCase());
+}
+
+export function isAppOnlyForcedUser(userId) {
+  return APP_ONLY_FORCED_USER_IDS.has(String(userId || "").trim().toLowerCase());
 }
 
 export function isAppRolloutTrackedUser(userId, role) {
@@ -124,8 +133,9 @@ export function evaluateAppOnlyWebBlock({
   if (!enabled) return { blocked: false, reason: "disabled" };
   if (platform !== "web") return { blocked: false, reason: "not_web" };
   if (!passwordSession) return { blocked: false, reason: "not_password_session" };
-  if (!isAppOnlyRolloutRole(role)) return { blocked: false, reason: "role_exempt" };
   if (isAppOnlyExemptUser(userId)) return { blocked: false, reason: "user_exempt" };
+  if (isAppOnlyForcedUser(userId)) return { blocked: true, reason: "user_forced" };
+  if (!isAppOnlyRolloutRole(role)) return { blocked: false, reason: "role_exempt" };
   const installed = toVersionCode(installedVersionCode);
   if (!installed) return { blocked: false, reason: "no_app_recorded" };
   if (installed < toVersionCode(requiredVersionCode)) return { blocked: false, reason: "app_outdated" };

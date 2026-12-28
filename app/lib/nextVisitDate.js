@@ -50,6 +50,30 @@ export function nextVisitDateInputValue(value, todayKey = getTodayDateKey()) {
   return dateKey < todayKey ? "" : dateKey;
 }
 
+const MAX_OFFLINE_CAPTURE_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Earliest KSA day allowed for `nextVisitAt` on a save.
+ * Uses the phone capture KSA day (up to 14 days old) when earlier than today so
+ * a valid offline visit queued on an earlier day does not fail past-date validation
+ * when synced later.
+ */
+export function resolveMinNextVisitDateKey(capturedAt, now = new Date()) {
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+  const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const todayKey = getTodayDateKey(new Date(safeNowMs));
+  const raw = String(capturedAt || "").trim();
+  if (!raw) return todayKey;
+  const capturedMs = Date.parse(raw);
+  if (!Number.isFinite(capturedMs)) return todayKey;
+  if (capturedMs > safeNowMs || capturedMs < safeNowMs - MAX_OFFLINE_CAPTURE_AGE_MS) {
+    return todayKey;
+  }
+  const capturedKey = getKsaDateString(new Date(capturedMs));
+  return capturedKey && capturedKey < todayKey ? capturedKey : todayKey;
+}
+
 /**
  * Validate a next-visit / follow-up date.
  * Allows today and future dates (KSA calendar day).

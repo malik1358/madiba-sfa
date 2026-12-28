@@ -4,6 +4,7 @@ import {
   appRolloutDeviceFromUserAgent,
   appRolloutDeviceKey,
   evaluateAppOnlyWebBlock,
+  isAppOnlyForcedUser,
   isAppRolloutTrackedUser,
   isPasswordSessionToken,
   parseAppRolloutDevice,
@@ -50,7 +51,8 @@ export async function POST(request) {
     if (profileError) throw profileError;
     const role = profile?.role || "";
 
-    if (!isAppRolloutTrackedUser(user.id, role) || !passwordSession) {
+    const forcedUser = isAppOnlyForcedUser(user.id);
+    if ((!isAppRolloutTrackedUser(user.id, role) && !forcedUser) || !passwordSession) {
       return Response.json({ success: true, blocked: false, applies: false });
     }
 
@@ -85,7 +87,7 @@ export async function POST(request) {
       }
     }
 
-    if (platform === "web" && !installed.versionCode) {
+    if (platform === "web" && !installed.versionCode && !forcedUser) {
       return Response.json({ success: true, applies: true, blocked: false, reason: "no_app_recorded" });
     }
 

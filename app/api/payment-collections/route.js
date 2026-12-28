@@ -26,7 +26,7 @@ import {
   isPartialOutstandingDataset,
   recoverPartialOutstandingDataset,
 } from "../../lib/outstandingDatasetGuard.js";
-import { validateNextVisitDate } from "../../lib/nextVisitDate.js";
+import { resolveMinNextVisitDateKey, validateNextVisitDate } from "../../lib/nextVisitDate.js";
 import { resolveCollectionVisitSavedAt } from "../../lib/phoneCaptureTime.js";
 import { buildGpsActivityNote, normalizeGpsCapturePlatform } from "../../lib/geo.js";
 import { shouldRequireGpsAccessGate, shouldRequireTransactionGps, isManagementRole } from "../../lib/moduleAccess.js";
@@ -1296,8 +1296,17 @@ export async function POST(request) {
       remarkArabic,
       remarkEnglish,
     });
+    // Resolve phone capture time before next-visit validation so a delayed offline
+    // upload validates nextVisitAt against the visit's capture KSA day, not sync day.
+    const savedAtIso = resolveCollectionVisitSavedAt({
+      capturedAt: formData.get("capturedAt") || formData.get("savedAt") || "",
+      summaryText,
+    });
     const requiresNextVisit = paymentStatus !== "PAID" && visitOutcome !== "TRANSFER_TO_LEGAL";
-    const validatedNextVisitAt = validateNextVisitDate(nextVisitAt, { required: requiresNextVisit });
+    const validatedNextVisitAt = validateNextVisitDate(nextVisitAt, {
+      required: requiresNextVisit,
+      todayKey: resolveMinNextVisitDateKey(savedAtIso),
+    });
 
     // Outstanding-queue customers, or sales-scope customers for advance / zero-outstanding saves.
     customerCode = await resolveCollectionSaveCustomerCode(admin, scope, customerCode);
@@ -1341,11 +1350,7 @@ export async function POST(request) {
     const receiptCopyUrl = legacyCopyRef(receiptCopy);
     const copyAttachmentIds = [paymentCopy?.attachmentId, receiptCopy?.attachmentId].filter(Boolean);
 
-    // Insert new collection visit. saved_at is the phone capture time, not the upload clock.
-    const savedAtIso = resolveCollectionVisitSavedAt({
-      capturedAt: formData.get("capturedAt") || formData.get("savedAt") || "",
-      summaryText,
-    });
+    // Insert new collection visit. saved_at is the phone capture time resolved above.
     const existingVisitCount = await countCollectionVisitsForUserDay(
       admin,
       user.id,

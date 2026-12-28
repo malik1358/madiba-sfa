@@ -9,6 +9,7 @@ import {
   inactivityEmailReferenceKey,
   lateLoginEmailReferenceKey,
   resolveAppOrigin,
+  resolveInactivityAlertRecipients,
   resolveInactivityEmailRecipients,
   shouldRecordInactivityEmailCheck,
 } from "./inactivityEmail.js";
@@ -222,32 +223,16 @@ export async function loadInactivityEmailLog(admin, {
   };
 }
 
-async function sendHierarchyAlert({
+async function sendAlertEmail({
   admin,
   userId,
-  resolveChain,
+  to,
   message,
   referenceKey,
   notificationType,
   send,
   env,
 }) {
-  if (await hasSentInactivityEmail(admin, referenceKey)) {
-    return { userId, status: "skipped", reason: "already_sent" };
-  }
-
-  const chain = await resolveChain(admin, userId);
-  const profileById = await loadProfilesById(admin, [userId, ...(chain || []).map((boss) => boss.id)]);
-  const userProfile = profileById.get(userId) || {};
-  const chainEmails = (chain || [])
-    .map((boss) => profileEmail(profileById.get(boss.id) || boss))
-    .filter(Boolean);
-  const { to } = resolveInactivityEmailRecipients({
-    reportEmail: userProfile.report_email,
-    userEmail: userProfile.email,
-    chainEmails,
-  });
-
   if (!to.length) {
     return { userId, status: "skipped", reason: "no_recipients" };
   }
@@ -277,6 +262,70 @@ async function sendHierarchyAlert({
       error: error.message || "Unable to send inactivity email",
     };
   }
+}
+
+async function sendHierarchyAlert({
+  admin,
+  userId,
+  resolveChain,
+  message,
+  referenceKey,
+  notificationType,
+  send,
+  env,
+}) {
+  if (await hasSentInactivityEmail(admin, referenceKey)) {
+    return { userId, status: "skipped", reason: "already_sent" };
+  }
+
+  const chain = await resolveChain(admin, userId);
+  const profileById = await loadProfilesById(admin, [userId, ...(chain || []).map((boss) => boss.id)]);
+  const userProfile = profileById.get(userId) || {};
+  const chainEmails = (chain || [])
+    .map((boss) => profileEmail(profileById.get(boss.id) || boss))
+    .filter(Boolean);
+  const { to } = resolveInactivityEmailRecipients({
+    reportEmail: userProfile.report_email,
+    userEmail: userProfile.email,
+    chainEmails,
+  });
+
+  return sendAlertEmail({
+    admin,
+    userId,
+    to,
+    message,
+    referenceKey,
+    notificationType,
+    send,
+    env,
+  });
+}
+
+async function sendInactivityAlert({
+  admin,
+  userId,
+  message,
+  referenceKey,
+  notificationType,
+  send,
+  env,
+}) {
+  if (await hasSentInactivityEmail(admin, referenceKey)) {
+    return { userId, status: "skipped", reason: "already_sent" };
+  }
+
+  const to = resolveInactivityAlertRecipients(env);
+  return sendAlertEmail({
+    admin,
+    userId,
+    to,
+    message,
+    referenceKey,
+    notificationType,
+    send,
+    env,
+  });
 }
 
 export async function runInactivityEmailCycle(admin, {
@@ -398,10 +447,9 @@ export async function runInactivityEmailCycle(admin, {
       userId,
       origin: appOrigin,
     });
-    const outcome = await sendHierarchyAlert({
+    const outcome = await sendInactivityAlert({
       admin,
       userId,
-      resolveChain,
       message,
       referenceKey: inactivityEmailReferenceKey({
         userId,

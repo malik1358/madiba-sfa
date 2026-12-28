@@ -4,8 +4,13 @@ import {
   formatSettlementInvoiceDays,
   formatSettlementOpenDelta,
   isSettlementOpenDeltaDust,
+  isTallyOnlySettlementInvoice,
+  isTallyOnlyStatus,
+  isUnbackedTallyInvoice,
+  settlementInvoiceStatusLabel,
   settlementSalesBillDelta,
   settlementTransactionDelta,
+  TALLY_ONLY_NO_SFA_SALE_LABEL,
 } from "../app/lib/settlementOpenDelta.js";
 
 test("a partial invoice with money open shows its open age, not the receipt days (1046C DNFD/118)", () => {
@@ -100,4 +105,44 @@ test("still-open bill keeps the one-fil sales-versus-Tally gap", () => {
     outstanding_pending: 20024.33,
     remaining: 20024.33,
   }), -0.01);
+});
+
+test("unmatched Tally outstanding bill (open_source: outstanding) is labeled Tally only (no SFA sale)", () => {
+  const rnfr001 = {
+    voucher_number: "RNFR/001",
+    amount_excl_vat: 0,
+    amount_incl_vat: 3098.1,
+    remaining: 3098.1,
+    outstanding_pending: 3098.1,
+    open_source: "outstanding",
+    status: "Open",
+  };
+  assert.equal(isUnbackedTallyInvoice(rnfr001), true);
+  assert.equal(isTallyOnlySettlementInvoice(rnfr001), true);
+  assert.equal(settlementInvoiceStatusLabel(rnfr001), TALLY_ONLY_NO_SFA_SALE_LABEL);
+  assert.equal(isTallyOnlyStatus(settlementInvoiceStatusLabel(rnfr001)), true);
+
+  const reversedTally = {
+    voucher_number: "RNFD/999",
+    open_source: "outstanding_reversed",
+    tally_only: true,
+    status: "Tally",
+  };
+  assert.equal(isUnbackedTallyInvoice(reversedTally), false);
+  assert.equal(isTallyOnlySettlementInvoice(reversedTally), true);
+  assert.equal(settlementInvoiceStatusLabel(reversedTally), "Tally");
+  assert.equal(isTallyOnlyStatus("Tally"), true);
+
+  const normalOpen = {
+    voucher_number: "RNFD/265",
+    amount_excl_vat: 19425.49,
+    amount_incl_vat: 22329.86,
+    remaining: 16645.61,
+    open_source: "fifo",
+    status: "Partial",
+  };
+  assert.equal(isUnbackedTallyInvoice(normalOpen), false);
+  assert.equal(isTallyOnlySettlementInvoice(normalOpen), false);
+  assert.equal(settlementInvoiceStatusLabel(normalOpen), "Partial");
+  assert.equal(isTallyOnlyStatus("Partial"), false);
 });

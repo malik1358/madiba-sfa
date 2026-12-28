@@ -16,12 +16,23 @@ import {
   HISTORIC_PERFORMANCE_SHORT_LABEL,
 } from "../../lib/paymentBehavior.js";
 import {
+  datewiseDetailLabel,
   datewiseFilterValue,
+  datewiseSalesDisplayValue,
   flattenDatewiseLines,
   formatOptionalMoney,
   sumDatewise,
+  sumDatewiseDisplayed,
 } from "../../lib/datewiseLines.js";
-import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../lib/settlementOpenDelta.js";
+import {
+  formatSettlementInvoiceDays,
+  formatSettlementOpenDelta,
+  isSettlementOpenDeltaDust,
+  isTallyOnlySettlementInvoice,
+  isTallyOnlyStatus,
+  settlementInvoiceStatusLabel,
+  settlementTransactionDelta,
+} from "../../lib/settlementOpenDelta.js";
 import {
   buildSfaStatementEntries,
   compareTallyStatement,
@@ -210,7 +221,7 @@ function deltaClass(value) {
 function statusClass(status) {
   if (status === "Paid") return "paymentSettleStatus paymentSettleStatus--paid";
   if (status === "Partial") return "paymentSettleStatus paymentSettleStatus--partial";
-  if (status === "Reversed" || status === "Tally") return "paymentSettleStatus paymentSettleStatus--reversed";
+  if (status === "Reversed" || isTallyOnlyStatus(status)) return "paymentSettleStatus paymentSettleStatus--reversed";
   if (status === "Matched" || status === "Applied") {
     return "paymentSettleStatus paymentSettleStatus--paid";
   }
@@ -225,7 +236,8 @@ function InvoiceSettlementRow({ invoice, open, onToggle }) {
   const creditCount = Array.isArray(invoice.credit_notes) ? invoice.credit_notes.length : 0;
   const purchaseCount = Array.isArray(invoice.purchase_settlements) ? invoice.purchase_settlements.length : 0;
   const detailCount = receiptCount + creditCount + purchaseCount;
-  const tallyOnly = Boolean(invoice.tally_only);
+  const tallyOnly = isTallyOnlySettlementInvoice(invoice);
+  const statusLabel = settlementInvoiceStatusLabel(invoice);
   const machineOpen = Number(invoice.remaining || 0);
   const tallyOpen = invoice.outstanding_pending == null ? null : Number(invoice.outstanding_pending || 0);
   const openDelta = settlementTransactionDelta(invoice);
@@ -243,7 +255,7 @@ function InvoiceSettlementRow({ invoice, open, onToggle }) {
         <td className={openDelta == null ? "" : deltaClass(openDelta)}>
           {openDelta == null ? "—" : formatDelta(openDelta)}
         </td>
-        <td><span className={statusClass(invoice.status)}>{invoice.status}</span></td>
+        <td><span className={statusClass(statusLabel)}>{statusLabel}</span></td>
         <td>
           {formatSettlementInvoiceDays(invoice)}
         </td>
@@ -1284,8 +1296,18 @@ export default function PaymentSettlementPage() {
                     <tfoot>
                       <tr>
                         <td colSpan={2}><strong>Total</strong></td>
-                        <td><strong>{formatMoney(ledger.totals.invoice_sales_excl_vat ?? ledger.totals.sales_excl_vat)}</strong></td>
-                        <td><strong>{formatMoney(ledger.totals.invoice_sales_incl_vat ?? ledger.totals.sales_incl_vat)}</strong></td>
+                        <td><strong>{formatMoney(
+                          (Array.isArray(ledger.invoices) ? ledger.invoices : []).reduce(
+                            (total, row) => total + (isTallyOnlySettlementInvoice(row) ? 0 : Number(row.amount_excl_vat || 0)),
+                            0,
+                          ),
+                        )}</strong></td>
+                        <td><strong>{formatMoney(
+                          (Array.isArray(ledger.invoices) ? ledger.invoices : []).reduce(
+                            (total, row) => total + (isTallyOnlySettlementInvoice(row) ? 0 : Number(row.amount_incl_vat || 0)),
+                            0,
+                          ),
+                        )}</strong></td>
                         <td><strong>{formatMoney(
                           Number(ledger.totals.paid_amount || 0) - Number(ledger.totals.reversed_sales_incl_vat || 0),
                         )}</strong></td>
@@ -1686,20 +1708,22 @@ export default function PaymentSettlementPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleDatewiseLines.map((row) => (
+                      {visibleDatewiseLines.map((row) => {
+                        const detailLabel = datewiseDetailLabel(row);
+                        return (
                         <tr key={row.id}>
                           <td>{row.date || "—"}</td>
                           <td>{row.kind}</td>
                           <td>{row.voucher}</td>
-                          <td>{formatOptionalMoney(row.sales_excl_vat)}</td>
-                          <td>{formatOptionalMoney(row.sales_incl_vat)}</td>
+                          <td>{formatOptionalMoney(datewiseSalesDisplayValue(row, "sales_excl_vat"))}</td>
+                          <td>{formatOptionalMoney(datewiseSalesDisplayValue(row, "sales_incl_vat"))}</td>
                           <td>{formatOptionalMoney(row.collected_amount)}</td>
                           <td className="moduleBiTotalCol">{formatOptionalMoney(row.open_amount)}</td>
                           <td>
                             <div className="paymentSettleDetailCell">
-                              {row.kind === "Invoice" && row.detail
-                                ? <span className={statusClass(row.detail)}>{row.detail}</span>
-                                : (row.detail || "—")}
+                              {row.kind === "Invoice" && detailLabel && detailLabel !== "—"
+                                ? <span className={statusClass(detailLabel)}>{detailLabel}</span>
+                                : detailLabel}
                               {canDeleteTransaction && row.can_delete_transaction && row.vch_no ? (
                                 <button
                                   type="button"
@@ -1715,7 +1739,8 @@ export default function PaymentSettlementPage() {
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                       {!visibleDatewiseLines.length && (
                         <tr>
                           <td colSpan={8}>
@@ -1731,8 +1756,8 @@ export default function PaymentSettlementPage() {
                         <td><strong>Total</strong></td>
                         <td><strong>{formatCount(visibleDatewiseLines.length)}</strong></td>
                         <td />
-                        <td><strong>{formatMoney(sumDatewise(visibleDatewiseLines, "sales_excl_vat"))}</strong></td>
-                        <td><strong>{formatMoney(sumDatewise(visibleDatewiseLines, "sales_incl_vat"))}</strong></td>
+                        <td><strong>{formatMoney(sumDatewiseDisplayed(visibleDatewiseLines, "sales_excl_vat"))}</strong></td>
+                        <td><strong>{formatMoney(sumDatewiseDisplayed(visibleDatewiseLines, "sales_incl_vat"))}</strong></td>
                         <td><strong>{formatMoney(sumDatewise(visibleDatewiseLines, "collected_amount"))}</strong></td>
                         <td className="moduleBiTotalCol"><strong>{formatMoney(sumDatewise(visibleDatewiseLines, "open_amount"))}</strong></td>
                         <td />

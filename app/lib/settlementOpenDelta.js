@@ -1,6 +1,26 @@
 /** One fil. Smaller Machine Open vs Tally Open gaps are rounding dust. */
 export const SETTLEMENT_OPEN_DELTA_DUST = 0.009;
 
+/** Label for an unmatched Tally Outstanding bill that has no SFA sales import behind it. */
+export const TALLY_ONLY_NO_SFA_SALE_LABEL = "Tally only (no SFA sale)";
+
+export function isUnbackedTallyInvoice(invoice) {
+  return invoice?.open_source === "outstanding";
+}
+
+export function isTallyOnlySettlementInvoice(invoice) {
+  return Boolean(invoice?.tally_only || isUnbackedTallyInvoice(invoice));
+}
+
+export function settlementInvoiceStatusLabel(invoice) {
+  if (isUnbackedTallyInvoice(invoice)) return TALLY_ONLY_NO_SFA_SALE_LABEL;
+  return String(invoice?.status || "—");
+}
+
+export function isTallyOnlyStatus(status) {
+  return status === "Tally" || status === TALLY_ONLY_NO_SFA_SALE_LABEL;
+}
+
 export function isSettlementOpenDeltaDust(value) {
   const number = Number(value || 0);
   return Math.abs(number) <= SETTLEMENT_OPEN_DELTA_DUST;

@@ -1,3 +1,5 @@
+import { TALLY_ONLY_NO_SFA_SALE_LABEL } from "./settlementOpenDelta.js";
+
 function formatMoney(value) {
   return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
@@ -54,6 +56,7 @@ export function flattenDatewiseLines(days) {
     const date = day?.date || "";
     (Array.isArray(day?.invoices) ? day.invoices : []).forEach((invoice, index) => {
       const voucher = String(invoice.voucher_number || "").trim();
+      const openSource = String(invoice.open_source || "").trim();
       lines.push({
         id: `${date}|invoice|${voucher || "—"}|${index}`,
         date,
@@ -64,6 +67,9 @@ export function flattenDatewiseLines(days) {
         collected_amount: null,
         open_amount: Number(invoice.remaining || 0),
         detail: invoice.status || "",
+        open_source: openSource,
+        tally_only: Boolean(invoice.tally_only),
+        unbacked_tally_bill: openSource === "outstanding",
         vch_no: voucher,
         can_delete_transaction: Boolean(voucher),
         can_delete_receipt: false,
@@ -137,19 +143,46 @@ export function flattenDatewiseLines(days) {
   return lines;
 }
 
+export function isUnbackedTallyDatewiseLine(row) {
+  return row?.kind === "Invoice" && Boolean(row?.unbacked_tally_bill || row?.open_source === "outstanding");
+}
+
+export function isTallyOnlyDatewiseLine(row) {
+  return row?.kind === "Invoice" && Boolean(row?.tally_only || isUnbackedTallyDatewiseLine(row));
+}
+
+export function datewiseSalesDisplayValue(row, key) {
+  if ((key === "sales_excl_vat" || key === "sales_incl_vat") && isTallyOnlyDatewiseLine(row)) {
+    return null;
+  }
+  return row?.[key];
+}
+
+export function datewiseDetailLabel(row) {
+  if (isUnbackedTallyDatewiseLine(row)) return TALLY_ONLY_NO_SFA_SALE_LABEL;
+  return row?.detail || "—";
+}
+
 export function datewiseFilterValue(row, key) {
   if (key === "date") return row.date || "—";
   if (key === "kind") return row.kind || "—";
   if (key === "voucher") return row.voucher || "—";
-  if (key === "excl") return formatOptionalMoney(row.sales_excl_vat);
-  if (key === "incl") return formatOptionalMoney(row.sales_incl_vat);
+  if (key === "excl") return formatOptionalMoney(datewiseSalesDisplayValue(row, "sales_excl_vat"));
+  if (key === "incl") return formatOptionalMoney(datewiseSalesDisplayValue(row, "sales_incl_vat"));
   if (key === "collected") return formatOptionalMoney(row.collected_amount);
   if (key === "open") return formatOptionalMoney(row.open_amount);
-  return row.detail || "—";
+  return datewiseDetailLabel(row);
 }
 
 export function sumDatewise(rows, key) {
   return rows.reduce((total, row) => total + (row[key] == null ? 0 : Number(row[key]) || 0), 0);
+}
+
+export function sumDatewiseDisplayed(rows, key) {
+  return rows.reduce((total, row) => {
+    const value = datewiseSalesDisplayValue(row, key);
+    return total + (value == null ? 0 : Number(value) || 0);
+  }, 0);
 }
 
 /**

@@ -3,7 +3,15 @@
 import { useState } from "react";
 import ExportableTable from "../../../components/ExportableTable";
 import { HISTORIC_PERFORMANCE_PERIOD_LABEL, HISTORIC_PERFORMANCE_SHORT_LABEL } from "../../../lib/paymentBehavior.js";
-import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
+import {
+  formatSettlementInvoiceDays,
+  formatSettlementOpenDelta,
+  isSettlementOpenDeltaDust,
+  isTallyOnlySettlementInvoice,
+  isTallyOnlyStatus,
+  settlementInvoiceStatusLabel,
+  settlementTransactionDelta,
+} from "../../../lib/settlementOpenDelta.js";
 
 function formatMoney(value) {
   return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -16,7 +24,7 @@ function formatCount(value) {
 function statusClass(status) {
   if (status === "Paid") return "paymentSettleStatus paymentSettleStatus--paid";
   if (status === "Partial") return "paymentSettleStatus paymentSettleStatus--partial";
-  if (status === "Reversed" || status === "Tally") return "paymentSettleStatus paymentSettleStatus--reversed";
+  if (status === "Reversed" || isTallyOnlyStatus(status)) return "paymentSettleStatus paymentSettleStatus--reversed";
   if (status === "Matched" || status === "Applied") {
     return "paymentSettleStatus paymentSettleStatus--paid";
   }
@@ -40,7 +48,8 @@ function InvoiceSettlementRow({ invoice, open, onToggle }) {
   const creditCount = Array.isArray(invoice.credit_notes) ? invoice.credit_notes.length : 0;
   const purchaseCount = Array.isArray(invoice.purchase_settlements) ? invoice.purchase_settlements.length : 0;
   const detailCount = receiptCount + creditCount + purchaseCount;
-  const tallyOnly = Boolean(invoice.tally_only);
+  const tallyOnly = isTallyOnlySettlementInvoice(invoice);
+  const statusLabel = settlementInvoiceStatusLabel(invoice);
   const machineOpen = Number(invoice.remaining || 0);
   const tallyOpen = invoice.outstanding_pending == null ? null : Number(invoice.outstanding_pending || 0);
   const openDelta = settlementTransactionDelta(invoice);
@@ -58,7 +67,7 @@ function InvoiceSettlementRow({ invoice, open, onToggle }) {
         <td className={openDelta == null ? "" : deltaClass(openDelta)}>
           {openDelta == null ? "—" : formatDelta(openDelta)}
         </td>
-        <td><span className={statusClass(invoice.status)}>{invoice.status}</span></td>
+        <td><span className={statusClass(statusLabel)}>{statusLabel}</span></td>
         <td>
           {formatSettlementInvoiceDays(invoice)}
         </td>
@@ -396,8 +405,18 @@ export default function InvoiceSettlement({
             <tfoot>
               <tr>
                 <td colSpan={2}><strong>Total</strong></td>
-                <td><strong>{formatMoney(totals.invoice_sales_excl_vat ?? totals.sales_excl_vat)}</strong></td>
-                <td><strong>{formatMoney(totals.invoice_sales_incl_vat ?? totals.sales_incl_vat)}</strong></td>
+                <td><strong>{formatMoney(
+                  invoices.reduce(
+                    (total, row) => total + (isTallyOnlySettlementInvoice(row) ? 0 : Number(row.amount_excl_vat || 0)),
+                    0,
+                  ),
+                )}</strong></td>
+                <td><strong>{formatMoney(
+                  invoices.reduce(
+                    (total, row) => total + (isTallyOnlySettlementInvoice(row) ? 0 : Number(row.amount_incl_vat || 0)),
+                    0,
+                  ),
+                )}</strong></td>
                 <td><strong>{formatMoney(invoicePaidTotal)}</strong></td>
                 <td><strong>{formatMoney(totals.open_sales_amount)}</strong></td>
                 <td><strong>{formatMoney(tallyOpenTotal)}</strong></td>

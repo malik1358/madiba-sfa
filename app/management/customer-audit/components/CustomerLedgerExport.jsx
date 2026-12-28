@@ -4,11 +4,14 @@ import { useMemo, useState } from "react";
 import BiExcelTableShell from "../../../components/BiExcelTableShell";
 import BiExcelHead, { useBiExcelFilters } from "../../business-dashboard/BiExcelHead";
 import {
+  datewiseDetailLabel,
   datewiseFilterValue,
+  datewiseSalesDisplayValue,
   flattenLedgerLinesExcludingReversed,
   formatOptionalMoney,
   openSettlementInvoices,
   sumDatewise,
+  sumDatewiseDisplayed,
 } from "../../../lib/datewiseLines.js";
 import {
   buildCustomerLedgerPdfModel,
@@ -18,7 +21,15 @@ import {
 } from "../../../lib/customerLedgerPdf.js";
 import { canAutoExportOpenInvoicesPdf } from "../../../lib/openInvoicesAutoPdfUsers.js";
 import { evaluateLedgerPdfExportBalanceGate } from "../../../lib/ledgerPdfBalanceGate.js";
-import { formatSettlementInvoiceDays, formatSettlementOpenDelta, isSettlementOpenDeltaDust, settlementTransactionDelta } from "../../../lib/settlementOpenDelta.js";
+import {
+  formatSettlementInvoiceDays,
+  formatSettlementOpenDelta,
+  isSettlementOpenDeltaDust,
+  isTallyOnlySettlementInvoice,
+  isTallyOnlyStatus,
+  settlementInvoiceStatusLabel,
+  settlementTransactionDelta,
+} from "../../../lib/settlementOpenDelta.js";
 import { getKsaDateString } from "../../../lib/workdayActivity.js";
 
 const LEDGER_FILTER_KEYS = ["date", "kind", "voucher", "excl", "incl", "collected", "open", "detail"];
@@ -45,7 +56,7 @@ function deltaClass(value) {
 function statusClass(status) {
   if (status === "Paid") return "paymentSettleStatus paymentSettleStatus--paid";
   if (status === "Partial") return "paymentSettleStatus paymentSettleStatus--partial";
-  if (status === "Reversed" || status === "Tally") return "paymentSettleStatus paymentSettleStatus--reversed";
+  if (status === "Reversed" || isTallyOnlyStatus(status)) return "paymentSettleStatus paymentSettleStatus--reversed";
   if (status === "Credit" || status === "Sales Return" || status === "Credit Note") {
     return "paymentSettleStatus paymentSettleStatus--credit";
   }
@@ -65,11 +76,12 @@ function kindClass(kind) {
 }
 
 function openFilterValue(row, key) {
+  const tallyOnly = isTallyOnlySettlementInvoice(row);
   if (key === "date") return row.invoice_date || "—";
   if (key === "voucher") return row.voucher_number || "—";
-  if (key === "excl") return formatMoney(row.amount_excl_vat);
-  if (key === "incl") return formatMoney(row.amount_incl_vat);
-  if (key === "paid") return formatMoney(row.paid_amount);
+  if (key === "excl") return tallyOnly ? "—" : formatMoney(row.amount_excl_vat);
+  if (key === "incl") return tallyOnly ? "—" : formatMoney(row.amount_incl_vat);
+  if (key === "paid") return tallyOnly ? "—" : formatMoney(row.paid_amount);
   if (key === "machine") return formatMoney(row.remaining);
   if (key === "tally") {
     return row.outstanding_pending == null ? "—" : formatMoney(row.outstanding_pending);
@@ -78,7 +90,7 @@ function openFilterValue(row, key) {
     const delta = settlementTransactionDelta(row);
     return delta == null ? "—" : formatDelta(delta);
   }
-  if (key === "status") return row.status || "—";
+  if (key === "status") return settlementInvoiceStatusLabel(row);
   return formatSettlementInvoiceDays(row);
 }
 
@@ -256,7 +268,7 @@ export default function CustomerLedgerExport({
       <div className="auditSummaryGrid" style={{ marginTop: "12px", marginBottom: "12px" }}>
         <div className="auditSummaryCard">
           <span>Ledger sales incl. VAT</span>
-          <strong>{formatMoney(sumDatewise(visibleLedgerLines, "sales_incl_vat"))}</strong>
+          <strong>{formatMoney(sumDatewiseDisplayed(visibleLedgerLines, "sales_incl_vat"))}</strong>
           <em className="auditSummaryCardMeta">Reversed invoices excluded</em>
         </div>
         <div className="auditSummaryCard">
@@ -306,13 +318,15 @@ export default function CustomerLedgerExport({
                 </tr>
               </thead>
               <tbody>
-                {visibleLedgerLines.map((row) => (
+                {visibleLedgerLines.map((row) => {
+                  const detailLabel = datewiseDetailLabel(row);
+                  return (
                   <tr key={row.id} className={`customerLedgerRow customerLedgerRow--${String(row.kind || "other").toLowerCase().replace(/\s+/g, "-")}`}>
                     <td>{row.date || "—"}</td>
                     <td><span className={kindClass(row.kind)}>{row.kind}</span></td>
                     <td>{row.voucher}</td>
-                    <td>{formatOptionalMoney(row.sales_excl_vat)}</td>
-                    <td>{formatOptionalMoney(row.sales_incl_vat)}</td>
+                    <td>{formatOptionalMoney(datewiseSalesDisplayValue(row, "sales_excl_vat"))}</td>
+                    <td>{formatOptionalMoney(datewiseSalesDisplayValue(row, "sales_incl_vat"))}</td>
                     <td className={row.collected_amount != null && Number(row.collected_amount) > 0.009 ? "moduleBiMonthCell--up" : ""}>
                       {formatOptionalMoney(row.collected_amount)}
                     </td>
@@ -320,12 +334,13 @@ export default function CustomerLedgerExport({
                       {formatOptionalMoney(row.open_amount)}
                     </td>
                     <td>
-                      {row.kind === "Invoice" && row.detail
-                        ? <span className={statusClass(row.detail)}>{row.detail}</span>
-                        : (row.detail || "—")}
+                      {row.kind === "Invoice" && detailLabel && detailLabel !== "—"
+                        ? <span className={statusClass(detailLabel)}>{detailLabel}</span>
+                        : detailLabel}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {!visibleLedgerLines.length && (
                   <tr>
                     <td colSpan={8}>
@@ -341,8 +356,8 @@ export default function CustomerLedgerExport({
                   <td><strong>Total</strong></td>
                   <td><strong>{formatCount(visibleLedgerLines.length)}</strong></td>
                   <td />
-                  <td><strong>{formatMoney(sumDatewise(visibleLedgerLines, "sales_excl_vat"))}</strong></td>
-                  <td><strong>{formatMoney(sumDatewise(visibleLedgerLines, "sales_incl_vat"))}</strong></td>
+                  <td><strong>{formatMoney(sumDatewiseDisplayed(visibleLedgerLines, "sales_excl_vat"))}</strong></td>
+                  <td><strong>{formatMoney(sumDatewiseDisplayed(visibleLedgerLines, "sales_incl_vat"))}</strong></td>
                   <td><strong>{formatMoney(sumDatewise(visibleLedgerLines, "collected_amount"))}</strong></td>
                   <td className="moduleBiTotalCol"><strong>{formatMoney(sumDatewise(visibleLedgerLines, "open_amount"))}</strong></td>
                   <td />
@@ -389,7 +404,8 @@ export default function CustomerLedgerExport({
             <tbody>
               {visibleOpenInvoices.map((invoice) => {
                 const openDelta = settlementTransactionDelta(invoice);
-                const tallyOnly = Boolean(invoice.tally_only);
+                const tallyOnly = isTallyOnlySettlementInvoice(invoice);
+                const statusLabel = settlementInvoiceStatusLabel(invoice);
                 return (
                   <tr key={`open-${invoice.invoice_date}::${invoice.voucher_number}`}>
                     <td>{invoice.invoice_date || "—"}</td>
@@ -402,7 +418,7 @@ export default function CustomerLedgerExport({
                     <td className={`moduleBiTotalCol ${openDelta == null ? "" : deltaClass(openDelta)}`}>
                       {openDelta == null ? "—" : formatDelta(openDelta)}
                     </td>
-                    <td><span className={statusClass(invoice.status)}>{invoice.status}</span></td>
+                    <td><span className={statusClass(statusLabel)}>{statusLabel}</span></td>
                     <td>
                       {formatSettlementInvoiceDays(invoice)}
                     </td>
@@ -422,9 +438,9 @@ export default function CustomerLedgerExport({
             <tfoot>
               <tr>
                 <td colSpan={2}><strong>Total</strong></td>
-                <td><strong>{formatMoney(visibleOpenInvoices.reduce((t, r) => t + Number(r.amount_excl_vat || 0), 0))}</strong></td>
-                <td><strong>{formatMoney(visibleOpenInvoices.reduce((t, r) => t + Number(r.amount_incl_vat || 0), 0))}</strong></td>
-                <td><strong>{formatMoney(visibleOpenInvoices.reduce((t, r) => t + Number(r.paid_amount || 0), 0))}</strong></td>
+                <td><strong>{formatMoney(visibleOpenInvoices.reduce((t, r) => t + (isTallyOnlySettlementInvoice(r) ? 0 : Number(r.amount_excl_vat || 0)), 0))}</strong></td>
+                <td><strong>{formatMoney(visibleOpenInvoices.reduce((t, r) => t + (isTallyOnlySettlementInvoice(r) ? 0 : Number(r.amount_incl_vat || 0)), 0))}</strong></td>
+                <td><strong>{formatMoney(visibleOpenInvoices.reduce((t, r) => t + (isTallyOnlySettlementInvoice(r) ? 0 : Number(r.paid_amount || 0)), 0))}</strong></td>
                 <td className="moduleBiMonthCell--down"><strong>{formatMoney(openMachineTotal)}</strong></td>
                 <td><strong>{formatMoney(openTallyTotal)}</strong></td>
                 <td className={`moduleBiTotalCol ${deltaClass(openDeltaTotal)}`}>

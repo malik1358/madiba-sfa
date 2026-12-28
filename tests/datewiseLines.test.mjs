@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  datewiseDetailLabel,
+  datewiseFilterValue,
+  datewiseSalesDisplayValue,
   flattenDatewiseLines,
   flattenLedgerLinesExcludingReversed,
   isImmediateReversalLedgerLine,
+  isTallyOnlyDatewiseLine,
   openSettlementInvoices,
   sumDatewise,
+  sumDatewiseDisplayed,
 } from "../app/lib/datewiseLines.js";
 
 test("datewise lines stay one row per voucher on the same date", () => {
@@ -260,4 +265,53 @@ test("openSettlementInvoices keeps Machine Open and Tally-only pending bills", (
     { voucher_number: "E", remaining: 0, status: "Tally", tally_only: true, outstanding_pending: 25 },
   ]);
   assert.deepEqual(open.map((row) => row.voucher_number), ["A", "D", "E"]);
+});
+
+test("datewise lines hide SFA sales amounts and badge open_source: outstanding bills as Tally only (no SFA sale)", () => {
+  const lines = flattenDatewiseLines([
+    {
+      date: "2026-08-18",
+      invoices: [
+        {
+          voucher_number: "RNFD/265",
+          amount_excl_vat: 19425.49,
+          amount_incl_vat: 22329.86,
+          remaining: 16645.61,
+          open_source: "fifo",
+          status: "Partial",
+        },
+      ],
+    },
+    {
+      date: "2026-08-25",
+      invoices: [
+        {
+          voucher_number: "RNFR/001",
+          amount_excl_vat: 0,
+          amount_incl_vat: 3098.1,
+          remaining: 3098.1,
+          open_source: "outstanding",
+          status: "Open",
+        },
+      ],
+    },
+  ]);
+
+  const realSale = lines.find((row) => row.voucher === "RNFD/265");
+  const tallyOnly = lines.find((row) => row.voucher === "RNFR/001");
+
+  assert.equal(isTallyOnlyDatewiseLine(realSale), false);
+  assert.equal(isTallyOnlyDatewiseLine(tallyOnly), true);
+  assert.equal(datewiseSalesDisplayValue(tallyOnly, "sales_excl_vat"), null);
+  assert.equal(datewiseSalesDisplayValue(tallyOnly, "sales_incl_vat"), null);
+  assert.equal(datewiseDetailLabel(tallyOnly), "Tally only (no SFA sale)");
+  assert.equal(datewiseFilterValue(tallyOnly, "excl"), "—");
+  assert.equal(datewiseFilterValue(tallyOnly, "incl"), "—");
+  assert.equal(datewiseFilterValue(tallyOnly, "detail"), "Tally only (no SFA sale)");
+  // On-screen totals exclude Tally-only placeholder sales so the column adds up to its footer.
+  assert.equal(sumDatewiseDisplayed(lines, "sales_excl_vat"), 19425.49);
+  assert.equal(sumDatewiseDisplayed(lines, "sales_incl_vat"), 22329.86);
+  // Raw sales_incl_vat stays intact for downstream callers like Balance Confirmation PDF.
+  assert.equal(sumDatewise(lines, "sales_incl_vat"), 25427.96);
+  assert.equal(sumDatewise(lines, "open_amount"), 19743.71);
 });

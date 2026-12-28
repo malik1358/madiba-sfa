@@ -29,6 +29,7 @@ const TEXT = {
   peakWeekly: { en: "Peak weekly (dest)", ar: "أعلى أسبوعي (وجهة)" },
   sourcePeakWeekly: { en: "Peak weekly ({city})", ar: "أعلى أسبوعي ({city})" },
   peakWeek: { en: "Peak week", ar: "أسبوع الذروة" },
+  firstPeak: { en: "1st highest", ar: "الأعلى الأول" },
   secondPeak: { en: "2nd highest (peak {qty})", ar: "ثاني أعلى (الذروة {qty})" },
   dailyDemand: { en: "Daily demand", ar: "الطلب اليومي" },
   targetCover: { en: "15-day target", ar: "هدف 15 يوماً" },
@@ -245,10 +246,14 @@ function DirectionTable({
               <td>{formatQty(row.sourceQty)}</td>
               <td>{formatQty(row.destinationQty)}</td>
               <td>
-                {row.usedSecondPeak ? (
+                {row.usedSecondPeak || Number(row.peakWeeklyQty) > 0 ? (
                   <div className="moduleBiAmountDelta">
                     <span>{formatQty(row.peakWeeklyQty)}</span>
-                    <em>{t("secondPeak").replace("{qty}", formatQty(row.highestPeakWeeklyQty))}</em>
+                    <em>
+                      {row.usedSecondPeak
+                        ? t("secondPeak").replace("{qty}", formatQty(row.highestPeakWeeklyQty))
+                        : t("firstPeak")}
+                    </em>
                   </div>
                 ) : formatQty(row.peakWeeklyQty)}
               </td>

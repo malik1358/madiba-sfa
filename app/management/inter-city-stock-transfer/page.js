@@ -444,7 +444,10 @@ export default function InterCityStockTransferPage() {
                   className={`moduleInlineButton${direction === key ? " moduleInlineButton--active" : ""}`}
                   onClick={() => setDirection(key)}
                 >
-                  {t(key)} ({summary[`${key}Items`] || 0})
+                  {t(key)}{" "}
+                  <bdi dir="ltr">
+                    ({summary[`${key}Items`] || 0} · {formatCbm(summary[`${key}TotalCbm`] ?? report?.directions?.[key]?.totalCbm ?? 0)} CBM)
+                  </bdi>
                 </button>
               ))}
             </div>

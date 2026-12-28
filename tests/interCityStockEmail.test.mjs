@@ -80,11 +80,8 @@ test("dammam/riyadh digest defaults to Iliyas and DWH", () => {
   );
 });
 
-test("store/riyadh digest defaults to Iliyas and Vilyath", () => {
-  assert.deepEqual(
-    interCityStockEmailGroupRecipients("storeRiyadh", {}),
-    [WAREHOUSE_INVOICE_ILIYAS_EMAIL, INTER_CITY_STOCK_EMAIL_VILYATH],
-  );
+test("store digest is no longer sent", () => {
+  assert.deepEqual(interCityStockEmailGroupRecipients("storeRiyadh", {}), []);
 });
 
 test("jeddah digest defaults to Iliyas and DWH", () => {
@@ -126,32 +123,24 @@ test("schedule skips Friday unless forced", () => {
   assert.equal(resolveInterCityStockEmailSchedule(saturday).skipped, false);
 });
 
-test("builds city, Jeddah, and store digests with excel attachments", () => {
+test("builds city and Jeddah digests with excel attachments", () => {
   const messages = buildInterCityStockEmailMessages(sampleReport, {
     date: "2026-11-14",
     env: { NEXT_PUBLIC_APP_URL: "https://madiba-sfa.vercel.app" },
   });
-  assert.equal(messages.length, 3);
+  assert.equal(messages.length, 2);
   assert.equal(messages[0].groupKey, "dammamRiyadh");
   assert.equal(messages[1].groupKey, "jeddahCities");
-  assert.equal(messages[2].groupKey, "storeRiyadh");
   assert.match(messages[0].subject, /Dammam ↔ Riyadh/);
   assert.match(messages[1].subject, /Jeddah ↔ Riyadh \/ Dammam/);
-  assert.match(messages[2].subject, /Store → Riyadh/);
   assert.match(messages[0].html, /In Dammam, not in Riyadh/);
   assert.match(messages[1].html, /In Riyadh, not in Jeddah/);
-  assert.match(messages[2].html, /In Store, not in Riyadh warehouse/);
-  assert.doesNotMatch(messages[2].html, /In Riyadh warehouse, not in Store/);
   assert.equal(messages[0].attachments.length, 1);
   assert.equal(messages[1].attachments.length, 1);
-  assert.equal(messages[2].attachments.length, 1);
   assert.match(messages[0].attachments[0].filename, /dammamRiyadh/);
   assert.match(messages[1].attachments[0].filename, /jeddahCities/);
-  assert.match(messages[2].attachments[0].filename, /storeRiyadh/);
   const jeddahWb = XLSX.read(messages[1].attachments[0].content, { type: "buffer" });
   assert.deepEqual(jeddahWb.SheetNames, ["Riyadh to Jeddah", "Jeddah to Riyadh", "Dammam to Jeddah", "Jeddah to Dammam"]);
-  const storeWb = XLSX.read(messages[2].attachments[0].content, { type: "buffer" });
-  assert.deepEqual(storeWb.SheetNames, ["Store to Riyadh"]);
 });
 
 test("excel attachment includes all report columns", () => {

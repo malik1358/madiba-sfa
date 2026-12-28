@@ -5,7 +5,7 @@ import { WAREHOUSE_INVOICE_ILIYAS_EMAIL, WAREHOUSE_INVOICE_JAVED_EMAIL } from ".
 
 export const INTER_CITY_STOCK_EMAIL_KEY_PREFIX = "inter_city_stock_email:";
 
-/** Store / Dukan contact for warehouse↔Store digests (override with INTER_CITY_STOCK_EMAIL_STORE_TO). */
+/** Former Store / Dukan digest contact. The Store digest stopped when the store closed. */
 export const INTER_CITY_STOCK_EMAIL_VILYATH = "vilayathulla.malpe@noorshukran.com";
 
 export const DEFAULT_INTER_CITY_STOCK_EMAIL_CC = [
@@ -27,12 +27,6 @@ export const INTER_CITY_STOCK_EMAIL_GROUPS = {
     label: "Jeddah ↔ Riyadh / Dammam",
     sectionKeys: ["riyadhToJeddah", "jeddahToRiyadh", "dammamToJeddah", "jeddahToDammam"],
     defaultTo: [WAREHOUSE_INVOICE_ILIYAS_EMAIL, WAREHOUSE_INVOICE_JAVED_EMAIL],
-  },
-  storeRiyadh: {
-    key: "storeRiyadh",
-    label: "Store → Riyadh",
-    sectionKeys: ["storeToRiyadh"],
-    defaultTo: [WAREHOUSE_INVOICE_ILIYAS_EMAIL, INTER_CITY_STOCK_EMAIL_VILYATH],
   },
 };
 
@@ -194,7 +188,6 @@ export function interCityStockEmailRecipients(env = {}) {
   return mergeEmailList([
     ...INTER_CITY_STOCK_EMAIL_GROUPS.dammamRiyadh.defaultTo,
     ...INTER_CITY_STOCK_EMAIL_GROUPS.jeddahCities.defaultTo,
-    ...INTER_CITY_STOCK_EMAIL_GROUPS.storeRiyadh.defaultTo,
   ]);
 }
 
@@ -228,8 +221,6 @@ export function interCityStockEmailGroupRecipients(groupKey, env = {}) {
     return mergeEmailList(group.defaultTo);
   }
 
-  const override = String(env.INTER_CITY_STOCK_EMAIL_STORE_TO || "").trim();
-  if (override) return parseEmailList(override).filter((email) => isLikelyEmail(email));
   return mergeEmailList(group.defaultTo);
 }
 
@@ -465,6 +456,5 @@ export function buildInterCityStockEmailMessages(report = {}, options = {}) {
   return [
     buildInterCityStockEmail(report, { ...options, groupKey: "dammamRiyadh" }),
     buildInterCityStockEmail(report, { ...options, groupKey: "jeddahCities" }),
-    buildInterCityStockEmail(report, { ...options, groupKey: "storeRiyadh" }),
   ];
 }

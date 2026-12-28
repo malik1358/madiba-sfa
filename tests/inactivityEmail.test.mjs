@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  DEFAULT_INACTIVITY_EMAIL_TO,
   INACTIVITY_EMAIL_MINUTES,
   attachInactivityEmailSendGaps,
   buildDailyVisitReportPageUrl,
@@ -10,6 +11,7 @@ import {
   inactivityEmailReferenceKey,
   lateLoginEmailReferenceKey,
   resolveAppOrigin,
+  resolveInactivityAlertRecipients,
   resolveInactivityEmailRecipients,
   shouldRecordInactivityEmailCheck,
 } from "../app/lib/inactivityEmail.js";
@@ -202,6 +204,15 @@ test("shouldEmailInactivity stops at 10:00 PM KSA", () => {
   }), false);
 });
 
+test("resolveInactivityAlertRecipients sends only to Malik by default and honors INACTIVITY_EMAIL_TO", () => {
+  assert.equal(DEFAULT_INACTIVITY_EMAIL_TO, "malik@pinasz.com");
+  assert.deepEqual(resolveInactivityAlertRecipients({}), ["malik@pinasz.com"]);
+  assert.deepEqual(
+    resolveInactivityAlertRecipients({ INACTIVITY_EMAIL_TO: "Ops@Madiba.com, malik@pinasz.com, ops@madiba.com" }),
+    ["ops@madiba.com", "malik@pinasz.com"],
+  );
+});
+
 test("resolveInactivityEmailRecipients puts the user and bosses on one email", () => {
   assert.deepEqual(
     resolveInactivityEmailRecipients({
@@ -240,6 +251,7 @@ test("buildInactivityAlertEmail names the idle user and duration", () => {
   );
   assert.match(message.html, /Open Daily Visit Report/);
   assert.match(message.html, /userId=u1/);
+  assert.doesNotMatch(message.html, /to the user and bosses in the reporting hierarchy/i);
 });
 
 test("buildDailyVisitReportPageUrl points at that salesman and date", () => {
@@ -395,10 +407,11 @@ function createLogTable(existingKeys = []) {
   return api;
 }
 
-test("runInactivityEmailCycle emails the user and bosses, then repeats every 100 minutes", async () => {
+test("runInactivityEmailCycle emails only Malik for inactivity, then repeats every 100 minutes", async () => {
   const sent = [];
   const logTable = createLogTable();
   const cycleRows = [];
+  let chainCalls = 0;
   const cycleLoginAt = "2026-09-06T03:00:00.000Z";
   const cycleVisitAt = "2026-09-06T03:10:00.000Z";
   const admin = {
@@ -432,7 +445,10 @@ test("runInactivityEmailCycle emails the user and bosses, then repeats every 100
       sent.push(message);
       return { provider: "test" };
     },
-    resolveChain: async () => [{ id: "boss" }],
+    resolveChain: async () => {
+      chainCalls += 1;
+      return [{ id: "boss" }];
+    },
     loadActiveUsers: async () => ([
       { userId: "u1", loginLog: { created_at: cycleLoginAt, note: JSON.stringify({ captured_at: cycleLoginAt }) } },
     ]),
@@ -451,7 +467,8 @@ test("runInactivityEmailCycle emails the user and bosses, then repeats every 100
 
   assert.equal(result.sent, 1);
   assert.equal(sent.length, 1);
-  assert.deepEqual(sent[0].to, ["ahmed@company.com", "boss@madiba.com"]);
+  assert.equal(chainCalls, 0);
+  assert.deepEqual(sent[0].to, ["malik@pinasz.com"]);
   assert.match(sent[0].subject, /Ahmed \(SM001\)/);
   assert.match(sent[0].html, /Open Daily Visit Report/);
   assert.match(sent[0].html, /daily-visit-report\?date=2026-09-06&amp;userId=u1/);
@@ -472,6 +489,7 @@ test("runInactivityEmailCycle emails the user and bosses, then repeats every 100
 
   assert.equal(nextSlot.sent, 1);
   assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1].to, ["malik@pinasz.com"]);
   assert.match(sent[1].text, /every 100 minutes/);
   assert.equal(cycleRows.length, 3);
   assert.equal(cycleRows[0].sent, 1);

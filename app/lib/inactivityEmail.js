@@ -1,11 +1,12 @@
 import { escapeHtml, formatReportTime, resolveUserReportEmail } from "./dailyVisitReportEmail.js";
-import { parseEmailList } from "./mailer.js";
+import { isLikelyEmail, parseEmailList } from "./mailer.js";
 import { formatIdleDuration } from "./collectionDaySummary.js";
 import { INACTIVITY_EMAIL_MS } from "./workdayActivity.js";
 import { isNonProductionAppEnv } from "./appEnvironment.js";
 
 export const INACTIVITY_EMAIL_TYPE = "inactivity_email";
 export const LATE_LOGIN_EMAIL_TYPE = "late_login_email";
+export const DEFAULT_INACTIVITY_EMAIL_TO = "malik@pinasz.com";
 export const INACTIVITY_EMAIL_MINUTES = Math.round(INACTIVITY_EMAIL_MS / 60000);
 export const DEFAULT_APP_ORIGIN = "https://madiba-sfa.vercel.app";
 export const LOCAL_APP_ORIGIN = "http://localhost:3000";
@@ -63,6 +64,13 @@ export function inactivityEmailDisplayName({ salesmanName = "", salesmanCode = "
   const name = String(salesmanName || "").trim() || "Field user";
   const code = String(salesmanCode || "").trim();
   return code ? `${name} (${code})` : name;
+}
+
+export function resolveInactivityAlertRecipients(env = {}) {
+  const configured = String(env?.INACTIVITY_EMAIL_TO || "").trim();
+  const list = parseEmailList(configured || DEFAULT_INACTIVITY_EMAIL_TO)
+    .filter((email) => isLikelyEmail(email));
+  return [...new Set(list)];
 }
 
 export function resolveInactivityEmailRecipients({
@@ -153,7 +161,7 @@ export function buildInactivityAlertEmail({
     <tr><td style="padding: 4px 12px 4px 0; color: #52616b;">Login</td><td>${escapeHtml(loginTime)}</td></tr>
     <tr><td style="padding: 4px 12px 4px 0; color: #52616b;">Idle since</td><td>${escapeHtml(lastActivity)}</td></tr>
   </table>
-  <p style="margin: 16px 0 0; color: #52616b; font-size: 13px;">An email is sent every ${INACTIVITY_EMAIL_MINUTES} minutes from 8:30 AM to 10:00 PM KSA, Saturday to Thursday, to the user and bosses in the reporting hierarchy until the next visit, order, or collection. Lunch break is excluded.</p>
+  <p style="margin: 16px 0 0; color: #52616b; font-size: 13px;">An email is sent every ${INACTIVITY_EMAIL_MINUTES} minutes from 8:30 AM to 10:00 PM KSA, Saturday to Thursday, until the next visit, order, or collection. Lunch break is excluded.</p>
   ${reportUrl ? `<p style="margin: 16px 0 0;"><a href="${escapeHtml(reportUrl)}" style="color: #0b5cab; font-weight: 600;">Open Daily Visit Report</a></p>` : ""}
 </div>`;
 

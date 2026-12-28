@@ -3,9 +3,11 @@
  * summary email. Category splits stay in kpiUploadSummaryCategories.js.
  *
  * Branch comes from the voucher type city (RIYADH W/S CREDIT) and, when that
- * text has no city, from the voucher-number prefix (RNFD, DNFD, JNFD).
+ * text has no city, from the voucher-number prefix (RNFD, RNFR, DNFD, JNFD).
  * The series from before those city letters (NFD/ and a plain number such as
- * 2214) is Riyadh W/S credit. A numeric credit note follows its reference.
+ * 2214) is Riyadh W/S credit. A numeric credit note follows its reference, and
+ * falls back to the uploaded warehouse (`source_data.godown`) when the
+ * reference carries no city or series prefix.
  */
 import { normalizeEodCity } from "./eodStock.js";
 import { normalizeSalesmanCode } from "./performanceKpis.js";
@@ -68,9 +70,9 @@ function normalizeSeriesToken(token = "") {
 function branchKeyFromPrefixedToken(token = "") {
   const raw = normalizeSeriesToken(token);
   if (!raw) return "";
-  if (raw.startsWith("JNFD/") || raw.startsWith("JC/") || raw.startsWith("JED")) return "jeddah";
-  if (raw.startsWith("DNFD/") || raw.startsWith("DC/")) return "dammam";
-  if (raw.startsWith("RNFD/") || raw.startsWith("RC/") || raw.startsWith("RS/")) return "riyadh";
+  if (raw.startsWith("JNFD/") || raw.startsWith("JNFR/") || raw.startsWith("JC/") || raw.startsWith("JED")) return "jeddah";
+  if (raw.startsWith("DNFD/") || raw.startsWith("DNFR/") || raw.startsWith("DC/")) return "dammam";
+  if (raw.startsWith("RNFD/") || raw.startsWith("RNFR/") || raw.startsWith("RC/") || raw.startsWith("RS/")) return "riyadh";
   if (raw.startsWith("NFD/")) return "riyadh";
   return "";
 }
@@ -92,15 +94,19 @@ function branchKeyFromSeriesText(value = "", { plainNumeric = false } = {}) {
   return "";
 }
 
-export function kpiUploadSummaryBranchKey(voucherType = "", voucherNumber = "", reference = "") {
+export function kpiUploadSummaryBranchKey(voucherType = "", voucherNumber = "", reference = "", godown = "") {
   const fromType = normalizeEodCity(voucherType);
   if (fromType) return fromType;
   const fromNumber = branchKeyFromSeriesText(voucherNumber);
   if (fromNumber) return fromNumber;
   const refText = String(reference || "").trim();
   if (refText) {
-    return branchKeyFromSeriesText(reference, { plainNumeric: true }) || "other";
+    const fromRef = branchKeyFromSeriesText(reference, { plainNumeric: true });
+    if (fromRef) return fromRef;
+    return normalizeEodCity(godown) || "other";
   }
+  const fromGodown = normalizeEodCity(godown);
+  if (fromGodown) return fromGodown;
   if (branchKeyFromSeriesText(voucherNumber, { plainNumeric: true })) return "riyadh";
   return "other";
 }
@@ -168,6 +174,7 @@ function factBranchKey(fact) {
     factVoucherType(fact),
     fact?.voucher_number || fact?.vn || "",
     fact?.reference || fact?.ref || "",
+    fact?.godown || fact?.source_data?.godown || "",
   );
 }
 

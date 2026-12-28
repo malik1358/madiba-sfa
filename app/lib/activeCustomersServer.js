@@ -6,7 +6,7 @@ import { isMissingSchemaColumn } from "./performanceKpis.js";
 import { loadSalesmanTeamMembers } from "./salesmanTeamMomServer.js";
 import { getKsaDateString } from "./workdayActivity.js";
 
-const KPI_SUMMARY_ACTIVE_CUSTOMERS_SELECT = `${ACTIVE_CUSTOMERS_SELECT},category,item_code,item_name`;
+const KPI_SUMMARY_ACTIVE_CUSTOMERS_SELECT = `${ACTIVE_CUSTOMERS_SELECT},category,item_code,item_name,source_data`;
 
 const PAGE_SIZE = 1000;
 

@@ -940,16 +940,16 @@ function monthlyHistory(code, city = "DAMMAM", skip = "") {
 test("steady stock needs a sale in every month for more than 6 months", () => {
   const recent = sale("A004800", "2026-12-20", 10);
   const steady = buildSteadyStockAvailability([...monthlyHistory("A004800"), recent]);
-  assert.equal(steady.has("A004800|dammam"), true);
+  assert.equal(steady.has("A004800"), true);
 
   const gap = buildSteadyStockAvailability([...monthlyHistory("A004800", "DAMMAM", "2026-09-10"), recent]);
-  assert.equal(gap.has("A004800|dammam"), false);
+  assert.equal(gap.has("A004800"), false);
 
   const short = buildSteadyStockAvailability([...monthlyHistory("A004800").slice(2), recent]);
-  assert.equal(short.has("A004800|dammam"), false);
+  assert.equal(short.has("A004800"), false);
 
   const exactlySix = buildSteadyStockAvailability([sale("A004800", "2026-06-20", 10), ...monthlyHistory("A004800").slice(2), recent]);
-  assert.equal(exactlySix.has("A004800|dammam"), false);
+  assert.equal(exactlySix.has("A004800"), false);
 
   const window = resolveInterCitySalesWindow({ now: new Date("2026-12-28T12:00:00+03:00") });
   assert.equal(interCityAvailabilityHistoryStart(window), "2026-04-24");
@@ -1002,4 +1002,26 @@ test("destination peak uses the 2nd-highest week after more than 6 steady months
     interCitySecondPeakCandidateCodes(findInterCityStockImbalances(stockRows), buildPeakWeeklySalesByItemCity(saleRows)),
     ["A004801"],
   );
+});
+
+test("steady stock counts sales across all cities, so a new Jeddah destination can use the 2nd-highest week", () => {
+  const history = monthlyHistory("A005355", "RIYADH").map((row, index) => (
+    index < 3 ? { ...row, voucher_type: "SALES-NON FOOD DIVISION" } : row
+  ));
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-28",
+    now: new Date("2026-12-28T12:00:00+03:00"),
+    stockRows: [{ itemCode: "A005355", itemName: "Westpoint Window AC 18K COOL ONLY", unit: "PCS", cities: { riyadh: { qty: 289 }, dammam: { qty: 0 }, jeddah: { qty: 0 } } }],
+    saleRows: [
+      sale("A005355", "2026-12-01", 52, "JEDDAH"),
+      sale("A005355", "2026-12-15", 20, "JEDDAH"),
+      sale("A005355", "2026-12-20", 32, "RIYADH"),
+    ],
+    availabilitySaleRows: history,
+  });
+  const row = report.directions.riyadhToJeddah.rows[0];
+  assert.equal(row.usedSecondPeak, true);
+  assert.equal(row.peakWeeklyQty, 20);
+  assert.equal(row.highestPeakWeeklyQty, 52);
+  assert.equal(row.sourcePeakWeeklyQty, 32);
 });

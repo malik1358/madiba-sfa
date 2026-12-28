@@ -721,6 +721,10 @@ test("CBM per carton multiplies suggested cartons and totals per direction", () 
   assert.equal(unpriced.totalCbm, null);
   assert.equal(withCbm.directions.riyadhToDammam.totalCbm, 3.75);
   assert.equal(withCbm.summary.riyadhToDammamTotalCbm, 3.75);
+  // Each direction tab reads summary.<direction>TotalCbm beside its item count.
+  Object.entries(withCbm.directions).forEach(([key, direction]) => {
+    assert.equal(withCbm.summary[`${key}TotalCbm`], direction.totalCbm);
+  });
 });
 
 test("unsold min stays 5 cartons after master-unit conversion when source cover holds", () => {

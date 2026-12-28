@@ -19,6 +19,8 @@ export const INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS = 30;
 export const INTER_CITY_TRANSFER_SALES_MONTHS = 1;
 /** Minimum destination stock (cartons/units) when the destination has no sales in the sales window. */
 export const INTER_CITY_TRANSFER_UNSOLD_MIN_QTY = 5;
+/** Transfers out of Riyadh always leave at least this many master units at Riyadh. */
+export const INTER_CITY_TRANSFER_RIYADH_MIN_QTY = 5;
 export const INTER_CITY_TRANSFER_DIRECTIONS = {
   riyadhToDammam: { key: "riyadhToDammam", source: "riyadh", destination: "dammam", label: "Riyadh → Dammam" },
   dammamToRiyadh: { key: "dammamToRiyadh", source: "dammam", destination: "riyadh", label: "Dammam → Riyadh" },
@@ -515,6 +517,40 @@ export function isReportableInterCityTransferRow(row = {}) {
   return numeric >= INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS;
 }
 
+/**
+ * Riyadh transfers keep at least 5 master units at Riyadh. The 30-day reserve only
+ * protects a source with sales pace, so without this a no-pace item could empty Riyadh.
+ */
+export function applyRiyadhMinimumLeft(row = {}) {
+  if (row.sourceCity !== "riyadh" || !(Number(row.suggestedQty) > 0)) return row;
+  const source = Math.max(0, roundEodQty(row.sourceQty));
+  const maxSend = Math.max(0, roundEodQty(source - INTER_CITY_TRANSFER_RIYADH_MIN_QTY));
+  const before = Math.max(0, roundEodQty(row.suggestedQty));
+  if (before <= maxSend) return row;
+  const suggestedQty = maxSend;
+  const destination = Math.max(0, roundEodQty(row.destinationQty));
+  const remainingAtSource = roundEodQty(source - suggestedQty);
+  const sourceDaily = roundEodQty(Number(row.sourcePeakWeeklyQty || 0) / 7);
+  const destDaily = roundEodQty(Number(row.peakWeeklyQty || 0) / 7);
+  const afterAtDestination = roundEodQty(destination + suggestedQty);
+  const daysCoverAfterAtDestination = destDaily > 0
+    ? roundEodQty(afterAtDestination / destDaily)
+    : (afterAtDestination > 0 ? null : 0);
+  return {
+    ...row,
+    suggestedQty,
+    remainingAtSource,
+    afterAtDestination,
+    daysCoverAfter: daysCoverAfterAtDestination,
+    daysCoverAfterAtDestination,
+    daysCoverAfterAtSource: sourceDaily > 0 ? roundEodQty(remainingAtSource / sourceDaily) : null,
+    cappedBySource: false,
+    usedUnsoldMinimum: false,
+    cappedByRiyadhMinimum: suggestedQty > 0,
+    blockedByRiyadhMinimum: !(suggestedQty > 0),
+  };
+}
+
 export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new Map(), {
   filter = true,
   steadyStock = new Set(),
@@ -567,10 +603,15 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
       cappedBySourceReserve: suggestion.cappedBySourceReserve,
       blockedBySourceReserve: suggestion.blockedBySourceReserve,
       usedUnsoldMinimum: suggestion.usedUnsoldMinimum,
+    };
+  })
+    .map(applyRiyadhMinimumLeft)
+    .map((row) => ({
+      ...row,
       sourceLabel: interCityTransferCityLabel(row.sourceCity),
       destinationLabel: interCityTransferCityLabel(row.destinationCity),
-    };
-  }).filter((row) => !filter || isReportableInterCityTransferRow(row)).sort((a, b) => {
+    }))
+    .filter((row) => !filter || isReportableInterCityTransferRow(row)).sort((a, b) => {
     const qtyDiff = Number(b.suggestedQty || 0) - Number(a.suggestedQty || 0);
     if (qtyDiff) return qtyDiff;
     return String(a.itemCode).localeCompare(String(b.itemCode));
@@ -822,6 +863,10 @@ function finalizeInterCityDisplayRow(row = {}) {
   };
 }
 
+function finalizeWithRiyadhMinimum(row) {
+  return applyRiyadhMinimumLeft(finalizeInterCityDisplayRow(row));
+}
+
 function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
   return (rows || []).map((row) => {
     const master = lookupMasterUnitConv(masterUnits, row.itemCode);
@@ -887,7 +932,7 @@ function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
         usedSecondPeak: false,
       };
     }
-    return finalizeInterCityDisplayRow(next);
+    return finalizeWithRiyadhMinimum(next);
   }).filter(isReportableInterCityTransferRow);
 }
 
@@ -936,7 +981,7 @@ export function applyHighCbmSecondPeak(report, cbmPerCtnMap = {}) {
       if (cbmPerCtn == null) return row;
       const totalCbm = roundCbm(Number(row.suggestedQty || 0) * cbmPerCtn);
       if (!(totalCbm > INTER_CITY_TRANSFER_HIGH_CBM_LIMIT)) return row;
-      return finalizeInterCityDisplayRow({
+      return finalizeWithRiyadhMinimum({
         ...row,
         peakWeeklyQty: row.secondPeakWeeklyQty,
         peakWeekKey: row.secondPeakWeekKey || "",

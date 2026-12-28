@@ -1061,3 +1061,51 @@ test("rows above 10 CBM always use the 2nd-highest destination week", () => {
   assert.equal(rows.A005356.peakWeeklyQty, 52);
   assert.equal(out.directions.dammamToJeddah.rows.length, 0);
 });
+
+test("transfers out of Riyadh always leave at least 5 at Riyadh", () => {
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-28",
+    now: new Date("2026-12-28T12:00:00+03:00"),
+    stockRows: [
+      { itemCode: "A007001", itemName: "No Riyadh pace", unit: "CTN", cities: { riyadh: { qty: 12 }, dammam: { qty: 0 }, jeddah: { qty: 5 } } },
+      { itemCode: "A007002", itemName: "Riyadh holds only 5", unit: "CTN", cities: { riyadh: { qty: 5 }, dammam: { qty: 0 }, jeddah: { qty: 5 } } },
+      { itemCode: "A007003", itemName: "Jeddah need", unit: "CTN", cities: { riyadh: { qty: 8 }, dammam: { qty: 50 }, jeddah: { qty: 0 } } },
+    ],
+    saleRows: [
+      sale("A007001", "2026-12-15", 70, "DAMMAM"),
+      sale("A007002", "2026-12-15", 70, "DAMMAM"),
+      sale("A007003", "2026-12-15", 70, "JEDDAH"),
+      sale("A007003", "2026-12-15", 7, "DAMMAM"),
+    ],
+  });
+  const dammam = report.directions.riyadhToDammam.rows.find((row) => row.itemCode === "A007001");
+  assert.equal(dammam.suggestedQty, 7);
+  assert.equal(dammam.remainingAtSource, 5);
+  assert.equal(dammam.cappedByRiyadhMinimum, true);
+  assert.equal(report.directions.riyadhToDammam.rows.some((row) => row.itemCode === "A007002"), false);
+
+  const riyadhJeddah = report.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A007003");
+  assert.equal(riyadhJeddah.remainingAtSource >= 5 || !riyadhJeddah, true);
+  const split = allocateJeddahInboundFromRiyadhFirst(report);
+  const fromRiyadh = split.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A007003");
+  const fromDammam = split.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A007003");
+  assert.equal(fromRiyadh.suggestedQty, 3);
+  assert.equal(fromRiyadh.remainingAtSource, 5);
+  // Dammam keeps its own 30-day reserve (30), so it sends 20 of the 147 still needed.
+  assert.equal(fromRiyadh.targetCoverQty, 150);
+  assert.equal(fromDammam.suggestedQty, 20);
+});
+
+test("Riyadh minimum of 5 applies after carton conversion", () => {
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-28",
+    now: new Date("2026-12-28T12:00:00+03:00"),
+    stockRows: [{ itemCode: "A007004", itemName: "Pieces", unit: "PCS", cities: { riyadh: { qty: 40 }, dammam: { qty: 0 }, jeddah: { qty: 5 } } }],
+    saleRows: [sale("A007004", "2026-12-15", 70, "DAMMAM")],
+    masterUnits: { A007004: { masterUom: "CTN", baseUom: "PCS", conv: 5 } },
+  });
+  const row = report.directions.riyadhToDammam.rows[0];
+  assert.equal(row.sourceQty, 8);
+  assert.equal(row.suggestedQty, 3);
+  assert.equal(row.remainingAtSource, 5);
+});

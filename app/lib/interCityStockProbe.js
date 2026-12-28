@@ -3,6 +3,7 @@ import {
   INTER_CITY_TRANSFER_DIRECTION_KEYS,
   INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
   INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
+  applyRiyadhMinimumLeft,
   buildPeakWeeklySalesByItemCity,
   buildSteadyStockAvailability,
   resolveInterCityDestinationPeak,
@@ -263,7 +264,7 @@ function decorateAll(imbalanceRows = [], peakMap = new Map(), steadyStock = new 
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
     });
-    return {
+    return applyRiyadhMinimumLeft({
       ...row,
       peakWeeklyQty: suggestion.peakWeeklyQty,
       peakWeekKey: destPeak.peakWeekKey,
@@ -287,6 +288,6 @@ function decorateAll(imbalanceRows = [], peakMap = new Map(), steadyStock = new 
       cappedBySourceReserve: suggestion.cappedBySourceReserve,
       blockedBySourceReserve: suggestion.blockedBySourceReserve,
       usedUnsoldMinimum: suggestion.usedUnsoldMinimum,
-    };
+    });
   });
 }

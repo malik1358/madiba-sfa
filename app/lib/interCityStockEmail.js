@@ -244,6 +244,7 @@ function suggestedNote(row) {
   if (row?.cappedBySource) return "Capped by source stock";
   if (row?.remainderAfterRiyadh) return "Remainder after Riyadh";
   if (row?.usedUnsoldMinimum) return "Min 5 (not sold yet)";
+  if (row?.cappedByRiyadhMinimum) return "Capped: Riyadh keeps 5";
   return "";
 }
 

@@ -1,9 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import {
   appOnlyUserVersionKey,
+  appRolloutDeviceFromUserAgent,
+  appRolloutDeviceKey,
   evaluateAppOnlyWebBlock,
-  isAppOnlyRolloutRole,
+  isAppRolloutTrackedUser,
   isPasswordSessionToken,
+  parseAppRolloutDevice,
   parseUserApkVersion,
 } from "../../../lib/appOnlyAccess.js";
 import { loadAppOnlyPolicy } from "../../../lib/appOnlyAccessServer.js";
@@ -47,18 +50,28 @@ export async function POST(request) {
     if (profileError) throw profileError;
     const role = profile?.role || "";
 
-    if (!isAppOnlyRolloutRole(role) || !passwordSession) {
+    if (!isAppRolloutTrackedUser(user.id, role) || !passwordSession) {
       return Response.json({ success: true, blocked: false, applies: false });
     }
 
     const versionKey = appOnlyUserVersionKey(user.id);
-    const { data: versionRow, error: versionError } = await admin
+    const deviceKey = appRolloutDeviceKey(user.id);
+    const { data: settingRows, error: versionError } = await admin
       .from("system_settings")
-      .select("setting_value")
-      .eq("setting_key", versionKey)
-      .maybeSingle();
+      .select("setting_key, setting_value")
+      .in("setting_key", [versionKey, deviceKey]);
     if (versionError) throw versionError;
-    let installed = parseUserApkVersion(versionRow?.setting_value);
+    const settingValue = (key) => (settingRows || []).find((row) => row.setting_key === key)?.setting_value;
+    let installed = parseUserApkVersion(settingValue(versionKey));
+
+    const device = platform === "android" ? "android" : appRolloutDeviceFromUserAgent(request.headers.get("user-agent"));
+    if (device && device !== parseAppRolloutDevice(settingValue(deviceKey))) {
+      // Device type only feeds the rollout report, so a failed save is ignored.
+      await admin.from("system_settings").upsert({
+        setting_key: deviceKey,
+        setting_value: JSON.stringify({ device, recordedAt: new Date().toISOString() }),
+      }, { onConflict: "setting_key" });
+    }
 
     if (platform === "android") {
       const reported = parseUserApkVersion({ versionCode: body?.versionCode, versionName: body?.versionName });

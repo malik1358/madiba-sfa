@@ -278,6 +278,7 @@ Times below are the intent written in the workflow comments. GitHub cron is UTC.
 | `daily-receipt-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu. Saturday also sends Thursday | `/api/cron/daily-receipt-email` |
 | `matched-receipt-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu. Saturday also sends Thursday. `maxDuration` 300s; workflow curl `--max-time` 360 | `/api/cron/matched-receipt-email` |
 | `receipts-not-in-tally-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu | `/api/cron/receipts-not-in-tally-email` |
+| `app-rollout-email.yml` | `0 17 * * 0-4,6` | 20:00 KSA Sat–Thu until every field user is on the app. Optional `APP_ROLLOUT_EMAIL_TO` | `/api/cron/app-rollout-email` |
 | `customer-gps-change-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu. Saturday sends Thursday and Friday | `/api/cron/customer-gps-change-email` |
 | `missing-catalogue-photos-email.yml` | `30 5 * * 0-4,6` | 08:30 KSA Sat–Thu. Default To `malik@pinasz.com` and `swami@pinasz.com`. Default CC `jigar.wadiya@noorshukran.com`. Optional `MISSING_CATALOGUE_PHOTOS_EMAIL_TO` / `MISSING_CATALOGUE_PHOTOS_EMAIL_CC`. | `/api/cron/missing-catalogue-photos-email` |
 | `missing-catalogue-packing-email.yml` | `35 5 * * 0-4,6` | 08:35 KSA Sat–Thu. Priced catalogue items with empty Packing (sheet AM / stock-take). Default To `malik@pinasz.com`. Optional `MISSING_CATALOGUE_PACKING_EMAIL_TO`. Optional URL secret `MISSING_CATALOGUE_PACKING_EMAIL_URL`. | `/api/cron/missing-catalogue-packing-email` |

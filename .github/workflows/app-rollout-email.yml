@@ -1,0 +1,41 @@
+name: App Rollout Email
+
+on:
+  schedule:
+    # 17:00 UTC = 20:00 KSA, Saturday–Thursday. Stops sending once every field user is on the app.
+    - cron: "0 17 * * 0-4,6"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Test resend without claiming the daily marker (true/false)"
+        required: false
+        default: "false"
+      to:
+        description: "Optional test To override (comma-separated). Leaves the daily marker untouched."
+        required: false
+        default: ""
+
+permissions: {}
+concurrency:
+  group: app-rollout-email
+  cancel-in-progress: false
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send daily app rollout report
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          INPUT_FORCE: ${{ github.event.inputs.force }}
+          INPUT_TO: ${{ github.event.inputs.to }}
+        run: |
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 180 \
+            -X POST "https://madiba-sfa.vercel.app/api/cron/app-rollout-email" \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data "$(jq -n --arg force "${INPUT_FORCE:-false}" --arg to "${INPUT_TO:-}" '{force: $force, to: $to}')"

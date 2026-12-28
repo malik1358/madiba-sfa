@@ -95,7 +95,7 @@ async function loadCitySalesForItems(admin, { fromDate, toDate }, itemCodes = []
   return rows;
 }
 
-/** Older city sales used only to judge whether the destination had steady stock. */
+/** Older sales from every city, used only to judge whether an item had steady stock. */
 async function loadAvailabilitySales(admin, window, stockRows, saleRows, onlyCodes = null) {
   const imbalances = findInterCityStockImbalances(stockRows);
   let candidates = interCitySecondPeakCandidateCodes(imbalances, buildPeakWeeklySalesByItemCity(saleRows));

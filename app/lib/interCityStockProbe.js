@@ -158,7 +158,7 @@ export function buildInterCityItemProbe({
     const riyadhToDammamSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: dammamQty,
-      peakWeeklyQty: resolveInterCityDestinationPeak(peakDammam, steadyStock.has(`${itemCode}|dammam`)).peakWeeklyQty,
+      peakWeeklyQty: resolveInterCityDestinationPeak(peakDammam, steadyStock.has(itemCode)).peakWeeklyQty,
       sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -167,7 +167,7 @@ export function buildInterCityItemProbe({
     const riyadhToJeddahSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: jeddahQty,
-      peakWeeklyQty: resolveInterCityDestinationPeak(peakJeddah, steadyStock.has(`${itemCode}|jeddah`)).peakWeeklyQty,
+      peakWeeklyQty: resolveInterCityDestinationPeak(peakJeddah, steadyStock.has(itemCode)).peakWeeklyQty,
       sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -187,7 +187,7 @@ export function buildInterCityItemProbe({
         jeddahQty,
         unit: String(stockRow?.unit || "").trim(),
       },
-      steadyStockCities: ["riyadh", "dammam", "jeddah"].filter((city) => steadyStock.has(`${itemCode}|${city}`)),
+      steadyStock: steadyStock.has(itemCode),
       salesWindow: {
         dammamPeakWeeklyQty: peakDammam.peakWeeklyQty,
         dammamPeakWeekKey: peakDammam.peakWeekKey || "",
@@ -254,7 +254,7 @@ function decorateAll(imbalanceRows = [], peakMap = new Map(), steadyStock = new 
     const sourcePeakKey = sourcePeakCity ? `${row.itemCode}|${sourcePeakCity}` : "";
     const sourcePeak = (sourcePeakKey && peakMap.get(sourcePeakKey))
       || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
-    const destPeak = resolveInterCityDestinationPeak(peak, Boolean(peakKey) && steadyStock.has(peakKey));
+    const destPeak = resolveInterCityDestinationPeak(peak, Boolean(peakKey) && steadyStock.has(row.itemCode));
     const suggestion = suggestTransferQty({
       sourceQty: row.sourceQty,
       destinationQty: row.destinationQty,

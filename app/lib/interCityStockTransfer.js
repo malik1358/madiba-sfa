@@ -9,7 +9,7 @@ export const INTER_CITY_TRANSFER_CITIES = ["riyadh", "dammam", "jeddah"];
 export const INTER_CITY_TRANSFER_COVER_DAYS = 15;
 /** Lookback for peak weekly sales (5 weeks). */
 export const INTER_CITY_TRANSFER_SALES_DAYS = 35;
-/** Destination items continuously available for more than this many months use the 2nd-highest week. */
+/** Items continuously available across all cities for more than this many months use the 2nd-highest week. */
 export const INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS = 6;
 /** Keep at least this many days of source-city sales stock before transferring. */
 export const INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS = 30;
@@ -361,11 +361,12 @@ export function interCitySecondPeakCandidateCodes(imbalances = {}, peakMap = new
 }
 
 /**
- * EOD stock keeps only the latest snapshot, so availability is read from sales.
- * An item is steadily available in a city when, counting back from its latest
- * sale there, each of the previous 6 months has a sale and a sale also falls in
- * the month before that. A month without sales counts as a stock-out.
- * @returns {Set<string>} `${itemCode}|${city}` keys
+ * EOD stock keeps only the latest snapshot, so availability is read from sales
+ * across all cities together, including vouchers that name no city. An item is
+ * steadily available when, counting back from its latest sale, each of the
+ * previous 6 months has a sale and a sale also falls in the month before that.
+ * A month without sales counts as a stock-out.
+ * @returns {Set<string>} item codes
  */
 export function buildSteadyStockAvailability(saleRows = [], {
   months = INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS,
@@ -374,11 +375,10 @@ export function buildSteadyStockAvailability(saleRows = [], {
   (saleRows || []).forEach((row) => {
     if (!isInterCitySaleLine(row)) return;
     const itemCode = normalizeInterCityItemCode(row?.item_code || row?.itemCode);
-    const city = salesCityFromVoucherType(row?.voucher_type || row?.voucherType);
-    if (!itemCode || !INTER_CITY_TRANSFER_CITIES.includes(city)) return;
+    if (!itemCode) return;
     const date = String(row?.transaction_date || "").trim().slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    const key = `${itemCode}|${city}`;
+    const key = itemCode;
     if (!datesByKey.has(key)) datesByKey.set(key, new Set());
     datesByKey.get(key).add(date);
   });
@@ -399,7 +399,7 @@ export function buildSteadyStockAvailability(saleRows = [], {
   return steady;
 }
 
-/** Destination peak: 2nd-highest week when the destination had steady stock for over 6 months. */
+/** Destination peak: 2nd-highest week when the item had steady stock for over 6 months. */
 export function resolveInterCityDestinationPeak(peak = {}, steadyStock = false) {
   const highest = {
     peakWeeklyQty: peak.peakWeeklyQty || 0,
@@ -523,7 +523,7 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
     const sourcePeakCity = row.sourceCity === "store" ? "" : row.sourceCity;
     const peakKey = peakCity ? `${row.itemCode}|${peakCity}` : "";
     const peak = (peakKey && peakMap.get(peakKey)) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
-    const destPeak = resolveInterCityDestinationPeak(peak, Boolean(peakKey) && steadyStock.has(peakKey));
+    const destPeak = resolveInterCityDestinationPeak(peak, Boolean(peakKey) && steadyStock.has(row.itemCode));
     const sourcePeakKey = sourcePeakCity ? `${row.itemCode}|${sourcePeakCity}` : "";
     const sourcePeak = (sourcePeakKey && peakMap.get(sourcePeakKey))
       || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };

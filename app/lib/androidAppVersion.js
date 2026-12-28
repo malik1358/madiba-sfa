@@ -1,11 +1,12 @@
 import {
+  LATEST_ANDROID_APK_DOWNLOAD_URL,
   isAndroidApkBlocked,
   isAndroidApkVersionOutdated,
   parseAndroidApkMinVersionConfig,
 } from "./androidAppVersionPolicy.js";
 import { isNativeAndroidPlatform } from "./nativeFieldTracking.js";
 
-export const DEFAULT_ANDROID_APK_DOWNLOAD_URL = "https://drive.google.com/drive/folders/1JAFT_puHz2XapwSZbtcXCzyaVFZSCDJ1?usp=sharing";
+export const DEFAULT_ANDROID_APK_DOWNLOAD_URL = LATEST_ANDROID_APK_DOWNLOAD_URL;
 const MIN_REQUIRED_ANDROID_APK_VERSION_CODE = 60;
 const NATIVE_GPS_REQUIRED_LABEL = "1.0.60+";
 const NATIVE_GPS_MESSAGE_EN = "This MADIBA SFA version is outdated. Tap Download latest APK below to install the updated version (with 15-minute background GPS), then tap Check again.";

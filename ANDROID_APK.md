@@ -15,7 +15,7 @@ Use GitHub Actions â€” builds in the cloud on Googleâ€™s servers. No A
 3. When the job finishes, download artifact **madiba-sfa-release-apk**
 4. Unzip â†’ share `app-release.apk` with salesmen (same release signing key as Google Play internal testing)
 
-The workflow also runs automatically when `android/` or Capacitor config changes on `main`.
+The workflow also runs automatically when `android/` or Capacitor config changes on `main`. Each signed build on `main` is also published as a GitHub release, and https://madiba-sfa.vercel.app/apk always downloads the latest one.
 
 ### After installing the APK (required once per phone)
 

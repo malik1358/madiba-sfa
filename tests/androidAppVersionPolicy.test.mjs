@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import nextConfig from "../next.config.mjs";
 import {
+  isAndroidApkUpdateAvailable,
+  isOutdatedNativeGpsDiag,
+  LATEST_ANDROID_APK_DOWNLOAD_URL,
   isAndroidApkBlocked,
   isAndroidApkVersionOutdated,
   parseAndroidApkMinVersionConfig,
@@ -63,4 +67,27 @@ test("isAndroidApkBlocked blocks APKs missing NativeGpsTracker regardless of ver
     isAndroidApkBlocked({ currentVersionCode: 21, minVersionCode: 22, hasNativeGpsTracker: true }),
     true,
   );
+});
+
+test("isAndroidApkUpdateAvailable flags native GPS APKs without exact alarms", () => {
+  const old = [{ name: "NativeGpsTracker", methods: [{ name: "start" }, { name: "getStatus" }] }];
+  const current = [{ name: "NativeGpsTracker", methods: [{ name: "start" }, { name: "openExactAlarmSettings" }] }];
+  assert.equal(isAndroidApkUpdateAvailable(old), true);
+  assert.equal(isAndroidApkUpdateAvailable(current), false);
+  assert.equal(isAndroidApkUpdateAvailable([{ name: "App", methods: [{ name: "getInfo" }] }]), false);
+  assert.equal(isAndroidApkUpdateAvailable(undefined), false);
+});
+
+test("isOutdatedNativeGpsDiag detects diags from older native APKs", () => {
+  assert.equal(isOutdatedNativeGpsDiag('{"step":"plugin_started","status":{"running":true}}'), true);
+  assert.equal(isOutdatedNativeGpsDiag({ step: "plugin_started", status: { running: true, exactAlarmAllowed: false } }), false);
+  assert.equal(isOutdatedNativeGpsDiag({ step: "plugin_started", status: null }), false);
+  assert.equal(isOutdatedNativeGpsDiag({ step: "token_issued" }), false);
+  assert.equal(isOutdatedNativeGpsDiag("not json"), false);
+});
+
+test("/apk redirects to the latest APK download", async () => {
+  const redirects = await nextConfig.redirects();
+  const apk = redirects.find((item) => item.source === "/apk");
+  assert.equal(apk?.destination, LATEST_ANDROID_APK_DOWNLOAD_URL);
 });

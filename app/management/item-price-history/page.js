@@ -28,12 +28,8 @@ const TEXT = {
   syncPrices: { en: "Sync prices now", ar: "مزامنة الأسعار الآن" },
   syncingPrices: { en: "Syncing prices...", ar: "جاري مزامنة الأسعار..." },
   syncHint: {
-    en: "Runs the same catalog refresh as the GitHub Price Sync action (every 8 hours). Optional: attach Final Costing CSV so Jeddah retail (column CL) updates even if Apps Script is stale.",
-    ar: "يشغّل نفس تحديث الكتالوج الذي تنفذه مهمة GitHub Price Sync (كل 8 ساعات). اختياري: أرفق CSV لصفحة Final Costing لتحديث تجزئة جدة (عمود CL) حتى لو كان Apps Script قديماً.",
-  },
-  syncCsv: {
-    en: "Final Costing CSV (optional)",
-    ar: "CSV لـ Final Costing (اختياري)",
+    en: "Runs the same catalog refresh as the GitHub Price Sync action (every 8 hours).",
+    ar: "يشغّل نفس تحديث الكتالوج الذي تنفذه مهمة GitHub Price Sync (كل 8 ساعات).",
   },
   syncSuccess: {
     en: "Price catalog synced.",
@@ -98,8 +94,6 @@ export default function ItemPriceHistoryPage() {
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [costingSheetCsv, setCostingSheetCsv] = useState("");
-  const [costingSheetName, setCostingSheetName] = useState("");
   const [canSyncPrices, setCanSyncPrices] = useState(false);
   const [error, setError] = useState("");
   const [accessDenied, setAccessDenied] = useState(false);
@@ -251,18 +245,6 @@ export default function ItemPriceHistoryPage() {
     await loadHistory(needle, region);
   }
 
-  async function onCostingSheetSelected(event) {
-    const file = event.target.files?.[0];
-    if (!file) {
-      setCostingSheetCsv("");
-      setCostingSheetName("");
-      return;
-    }
-    const text = await file.text();
-    setCostingSheetCsv(text);
-    setCostingSheetName(file.name || "Final Costing.csv");
-  }
-
   async function syncPricesNow() {
     const supabase = getSupabaseClient();
     if (!supabase || !canSyncPrices || syncing) return;
@@ -275,9 +257,6 @@ export default function ItemPriceHistoryPage() {
         throw new Error("Please login again.");
       }
 
-      const body = {};
-      if (costingSheetCsv.trim()) body.costingSheetCsv = costingSheetCsv;
-
       const { response, payload } = await fetchJsonWithTimeout(
         "/api/admin/price-sync",
         {
@@ -286,7 +265,7 @@ export default function ItemPriceHistoryPage() {
             Authorization: `Bearer ${session.access_token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(body),
+          body: JSON.stringify({}),
         },
         130000,
       );
@@ -359,20 +338,8 @@ export default function ItemPriceHistoryPage() {
         ) : (
           <>
             {canSyncPrices ? (
-              <section className="moduleCard moduleFilterRow" style={{ alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-                <p className="moduleHint" style={{ flex: "1 1 220px", margin: 0 }}>{t("syncHint")}</p>
-                <label style={{ display: "grid", gap: 4 }}>
-                  <span className="moduleHint" style={{ margin: 0 }}>{t("syncCsv")}</span>
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    onChange={onCostingSheetSelected}
-                    disabled={syncing || loading}
-                  />
-                  {costingSheetName ? (
-                    <span className="moduleHint" style={{ margin: 0 }}>{costingSheetName}</span>
-                  ) : null}
-                </label>
+              <section className="moduleCard moduleFilterRow" style={{ alignItems: "center" }}>
+                <p className="moduleHint" style={{ flex: 1, margin: 0 }}>{t("syncHint")}</p>
                 <button
                   type="button"
                   className="modulePrimaryButton"

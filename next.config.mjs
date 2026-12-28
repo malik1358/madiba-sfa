@@ -1,5 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    // Keep in sync with LATEST_ANDROID_APK_DOWNLOAD_URL in app/lib/androidAppVersionPolicy.js.
+    return [
+      {
+        source: "/apk",
+        destination: "https://github.com/malik1358/madiba-sfa/releases/latest/download/MADIBA-SFA.apk",
+        permanent: false,
+      },
+    ];
+  },
   env: {
     NEXT_PUBLIC_BUILD_TIME: process.env.NEXT_PUBLIC_BUILD_TIME || new Date().toISOString(),
   },

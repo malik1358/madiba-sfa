@@ -1,6 +1,9 @@
 import { getFcmConfigurationStatus, sendPushToUser } from "./fcm.js";
 import { shouldRequireTransactionGps } from "./moduleAccess.js";
-import { DEFAULT_ANDROID_APK_DOWNLOAD_URL } from "./androidAppVersion.js";
+import {
+  isOutdatedNativeGpsDiag,
+  SHORT_ANDROID_APK_DOWNLOAD_URL,
+} from "./androidAppVersionPolicy.js";
 import { getKsaDateString, ksaDayBounds } from "./workdayActivity.js";
 
 export const APK_UPDATE_REMINDER_PUSH_TYPE = "apk_update_reminder";
@@ -37,9 +40,9 @@ export function buildApkUpdateReminderReferenceKey(userId, now = new Date()) {
 
 export function getApkUpdateReminderMessage({
   preferredLanguage = "en",
-  downloadUrl = DEFAULT_ANDROID_APK_DOWNLOAD_URL,
+  downloadUrl = SHORT_ANDROID_APK_DOWNLOAD_URL,
 } = {}) {
-  const url = String(downloadUrl || DEFAULT_ANDROID_APK_DOWNLOAD_URL).trim();
+  const url = String(downloadUrl || SHORT_ANDROID_APK_DOWNLOAD_URL).trim();
   if (String(preferredLanguage || "").toLowerCase().startsWith("ar")) {
     return {
       title: "تحديث تطبيق MADIBA SFA",
@@ -130,6 +133,21 @@ export async function runApkUpdateReminderPushCycle(
   if (pingsError) throw pingsError;
 
   const updatedUserIds = new Set((nativePings || []).map((row) => row.user_id).filter(Boolean));
+
+  // Users already pinging from an older native APK get one reminder a day.
+  const outdatedNativeUserIds = new Set();
+  if (updatedUserIds.size) {
+    const { data: diagRows, error: diagError } = await admin
+      .from("system_settings")
+      .select("setting_key, setting_value")
+      .in("setting_key", [...updatedUserIds].map((id) => `native_gps_diag:${id}`));
+    if (diagError) throw diagError;
+    for (const row of diagRows || []) {
+      if (isOutdatedNativeGpsDiag(row.setting_value)) {
+        outdatedNativeUserIds.add(String(row.setting_key).replace("native_gps_diag:", ""));
+      }
+    }
+  }
   const targetUsers = (profiles || []).filter(
     (profile) => profile?.id && shouldRequireTransactionGps(profile.role),
   );
@@ -143,12 +161,15 @@ export async function runApkUpdateReminderPushCycle(
   for (const user of targetUsers) {
     checked += 1;
 
-    if (updatedUserIds.has(user.id)) {
+    const onNativeApk = updatedUserIds.has(user.id);
+    if (onNativeApk && !outdatedNativeUserIds.has(user.id)) {
       skippedUpdated += 1;
       continue;
     }
 
-    const referenceKey = buildApkUpdateReminderReferenceKey(user.id, now);
+    const referenceKey = onNativeApk
+      ? `${APK_UPDATE_REMINDER_PUSH_TYPE}:${user.id}:${ksa.date}:daily`
+      : buildApkUpdateReminderReferenceKey(user.id, now);
     if (!force && (await hasSentPushReference(admin, referenceKey))) {
       skippedAlreadySent += 1;
       continue;
@@ -156,7 +177,7 @@ export async function runApkUpdateReminderPushCycle(
 
     const { title, body } = getApkUpdateReminderMessage({
       preferredLanguage: user.preferred_language,
-      downloadUrl: DEFAULT_ANDROID_APK_DOWNLOAD_URL,
+      downloadUrl: SHORT_ANDROID_APK_DOWNLOAD_URL,
     });
 
     const result = await sendPushToUser(admin, user.id, {
@@ -164,7 +185,7 @@ export async function runApkUpdateReminderPushCycle(
       body,
       data: {
         type: APK_UPDATE_REMINDER_PUSH_TYPE,
-        url: DEFAULT_ANDROID_APK_DOWNLOAD_URL,
+        url: SHORT_ANDROID_APK_DOWNLOAD_URL,
       },
     });
 

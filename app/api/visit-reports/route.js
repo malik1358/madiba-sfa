@@ -10,7 +10,7 @@ import {
   findOutstandingForCustomer,
 } from "../../lib/outstanding.js";
 import { queueTransactionBossAlerts } from "../../lib/transactionBossAlerts.js";
-import { validateNextVisitDate } from "../../lib/nextVisitDate.js";
+import { resolveMinNextVisitDateKey, validateNextVisitDate } from "../../lib/nextVisitDate.js";
 import { slimVisitStockChecks } from "../../lib/visitReportSave.js";
 import { promoteEntryGpsToCustomerIfMissing } from "../../lib/customerGpsHistory.js";
 import { isProspectCustomerCode } from "../../lib/customerCode.js";
@@ -262,7 +262,10 @@ export async function POST(request) {
     const visibleCustomer = await ensureCustomerVisible(admin, customerCode, scope);
     const storedCustomerCode = normalizeCode(visibleCustomer.customer_code || customerCode);
 
-    const nextVisitAt = validateNextVisitDate(body?.nextVisitAt, { required: true });
+    const nextVisitAt = validateNextVisitDate(body?.nextVisitAt, {
+      required: true,
+      todayKey: resolveMinNextVisitDateKey(body?.capturedAt),
+    });
 
     const stockChecks = slimVisitStockChecks(body?.stockChecks);
     const value = {

@@ -18,6 +18,10 @@ const TEXT = {
     en: "Your MADIBA app is up to date, so website access is closed for your account. Open the MADIBA app on your phone to continue.",
     ar: "تطبيق MADIBA لديك محدّث، لذلك تم إيقاف الدخول من الموقع لحسابك. افتح تطبيق MADIBA على هاتفك للمتابعة.",
   },
+  forcedMessage: {
+    en: "Website access is closed for your account. Open the MADIBA app on your phone to continue.",
+    ar: "تم إيقاف الدخول من الموقع لحسابك. افتح تطبيق MADIBA على هاتفك للمتابعة.",
+  },
   download: { en: "Download the app", ar: "تنزيل التطبيق" },
   back: { en: "Back to sign in", ar: "العودة لتسجيل الدخول" },
 };
@@ -50,7 +54,7 @@ export default function AppOnlyAccessGate() {
   const pathname = usePathname();
   const { language, dir } = useAppLanguage();
   const t = translate(language, TEXT);
-  const [blocked, setBlocked] = useState(false);
+  const [blockedReason, setBlockedReason] = useState("");
   const skip = isPublicCustomerOrderPath(pathname) || pathname === "/privacy";
 
   useEffect(() => {
@@ -107,7 +111,7 @@ export default function AppOnlyAccessGate() {
         }
 
         if (payload.blocked) {
-          setBlocked(true);
+          setBlockedReason(String(payload.reason || "app_up_to_date"));
           clearAuthSessionCache();
           await supabase.auth.signOut({ scope: "local" }).catch(() => {});
         }
@@ -143,7 +147,7 @@ export default function AppOnlyAccessGate() {
     };
   }, [skip]);
 
-  if (!blocked) return null;
+  if (!blockedReason) return null;
 
   return (
     <div
@@ -164,7 +168,7 @@ export default function AppOnlyAccessGate() {
     >
       <section className="moduleSection" style={{ maxWidth: 420, width: "100%" }}>
         <h2 style={{ marginTop: 0 }}>{t("title")}</h2>
-        <p className="moduleHint">{t("message")}</p>
+        <p className="moduleHint">{t(blockedReason === "user_forced" ? "forcedMessage" : "message")}</p>
         <div className="moduleActionRow">
           <a className="modulePrimaryButton" href={LATEST_ANDROID_APK_DOWNLOAD_URL} target="_blank" rel="noreferrer">
             {t("download")}

@@ -4,9 +4,12 @@ import {
   applyCbmToInterCityReport,
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
+  buildPeakWeeklySalesByItemCity,
   convertInterCityStockRowsToMaster,
   findInterCityStockImbalances,
   INTER_CITY_TRANSFER_DIRECTION_KEYS,
+  interCityAvailabilityHistoryStart,
+  interCitySecondPeakCandidateCodes,
   mergeItemCategoryMaps,
   categoryByItemCodeFromMaster,
   categoryByItemCodeFromSales,
@@ -88,6 +91,36 @@ async function loadCitySalesForItems(admin, { fromDate, toDate }, itemCodes = []
         .order("transaction_date", { ascending: true }),
     );
     rows.push(...page);
+  }
+  return rows;
+}
+
+/** Older city sales used only to judge whether the destination had steady stock. */
+async function loadAvailabilitySales(admin, window, stockRows, saleRows, onlyCodes = null) {
+  const imbalances = findInterCityStockImbalances(stockRows);
+  let candidates = interCitySecondPeakCandidateCodes(imbalances, buildPeakWeeklySalesByItemCity(saleRows));
+  if (onlyCodes) {
+    const allowed = new Set(onlyCodes.map(normalizeInterCityItemCode));
+    candidates = candidates.filter((code) => allowed.has(code));
+  }
+  const codes = queryItemCodes(candidates);
+  if (!codes.length) return [];
+  const fromDate = interCityAvailabilityHistoryStart(window);
+  const rows = [];
+  const chunks = chunkList(codes, 50);
+  for (const batch of chunkList(chunks, 4)) {
+    const pages = await Promise.all(batch.map((chunk) => fetchPagedRows(
+      admin,
+      "active_sales",
+      "id,item_code,quantity,sales_amount,transaction_date,voucher_type",
+      (query) => query
+        .in("item_code", chunk)
+        .gte("transaction_date", fromDate)
+        .lt("transaction_date", window.fromDate)
+        .gt("quantity", 0)
+        .order("id", { ascending: true }),
+    )));
+    pages.forEach((page) => rows.push(...page));
   }
   return rows;
 }
@@ -189,9 +222,11 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
     categoryByItemCodeFromSales(saleRows),
     categoryByItemCodeFromMaster(masterCategoryRows),
   );
+  const availabilitySaleRows = await loadAvailabilitySales(admin, window, stockRows, saleRows);
   const report = buildInterCityStockTransferReport({
     stockRows,
     saleRows,
+    availabilitySaleRows,
     categoryByCode,
     now,
     stockDate: dataset?.stockDate || "",
@@ -242,9 +277,11 @@ export async function probeInterCityStockItems(admin, {
     categoryByItemCodeFromSales(saleRows),
     categoryByItemCodeFromMaster(masterCategoryRows),
   );
+  const availabilitySaleRows = await loadAvailabilitySales(admin, window, stockRows, saleRows, wanted);
   const report = buildInterCityStockTransferReport({
     stockRows,
     saleRows,
+    availabilitySaleRows,
     categoryByCode,
     now,
     stockDate: dataset?.stockDate || "",
@@ -270,6 +307,7 @@ export async function probeInterCityStockItems(admin, {
       codes: wanted,
       stockRows,
       saleRows,
+      availabilitySaleRows,
       report: decoratedReport,
       categoryByCode,
     }),

@@ -4,6 +4,8 @@ import {
   INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
   INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
   buildPeakWeeklySalesByItemCity,
+  buildSteadyStockAvailability,
+  resolveInterCityDestinationPeak,
   findInterCityStockImbalances,
   interCityJeddahQty,
   interCityRiyadhRegionQty,
@@ -44,6 +46,8 @@ function compactTransferRow(row) {
     sourceQty: row.sourceQty,
     destinationQty: row.destinationQty,
     peakWeeklyQty: row.peakWeeklyQty,
+    usedSecondPeak: Boolean(row.usedSecondPeak),
+    highestPeakWeeklyQty: row.highestPeakWeeklyQty ?? row.peakWeeklyQty,
     sourcePeakWeeklyQty: row.sourcePeakWeeklyQty,
     targetCoverQty: row.targetCoverQty,
     suggestedQty: row.suggestedQty,
@@ -95,6 +99,7 @@ export function buildInterCityItemProbe({
   codes = [],
   stockRows = [],
   saleRows = [],
+  availabilitySaleRows = [],
   report = null,
   categoryByCode = null,
 } = {}) {
@@ -109,10 +114,13 @@ export function buildInterCityItemProbe({
   });
 
   const peaks = buildPeakWeeklySalesByItemCity(saleRows || []);
+  const steadyStock = availabilitySaleRows?.length
+    ? buildSteadyStockAvailability([...availabilitySaleRows, ...(saleRows || [])])
+    : new Set();
   const imbalances = findInterCityStockImbalances(stockRows, { categoryByCode });
   // decorateInterCityTransferRows drops non-reportable rows; keep raw suggestions for diagnostics.
   const rawDecorated = Object.fromEntries(
-    INTER_CITY_TRANSFER_DIRECTION_KEYS.map((key) => [key, decorateAll(imbalances[key] || [], peaks)]),
+    INTER_CITY_TRANSFER_DIRECTION_KEYS.map((key) => [key, decorateAll(imbalances[key] || [], peaks, steadyStock)]),
   );
 
   return wanted.map((itemCode) => {
@@ -150,7 +158,7 @@ export function buildInterCityItemProbe({
     const riyadhToDammamSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: dammamQty,
-      peakWeeklyQty: peakDammam.peakWeeklyQty,
+      peakWeeklyQty: resolveInterCityDestinationPeak(peakDammam, steadyStock.has(`${itemCode}|dammam`)).peakWeeklyQty,
       sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -159,7 +167,7 @@ export function buildInterCityItemProbe({
     const riyadhToJeddahSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: jeddahQty,
-      peakWeeklyQty: peakJeddah.peakWeeklyQty,
+      peakWeeklyQty: resolveInterCityDestinationPeak(peakJeddah, steadyStock.has(`${itemCode}|jeddah`)).peakWeeklyQty,
       sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -179,6 +187,7 @@ export function buildInterCityItemProbe({
         jeddahQty,
         unit: String(stockRow?.unit || "").trim(),
       },
+      steadyStockCities: ["riyadh", "dammam", "jeddah"].filter((city) => steadyStock.has(`${itemCode}|${city}`)),
       salesWindow: {
         dammamPeakWeeklyQty: peakDammam.peakWeeklyQty,
         dammamPeakWeekKey: peakDammam.peakWeekKey || "",
@@ -236,7 +245,7 @@ export function buildInterCityItemProbe({
 }
 
 /** Like decorateInterCityTransferRows but keeps blocked/zero rows for diagnostics. */
-function decorateAll(imbalanceRows = [], peakMap = new Map()) {
+function decorateAll(imbalanceRows = [], peakMap = new Map(), steadyStock = new Set()) {
   return (imbalanceRows || []).map((row) => {
     const peakCity = row.destinationCity === "store" ? "" : row.destinationCity;
     const sourcePeakCity = row.sourceCity === "store" ? "" : row.sourceCity;
@@ -245,10 +254,11 @@ function decorateAll(imbalanceRows = [], peakMap = new Map()) {
     const sourcePeakKey = sourcePeakCity ? `${row.itemCode}|${sourcePeakCity}` : "";
     const sourcePeak = (sourcePeakKey && peakMap.get(sourcePeakKey))
       || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
+    const destPeak = resolveInterCityDestinationPeak(peak, Boolean(peakKey) && steadyStock.has(peakKey));
     const suggestion = suggestTransferQty({
       sourceQty: row.sourceQty,
       destinationQty: row.destinationQty,
-      peakWeeklyQty: peak.peakWeeklyQty,
+      peakWeeklyQty: destPeak.peakWeeklyQty,
       sourcePeakWeeklyQty: sourcePeak.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -256,7 +266,9 @@ function decorateAll(imbalanceRows = [], peakMap = new Map()) {
     return {
       ...row,
       peakWeeklyQty: suggestion.peakWeeklyQty,
-      peakWeekKey: peak.peakWeekKey || "",
+      peakWeekKey: destPeak.peakWeekKey,
+      usedSecondPeak: destPeak.usedSecondPeak,
+      highestPeakWeeklyQty: peak.peakWeeklyQty || 0,
       sourcePeakWeeklyQty: suggestion.sourcePeakWeeklyQty,
       sourceReserveDays: suggestion.sourceReserveDays,
       sourceMonthReserveQty: suggestion.sourceMonthReserveQty,

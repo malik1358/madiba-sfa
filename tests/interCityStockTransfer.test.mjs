@@ -9,6 +9,9 @@ import {
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
   buildPeakWeeklySalesByItemCity,
+  buildSteadyStockAvailability,
+  interCityAvailabilityHistoryStart,
+  interCitySecondPeakCandidateCodes,
   findInterCityStockImbalances,
   interCityJeddahStockReady,
   interCityWeekKey,
@@ -922,4 +925,81 @@ test("never leaves source under 30 days cover when source has sales pace", () =>
   assert.equal(isReportableInterCityTransferRow(ok), true);
   assert.equal(isReportableInterCityTransferRow(under), false);
   assert.equal(isReportableInterCityTransferRow(noPace), true);
+});
+
+function sale(code, date, quantity, city = "DAMMAM") {
+  return { item_code: code, quantity, sales_amount: quantity * 10, transaction_date: date, voucher_type: `${city} W/S CREDIT`, category: "Stationery" };
+}
+
+function monthlyHistory(code, city = "DAMMAM", skip = "") {
+  return ["2026-05-10", "2026-06-10", "2026-07-10", "2026-08-10", "2026-09-10", "2026-10-10", "2026-11-10"]
+    .filter((date) => date !== skip)
+    .map((date) => sale(code, date, 10, city));
+}
+
+test("steady stock needs a sale in every month for more than 6 months", () => {
+  const recent = sale("A004800", "2026-12-20", 10);
+  const steady = buildSteadyStockAvailability([...monthlyHistory("A004800"), recent]);
+  assert.equal(steady.has("A004800|dammam"), true);
+
+  const gap = buildSteadyStockAvailability([...monthlyHistory("A004800", "DAMMAM", "2026-09-10"), recent]);
+  assert.equal(gap.has("A004800|dammam"), false);
+
+  const short = buildSteadyStockAvailability([...monthlyHistory("A004800").slice(2), recent]);
+  assert.equal(short.has("A004800|dammam"), false);
+
+  const exactlySix = buildSteadyStockAvailability([sale("A004800", "2026-06-20", 10), ...monthlyHistory("A004800").slice(2), recent]);
+  assert.equal(exactlySix.has("A004800|dammam"), false);
+
+  const window = resolveInterCitySalesWindow({ now: new Date("2026-12-28T12:00:00+03:00") });
+  assert.equal(interCityAvailabilityHistoryStart(window), "2026-04-24");
+});
+
+test("destination peak uses the 2nd-highest week after more than 6 steady months", () => {
+  const stockRows = [{ itemCode: "A004801", itemName: "Steady item", unit: "PCS", cities: { riyadh: { qty: 10000 }, dammam: { qty: 0 } } }];
+  const saleRows = [
+    sale("A004801", "2026-12-08", 70),
+    sale("A004801", "2026-12-15", 140),
+    sale("A004801", "2026-12-22", 35),
+    sale("A004801", "2026-12-08", 20, "RIYADH"),
+    sale("A004801", "2026-12-15", 40, "RIYADH"),
+  ];
+  const base = { stockDate: "2026-12-28", now: new Date("2026-12-28T12:00:00+03:00"), stockRows, saleRows };
+  const history = [...monthlyHistory("A004801"), ...monthlyHistory("A004801", "RIYADH")];
+
+  const row = buildInterCityStockTransferReport({ ...base, availabilitySaleRows: history }).directions.riyadhToDammam.rows[0];
+  assert.equal(row.usedSecondPeak, true);
+  assert.equal(row.peakWeeklyQty, 70);
+  assert.equal(row.peakWeekKey, "2026-12-07");
+  assert.equal(row.highestPeakWeeklyQty, 140);
+  assert.equal(row.targetCoverQty, 150);
+  assert.equal(row.sourcePeakWeeklyQty, 40);
+
+  const gapped = buildInterCityStockTransferReport({
+    ...base,
+    availabilitySaleRows: monthlyHistory("A004801", "DAMMAM", "2026-08-10"),
+  }).directions.riyadhToDammam.rows[0];
+  assert.equal(gapped.usedSecondPeak, false);
+  assert.equal(gapped.peakWeeklyQty, 140);
+
+  const masterUnits = { A004801: { masterUom: "CTN", baseUom: "PCS", conv: 10 } };
+  const cartons = buildInterCityStockTransferReport({ ...base, availabilitySaleRows: history, masterUnits }).directions.riyadhToDammam.rows[0];
+  assert.equal(cartons.peakWeeklyQty, 7);
+  assert.equal(cartons.highestPeakWeeklyQty, 14);
+  assert.equal(cartons.targetCoverQty, 15);
+
+  const tiny = buildInterCityStockTransferReport({
+    ...base,
+    saleRows: [sale("A004801", "2026-12-08", 2), sale("A004801", "2026-12-15", 140)],
+    availabilitySaleRows: history,
+    masterUnits,
+  }).directions.riyadhToDammam.rows[0];
+  assert.equal(tiny.usedSecondPeak, false);
+  assert.equal(tiny.peakWeeklyQty, 14);
+  assert.equal(tiny.peakWeekKey, "2026-12-14");
+
+  assert.deepEqual(
+    interCitySecondPeakCandidateCodes(findInterCityStockImbalances(stockRows), buildPeakWeeklySalesByItemCity(saleRows)),
+    ["A004801"],
+  );
 });

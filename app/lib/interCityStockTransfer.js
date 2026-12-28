@@ -9,6 +9,8 @@ export const INTER_CITY_TRANSFER_CITIES = ["riyadh", "dammam", "jeddah"];
 export const INTER_CITY_TRANSFER_COVER_DAYS = 15;
 /** Lookback for peak weekly sales (5 weeks). */
 export const INTER_CITY_TRANSFER_SALES_DAYS = 35;
+/** Destination items continuously available for more than this many months use the 2nd-highest week. */
+export const INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS = 6;
 /** Keep at least this many days of source-city sales stock before transferring. */
 export const INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS = 30;
 /** @deprecated Use INTER_CITY_TRANSFER_SALES_DAYS. Kept so older imports do not break. */
@@ -309,16 +311,107 @@ export function buildPeakWeeklySalesByItemCity(saleRows = []) {
   weekly.forEach((qty, mapKey) => {
     const [itemCode, city, weekKey] = mapKey.split("|");
     const peakKey = `${itemCode}|${city}`;
-    const current = peaks.get(peakKey) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
+    const current = peaks.get(peakKey) || {
+      peakWeeklyQty: 0,
+      peakWeekKey: "",
+      secondPeakWeeklyQty: 0,
+      secondPeakWeekKey: "",
+      totalQty: 0,
+    };
     current.totalQty = roundEodQty(current.totalQty + qty);
     if (qty > current.peakWeeklyQty) {
+      current.secondPeakWeeklyQty = current.peakWeeklyQty;
+      current.secondPeakWeekKey = current.peakWeekKey;
       current.peakWeeklyQty = roundEodQty(qty);
       current.peakWeekKey = weekKey;
+    } else if (qty > current.secondPeakWeeklyQty) {
+      current.secondPeakWeeklyQty = roundEodQty(qty);
+      current.secondPeakWeekKey = weekKey;
     }
     peaks.set(peakKey, current);
   });
 
   return peaks;
+}
+
+/** Same day of month `months` earlier, clamped to the end of shorter months. */
+function subtractCalendarMonths(dateString, months) {
+  const [year, month, day] = String(dateString).slice(0, 10).split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 - months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+/** Oldest sale date needed to judge steady availability for any last sale inside the window. */
+export function interCityAvailabilityHistoryStart(window = {}) {
+  return subtractCalendarMonths(window.fromDate, INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS + 1);
+}
+
+/** Item codes whose destination has at least two selling weeks in the sales window. */
+export function interCitySecondPeakCandidateCodes(imbalances = {}, peakMap = new Map()) {
+  const codes = new Set();
+  INTER_CITY_TRANSFER_DIRECTION_KEYS.forEach((key) => {
+    (imbalances[key] || []).forEach((row) => {
+      const peak = peakMap.get(`${row.itemCode}|${row.destinationCity}`);
+      if (Number(peak?.secondPeakWeeklyQty || 0) > 0) codes.add(row.itemCode);
+    });
+  });
+  return [...codes];
+}
+
+/**
+ * EOD stock keeps only the latest snapshot, so availability is read from sales.
+ * An item is steadily available in a city when, counting back from its latest
+ * sale there, each of the previous 6 months has a sale and a sale also falls in
+ * the month before that. A month without sales counts as a stock-out.
+ * @returns {Set<string>} `${itemCode}|${city}` keys
+ */
+export function buildSteadyStockAvailability(saleRows = [], {
+  months = INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS,
+} = {}) {
+  const datesByKey = new Map();
+  (saleRows || []).forEach((row) => {
+    if (!isInterCitySaleLine(row)) return;
+    const itemCode = normalizeInterCityItemCode(row?.item_code || row?.itemCode);
+    const city = salesCityFromVoucherType(row?.voucher_type || row?.voucherType);
+    if (!itemCode || !INTER_CITY_TRANSFER_CITIES.includes(city)) return;
+    const date = String(row?.transaction_date || "").trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const key = `${itemCode}|${city}`;
+    if (!datesByKey.has(key)) datesByKey.set(key, new Set());
+    datesByKey.get(key).add(date);
+  });
+
+  const steady = new Set();
+  datesByKey.forEach((dateSet, key) => {
+    const dates = [...dateSet].sort().reverse();
+    const lastSale = dates[0];
+    let index = 0;
+    for (let back = 1; back <= months + 1; back += 1) {
+      const periodStart = subtractCalendarMonths(lastSale, back);
+      const newest = dates[index];
+      if (!newest || newest < periodStart) return;
+      while (index < dates.length && dates[index] >= periodStart) index += 1;
+    }
+    steady.add(key);
+  });
+  return steady;
+}
+
+/** Destination peak: 2nd-highest week when the destination had steady stock for over 6 months. */
+export function resolveInterCityDestinationPeak(peak = {}, steadyStock = false) {
+  const highest = {
+    peakWeeklyQty: peak.peakWeeklyQty || 0,
+    peakWeekKey: peak.peakWeekKey || "",
+    usedSecondPeak: false,
+  };
+  if (!steadyStock || !(Number(peak.secondPeakWeeklyQty || 0) > 0)) return highest;
+  return {
+    peakWeeklyQty: peak.secondPeakWeeklyQty,
+    peakWeekKey: peak.secondPeakWeekKey || "",
+    usedSecondPeak: true,
+  };
 }
 
 export function suggestTransferQty({
@@ -420,20 +513,24 @@ export function isReportableInterCityTransferRow(row = {}) {
   return numeric >= INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS;
 }
 
-export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new Map(), { filter = true } = {}) {
+export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new Map(), {
+  filter = true,
+  steadyStock = new Set(),
+} = {}) {
   return (imbalanceRows || []).map((row) => {
     // Store has no sales vouchers — do not borrow Riyadh peak as Store demand/reserve.
     const peakCity = row.destinationCity === "store" ? "" : row.destinationCity;
     const sourcePeakCity = row.sourceCity === "store" ? "" : row.sourceCity;
     const peakKey = peakCity ? `${row.itemCode}|${peakCity}` : "";
     const peak = (peakKey && peakMap.get(peakKey)) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
+    const destPeak = resolveInterCityDestinationPeak(peak, Boolean(peakKey) && steadyStock.has(peakKey));
     const sourcePeakKey = sourcePeakCity ? `${row.itemCode}|${sourcePeakCity}` : "";
     const sourcePeak = (sourcePeakKey && peakMap.get(sourcePeakKey))
       || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
     const suggestion = suggestTransferQty({
       sourceQty: row.sourceQty,
       destinationQty: row.destinationQty,
-      peakWeeklyQty: peak.peakWeeklyQty,
+      peakWeeklyQty: destPeak.peakWeeklyQty,
       sourcePeakWeeklyQty: sourcePeak.peakWeeklyQty,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
@@ -442,7 +539,10 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
     return {
       ...row,
       peakWeeklyQty: suggestion.peakWeeklyQty,
-      peakWeekKey: peak.peakWeekKey || "",
+      peakWeekKey: destPeak.peakWeekKey,
+      usedSecondPeak: destPeak.usedSecondPeak,
+      highestPeakWeeklyQty: roundEodQty(peak.peakWeeklyQty || 0),
+      highestPeakWeekKey: peak.peakWeekKey || "",
       destinationSalesQty,
       destinationSalesQty6m: destinationSalesQty,
       sourcePeakWeeklyQty: suggestion.sourcePeakWeeklyQty,
@@ -517,6 +617,7 @@ export function buildInterCityStockTransferReport({
   citiesPresent = [],
   fileName = "",
   masterUnits = null,
+  availabilitySaleRows = [],
 } = {}) {
   const window = resolveInterCitySalesWindow({ now });
   const convertFirst = masterUnits && typeof masterUnits === "object";
@@ -544,6 +645,13 @@ export function buildInterCityStockTransferReport({
     });
   }
   const peaks = buildPeakWeeklySalesByItemCity(windowSaleRows);
+  const historyRows = (availabilitySaleRows || []).filter((row) => {
+    const date = String(row?.transaction_date || "").trim().slice(0, 10);
+    return date && date < window.fromDate;
+  });
+  const steadyStock = historyRows.length
+    ? buildSteadyStockAvailability([...historyRows, ...windowSaleRows])
+    : new Set();
   const sumSuggested = (rows) => roundEodQty(
     rows.reduce((total, row) => total + Number(row.suggestedQty || 0), 0),
   );
@@ -556,7 +664,7 @@ export function buildInterCityStockTransferReport({
     bothCityStockItems: coverage.bothItems,
   };
   INTER_CITY_TRANSFER_DIRECTION_KEYS.forEach((key) => {
-    const rows = decorateInterCityTransferRows(imbalances[key] || [], peaks, { filter: !convertFirst });
+    const rows = decorateInterCityTransferRows(imbalances[key] || [], peaks, { filter: !convertFirst, steadyStock });
     directions[key] = {
       ...INTER_CITY_TRANSFER_DIRECTIONS[key],
       rows,
@@ -757,6 +865,21 @@ function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
         suggestedQty: convertInterCityQty(row.suggestedQty, stockUnit, master),
         remainingAtSource: convertInterCityQty(row.remainingAtSource, stockUnit, master),
         afterAtDestination: convertInterCityQty(row.afterAtDestination, stockUnit, master),
+      };
+    }
+    if (master && row.highestPeakWeeklyQty != null) {
+      next = {
+        ...next,
+        highestPeakWeeklyQty: convertInterCityQty(row.highestPeakWeeklyQty, master.baseUom || "", master),
+      };
+    }
+    // A 2nd-highest week that rounds to 0 cartons would look never sold.
+    if (next.usedSecondPeak && !(Number(next.peakWeeklyQty) > 0) && Number(next.highestPeakWeeklyQty) > 0) {
+      next = {
+        ...next,
+        peakWeeklyQty: next.highestPeakWeeklyQty,
+        peakWeekKey: next.highestPeakWeekKey || "",
+        usedSecondPeak: false,
       };
     }
     return finalizeInterCityDisplayRow(next);

@@ -150,7 +150,7 @@ export function scrubClonedRetailRegionPriceMaps(retailRegionPriceMaps, regionPr
     next[region] = {};
     scrubbedRegions.push(region);
     warnings.push(
-      `${region} retail matched wholesale on nearly every item (stale feed column). Cleared until costing-sheet retail is published (Jeddah = column CL). Upload Final Costing CSV on Item Price History or republish Apps Script price-feed.gs.`,
+      `${region} retail matched wholesale on nearly every item (stale feed column). Cleared until costing-sheet retail is published (Jeddah = column CL). Republish Apps Script price-feed.gs on the same URL.`,
     );
   });
 

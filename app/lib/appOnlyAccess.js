@@ -1,3 +1,4 @@
+import { isContinuousGpsUser } from "./continuousGpsUsers.js";
 import { isInvoiceMakerRole, isManagementRole, normalizeAccessRole } from "./moduleAccess.js";
 
 /** First APK build of the phased app-only rollout (exact 15-minute GPS). */
@@ -6,8 +7,32 @@ export const APP_ONLY_POLICY_SETTING_KEY = "android_app_only_policy_v1";
 export const APP_ONLY_USER_VERSION_PREFIX = "android_apk_user_version:";
 export const APP_ONLY_RELEASE_API_URL = "https://api.github.com/repos/malik1358/madiba-sfa/releases/latest";
 
+export const APP_ROLLOUT_DEVICE_PREFIX = "android_app_rollout_device:";
+
 export function appOnlyUserVersionKey(userId) {
   return `${APP_ONLY_USER_VERSION_PREFIX}${String(userId || "").trim()}`;
+}
+
+export function appRolloutDeviceKey(userId) {
+  return `${APP_ROLLOUT_DEVICE_PREFIX}${String(userId || "").trim()}`;
+}
+
+/** Field users whose app version is tracked. Continuous GPS users with office roles are tracked but never blocked. */
+export function isAppRolloutTrackedUser(userId, role) {
+  return isAppOnlyRolloutRole(role) || isContinuousGpsUser(userId);
+}
+
+/** Phone type from a user agent; blank for desktop-style agents. */
+export function appRolloutDeviceFromUserAgent(userAgent) {
+  const value = String(userAgent || "");
+  if (/iPhone|iPad|iPod/i.test(value)) return "ios";
+  if (/Android/i.test(value)) return "android";
+  return "";
+}
+
+export function parseAppRolloutDevice(raw) {
+  const device = String(parseJson(raw).device || "").trim();
+  return device === "ios" || device === "android" ? device : "";
 }
 
 function parseJson(raw) {

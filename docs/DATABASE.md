@@ -248,6 +248,9 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `android_apk_min_version_v1` | Minimum APK |
 | `android_apk_user_version:<userId>` | Last APK build reported by that user's Android app (`versionCode`, `versionName`, `recordedAt`) |
 | `android_app_only_policy_v1` | App-only rollout: `enabled`, last known `requiredVersionCode`, optional `overrideVersionCode` |
+| `android_app_rollout_device:<userId>` | Last phone type seen for that field user (`device`: `android` or `ios`, `recordedAt`) |
+| `app_rollout_email:<YYYY-MM-DD>` | Daily claim for the app rollout email |
+| `app_rollout_email_state_v1` | `lastDate`, `transferredIds` from the last report, and `completedAt` once the rollout finished |
 | `mobile_field_snapshot_meta_v1` | Mobile snapshot metadata |
 | `offline_data_version_v1` | Client cache busting |
 | `customer_meta:<code>` | Per-customer extra meta |

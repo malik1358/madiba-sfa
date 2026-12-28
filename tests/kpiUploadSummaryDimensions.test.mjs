@@ -17,20 +17,28 @@ import {
 } from "../app/lib/kpiUploadSummaryDimensions.js";
 import { buildKpiUploadSummaryExcludedCustomerSet } from "../app/lib/kpiUploadSummaryCategories.js";
 
-test("branch key uses voucher city, then voucher-number prefix", () => {
+test("branch key uses voucher city, then voucher-number prefix, reference, and godown", () => {
   assert.equal(kpiUploadSummaryBranchKey("RIYADH W/S CREDIT"), "riyadh");
   assert.equal(kpiUploadSummaryBranchKey("DAMMAM W/S CREDIT"), "dammam");
   assert.equal(kpiUploadSummaryBranchKey("JEDDAH W/S CREDIT"), "jeddah");
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "JNFD/022"), "jeddah");
+  assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "JNFR/001"), "jeddah");
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "DNFD/10"), "dammam");
+  assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "DNFR/001"), "dammam");
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "RNFD/774"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "RNFR/003"), "riyadh");
   assert.equal(kpiUploadSummaryBranchKey("SALES-NON FOOD DIVISION", "NFD/2306"), "riyadh");
   assert.equal(kpiUploadSummaryBranchKey("Sales", "2214"), "riyadh");
   assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "884", "JNFD/022"), "jeddah");
   assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "884", "DNFD/10"), "dammam");
   assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "884", "NFD2258"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "872", "RNFR/003"), "riyadh");
   assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "608", "RNFD-524"), "riyadh");
   assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "842", "54,55"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "824", "ABA122", "RIYADH W/H 2"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "968", "Cash Sales", "RIYADH W/H 1"), "riyadh");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "618", "NED/1893", "DAMMAM W/H 1"), "dammam");
+  assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "999", "", "DAMMAM W/H 1"), "dammam");
   assert.equal(kpiUploadSummaryBranchKey("CREDIT NOTE", "824", "ABA122"), "other");
   assert.equal(kpiUploadSummaryBranchKey("SALES", "ABA122"), "other");
 });
@@ -241,6 +249,32 @@ test("active customer dimensions count a buyer in each branch, salesman, and cat
       item_name: "MDF",
       sales_amount: 40,
     },
+    {
+      transaction_date: "2026-10-12",
+      customer_code: "1001",
+      salesman_code: "AHMED",
+      salesman_name: "Ahmed",
+      voucher_type: "Credit Note",
+      voucher_number: "872",
+      reference: "RNFR/003",
+      category: "Building Material",
+      item_name: "MDF",
+      sales_amount: -10,
+      source_data: { godown: "RIYADH W/H 1" },
+    },
+    {
+      transaction_date: "2026-10-13",
+      customer_code: "1001",
+      salesman_code: "AHMED",
+      salesman_name: "Ahmed",
+      voucher_type: "Credit Note",
+      voucher_number: "824",
+      reference: "ABA122",
+      category: "Building Material",
+      item_name: "MDF",
+      sales_amount: -5,
+      source_data: { godown: "RIYADH W/H 2" },
+    },
   ], {
     asOfDate: "2026-11-15",
     companyOnly: true,
@@ -252,13 +286,15 @@ test("active customer dimensions count a buyer in each branch, salesman, and cat
   assert.equal(report.dimensions.branches.find((row) => row.key === "jeddah").latestCompleteCount, 1);
   assert.equal(report.dimensions.branches.find((row) => row.key === "riyadh").latestCompleteCount, 1);
   assert.equal(report.dimensions.branches.find((row) => row.key === "dammam").latestCompleteCount, 0);
+  assert.equal(report.dimensions.branches.find((row) => row.key === "other"), undefined);
   assert.equal(report.dimensions.salesmen[0].label, "Ahmed");
   assert.equal(report.dimensions.salesmen[0].latestCompleteCount, 1);
   assert.equal(report.dimensions.categories.find((row) => row.key === "electronics").latestCompleteCount, 1);
   assert.equal(report.dimensions.categories.find((row) => row.key === "buildingMaterial").latestCompleteCount, 1);
   assert.equal(report.dimensions.categories.find((row) => row.key === "nonBuilding").latestCompleteCount, 1);
   assert.equal(report.branchSalesByMonth["2026-10"].jeddah, 25);
-  assert.equal(report.branchSalesByMonth["2026-10"].riyadh, 40);
+  assert.equal(report.branchSalesByMonth["2026-10"].riyadh, 25);
+  assert.equal(report.branchSalesByMonth["2026-10"].other, 0);
 });
 
 test("upload summary email lists branch, salesman, and category under the requested modules", () => {

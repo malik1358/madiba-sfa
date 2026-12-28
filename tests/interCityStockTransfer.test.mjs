@@ -6,6 +6,7 @@ import {
   INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
   allocateJeddahInboundFromRiyadhFirst,
   applyCbmToInterCityReport,
+  applyHighCbmSecondPeak,
   applyMasterUnitsToInterCityReport,
   buildInterCityStockTransferReport,
   buildPeakWeeklySalesByItemCity,
@@ -1024,4 +1025,39 @@ test("steady stock counts sales across all cities, so a new Jeddah destination c
   assert.equal(row.peakWeeklyQty, 20);
   assert.equal(row.highestPeakWeeklyQty, 52);
   assert.equal(row.sourcePeakWeeklyQty, 32);
+});
+
+test("rows above 10 CBM always use the 2nd-highest destination week", () => {
+  const stock = (itemCode) => ({ itemCode, itemName: itemCode, unit: "PCS", cities: { riyadh: { qty: 1000 }, dammam: { qty: 1000 }, jeddah: { qty: 0 } } });
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-28",
+    now: new Date("2026-12-28T12:00:00+03:00"),
+    stockRows: ["A005355", "A005353", "A005356"].map(stock),
+    saleRows: [
+      sale("A005355", "2026-12-01", 52, "JEDDAH"),
+      sale("A005355", "2026-12-15", 14, "JEDDAH"),
+      sale("A005353", "2026-12-01", 5, "JEDDAH"),
+      sale("A005353", "2026-12-15", 2, "JEDDAH"),
+      sale("A005356", "2026-12-01", 52, "JEDDAH"),
+    ],
+    masterUnits: {},
+  });
+  const cbm = { A005355: 0.2833, A005353: 0.5, A005356: 0.3 };
+  const out = applyCbmToInterCityReport(
+    allocateJeddahInboundFromRiyadhFirst(applyHighCbmSecondPeak(report, cbm)),
+    cbm,
+  );
+  const rows = Object.fromEntries(out.directions.riyadhToJeddah.rows.map((row) => [row.itemCode, row]));
+  assert.equal(rows.A005355.usedSecondPeak, true);
+  assert.equal(rows.A005355.peakWeeklyQty, 14);
+  assert.equal(rows.A005355.peakWeekKey, "2026-12-14");
+  assert.equal(rows.A005355.highestPeakWeeklyQty, 52);
+  assert.equal(rows.A005355.targetCoverQty, 30);
+  assert.equal(rows.A005355.suggestedQty, 30);
+  assert.equal(rows.A005355.totalCbm, 8.499);
+  assert.equal(rows.A005353.usedSecondPeak, false);
+  assert.equal(rows.A005353.peakWeeklyQty, 5);
+  assert.equal(rows.A005356.usedSecondPeak, false);
+  assert.equal(rows.A005356.peakWeeklyQty, 52);
+  assert.equal(out.directions.dammamToJeddah.rows.length, 0);
 });

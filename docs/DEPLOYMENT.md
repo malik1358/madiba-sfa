@@ -238,7 +238,7 @@ Values belong in Vercel, GitHub Actions secrets, or a local `.env.local` that is
 | `SALESMAN_VISIT_PLAN_EMAIL_TO` | Admin digest |
 | `MIN_ANDROID_APK_VERSION_CODE` | `0` disables the block |
 | `MIN_ANDROID_APK_VERSION_NAME` | Display name for the block |
-| `ANDROID_APK_DOWNLOAD_URL` | Where the update prompt sends the user |
+| `ANDROID_APK_DOWNLOAD_URL` | Where the update prompt sends the user. Default is the latest GitHub release APK (`releases/latest/download/MADIBA-SFA.apk`), also served at `/apk` and published by the `Android APK` workflow on `main` |
 | `CAPACITOR_SERVER_URL` | Optional. Android shell target. Default is production Vercel |
 | `ATTACHMENT_WRITE_PROVIDER` | Server-only. `supabase` (default) or `r2` |
 | `ATTACHMENT_DUAL_WRITE` | Server-only. `1` = best-effort Supabase copy while R2 is primary. Default `0` |

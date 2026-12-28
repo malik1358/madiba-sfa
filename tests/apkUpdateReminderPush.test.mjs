@@ -21,12 +21,12 @@ test("buildApkUpdateReminderReferenceKey scopes to user, KSA date, and KSA hour"
   assert.equal(key, "apk_update_reminder:user-1:2026-12-09:09");
 });
 
-test("getApkUpdateReminderMessage returns bilingual copy with Drive link", () => {
+test("getApkUpdateReminderMessage returns bilingual copy with the APK link", () => {
   const en = getApkUpdateReminderMessage({ preferredLanguage: "en" });
   assert.match(en.title, /Update MADIBA SFA/);
-  assert.match(en.body, /1JAFT_puHz2XapwSZbtcXCzyaVFZSCDJ1/);
+  assert.match(en.body, /madiba-sfa\.vercel\.app\/apk/);
 
   const ar = getApkUpdateReminderMessage({ preferredLanguage: "ar" });
   assert.match(ar.title, /تحديث تطبيق/);
-  assert.match(ar.body, /1JAFT_puHz2XapwSZbtcXCzyaVFZSCDJ1/);
+  assert.match(ar.body, /madiba-sfa\.vercel\.app\/apk/);
 });

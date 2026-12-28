@@ -7,13 +7,9 @@ on:
       - main
     paths:
       - "android/**"
-      - "app/lib/nativeFieldTracking.js"
-      - "app/components/NativeFieldTracking.jsx"
       - "capacitor.config.js"
-      - "public/**"
       - "package.json"
       - "package-lock.json"
-      - ".nvmrc"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -34,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -120,7 +118,19 @@ jobs:
         if: steps.keystore.outputs.has_keystore == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
+          # Only native changes raise the build required by the app-only rollout.
+          previous="$(gh release view --repo "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null | sed -n 's/.*required_version_code=\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
+          required="${previous:-78}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            required="$VERSION_CODE"
+          else
+            changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$GITHUB_SHA" --jq '.files[].filename' || git diff --name-only HEAD^ HEAD)"
+            if grep -Eq '^(android/|capacitor\.config\.js$)' <<< "$changed"; then
+              required="$VERSION_CODE"
+            fi
+          fi
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/MADIBA-SFA.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/MADIBA-SFA-v$VERSION_NAME.apk"
           gh release create "android-apk-$VERSION_NAME" \
@@ -129,7 +139,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "MADIBA SFA Android $VERSION_NAME" \
-            --notes "Signed Android APK $VERSION_NAME." \
+            --notes "Signed Android APK $VERSION_NAME. required_version_code=$required" \
             --latest
 
       - name: Upload debug APK artifact

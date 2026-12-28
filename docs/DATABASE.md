@@ -246,6 +246,8 @@ Migration `20261120120000_hr_management.sql` (**apply in Supabase before the HR 
 | `collector_visit_plan_actual_email:<date>` | Claim for the 10 PM plan-vs-visits mail, so that KSA day is not sent twice |
 | `salesman_visit_plan_rebuild_status_v1` | Plan rebuild status |
 | `android_apk_min_version_v1` | Minimum APK |
+| `android_apk_user_version:<userId>` | Last APK build reported by that user's Android app (`versionCode`, `versionName`, `recordedAt`) |
+| `android_app_only_policy_v1` | App-only rollout: `enabled`, last known `requiredVersionCode`, optional `overrideVersionCode` |
 | `mobile_field_snapshot_meta_v1` | Mobile snapshot metadata |
 | `offline_data_version_v1` | Client cache busting |
 | `customer_meta:<code>` | Per-customer extra meta |

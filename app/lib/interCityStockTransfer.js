@@ -11,6 +11,8 @@ export const INTER_CITY_TRANSFER_COVER_DAYS = 15;
 export const INTER_CITY_TRANSFER_SALES_DAYS = 35;
 /** Items continuously available across all cities for more than this many months use the 2nd-highest week. */
 export const INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS = 6;
+/** Rows whose Total CBM is above this always use the 2nd-highest week. */
+export const INTER_CITY_TRANSFER_HIGH_CBM_LIMIT = 10;
 /** Keep at least this many days of source-city sales stock before transferring. */
 export const INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS = 30;
 /** @deprecated Use INTER_CITY_TRANSFER_SALES_DAYS. Kept so older imports do not break. */
@@ -543,6 +545,8 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
       usedSecondPeak: destPeak.usedSecondPeak,
       highestPeakWeeklyQty: roundEodQty(peak.peakWeeklyQty || 0),
       highestPeakWeekKey: peak.peakWeekKey || "",
+      secondPeakWeeklyQty: roundEodQty(peak.secondPeakWeeklyQty || 0),
+      secondPeakWeekKey: peak.secondPeakWeekKey || "",
       destinationSalesQty,
       destinationSalesQty6m: destinationSalesQty,
       sourcePeakWeeklyQty: suggestion.sourcePeakWeeklyQty,
@@ -871,6 +875,7 @@ function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
       next = {
         ...next,
         highestPeakWeeklyQty: convertInterCityQty(row.highestPeakWeeklyQty, master.baseUom || "", master),
+        secondPeakWeeklyQty: convertInterCityQty(row.secondPeakWeeklyQty || 0, master.baseUom || "", master),
       };
     }
     // A 2nd-highest week that rounds to 0 cartons would look never sold.
@@ -913,6 +918,41 @@ export function applyMasterUnitsToInterCityReport(report, masterUnits = {}) {
     summary,
     masterUnitsApplied: true,
   };
+}
+
+/**
+ * Switch rows with Total CBM above 10 to the 2nd-highest destination week.
+ * Call after master-unit conversion and before the Jeddah split, so both
+ * Jeddah sources share the same destination peak.
+ */
+export function applyHighCbmSecondPeak(report, cbmPerCtnMap = {}) {
+  if (!report || typeof report !== "object") return report;
+  const directions = { ...report.directions };
+  const summary = { ...report.summary };
+  INTER_CITY_TRANSFER_DIRECTION_KEYS.forEach((key) => {
+    const rows = (report.directions?.[key]?.rows || []).map((row) => {
+      if (row.usedSecondPeak || !(Number(row.secondPeakWeeklyQty) > 0)) return row;
+      const cbmPerCtn = lookupCbmPerCtn(cbmPerCtnMap, row.itemCode);
+      if (cbmPerCtn == null) return row;
+      const totalCbm = roundCbm(Number(row.suggestedQty || 0) * cbmPerCtn);
+      if (!(totalCbm > INTER_CITY_TRANSFER_HIGH_CBM_LIMIT)) return row;
+      return finalizeInterCityDisplayRow({
+        ...row,
+        peakWeeklyQty: row.secondPeakWeeklyQty,
+        peakWeekKey: row.secondPeakWeekKey || "",
+        usedSecondPeak: true,
+      });
+    }).filter(isReportableInterCityTransferRow);
+    directions[key] = {
+      ...report.directions?.[key],
+      rows,
+      itemCount: rows.length,
+      suggestedTotalQty: roundEodQty(rows.reduce((total, row) => total + Number(row.suggestedQty || 0), 0)),
+    };
+    summary[`${key}Items`] = rows.length;
+    summary[`${key}SuggestedQty`] = directions[key].suggestedTotalQty;
+  });
+  return { ...report, directions, summary };
 }
 
 function jeddahInboundNeed(row = {}) {

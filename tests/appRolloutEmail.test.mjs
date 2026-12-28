@@ -50,11 +50,16 @@ test("leaves out office roles, unused accounts and iPhone users", () => {
   assert.equal(report.complete, true);
 });
 
-test("tracks continuous GPS users with office roles", () => {
-  assert.equal(isAppRolloutTrackedUser(SOHAIL, "report-user"), true);
+test("leaves out Sohail and report users, keeps field continuous GPS users", () => {
+  assert.equal(isAppRolloutTrackedUser(SOHAIL, "report-user"), false);
+  assert.equal(isAppRolloutTrackedUser(SOHAIL, "salesman"), false);
   assert.equal(isAppRolloutTrackedUser("someone", "report-user"), false);
-  const report = buildAppRolloutReport([user(SOHAIL, { lastActivityAt: "" }, "report-user")], { now });
-  assert.equal(report.total, 1);
+  const nabil = "22c23484-4bb5-413d-9038-77690b334629";
+  const report = buildAppRolloutReport([
+    user(SOHAIL, {}, "report-user"),
+    user(nabil, { lastActivityAt: "" }),
+  ], { now });
+  assert.deepEqual(report.rows.map((row) => row.id), [nabil]);
 });
 
 test("marks users transferred since the last report", () => {

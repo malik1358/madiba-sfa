@@ -92,6 +92,7 @@ export async function POST(request) {
     const policy = await loadAppOnlyPolicy(admin);
     const decision = evaluateAppOnlyWebBlock({
       enabled: policy.enabled,
+      userId: user.id,
       role,
       platform,
       passwordSession,

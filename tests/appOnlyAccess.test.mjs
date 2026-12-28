@@ -35,6 +35,14 @@ test("app sessions, office roles, login-as and disabled policy are never blocked
   assert.equal(evaluateAppOnlyWebBlock({ ...base, enabled: false }).blocked, false);
 });
 
+test("Sohail and Fazlur keep web access whatever their role", () => {
+  for (const userId of ["34cf89cb-7526-498d-b735-d23f8d09496e", "8eeeffe7-8af7-4326-84cd-267f30921ea0"]) {
+    assert.equal(evaluateAppOnlyWebBlock({ ...base, userId }).reason, "user_exempt");
+  }
+  assert.equal(evaluateAppOnlyWebBlock({ ...base, role: "report_user" }).blocked, false);
+  assert.equal(evaluateAppOnlyWebBlock({ ...base, userId: "22c23484-4bb5-413d-9038-77690b334629" }).blocked, true);
+});
+
 test("required build follows release notes and never drops below the rollout base", () => {
   const policy = parseAppOnlyPolicy(null);
   assert.equal(policy.enabled, true);

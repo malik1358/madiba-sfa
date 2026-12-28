@@ -1,4 +1,3 @@
-import { isContinuousGpsUser } from "./continuousGpsUsers.js";
 import { isInvoiceMakerRole, isManagementRole, normalizeAccessRole } from "./moduleAccess.js";
 
 /** First APK build of the phased app-only rollout (exact 15-minute GPS). */
@@ -17,9 +16,18 @@ export function appRolloutDeviceKey(userId) {
   return `${APP_ROLLOUT_DEVICE_PREFIX}${String(userId || "").trim()}`;
 }
 
-/** Field users whose app version is tracked. Continuous GPS users with office roles are tracked but never blocked. */
+/** Users who always keep web access, whatever their role. */
+export const APP_ONLY_EXEMPT_USER_IDS = new Set([
+  "34cf89cb-7526-498d-b735-d23f8d09496e", // sohail (SM005)
+  "8eeeffe7-8af7-4326-84cd-267f30921ea0", // FAZLUR RAHMAN
+]);
+
+export function isAppOnlyExemptUser(userId) {
+  return APP_ONLY_EXEMPT_USER_IDS.has(String(userId || "").trim().toLowerCase());
+}
+
 export function isAppRolloutTrackedUser(userId, role) {
-  return isAppOnlyRolloutRole(role) || isContinuousGpsUser(userId);
+  return isAppOnlyRolloutRole(role) && !isAppOnlyExemptUser(userId);
 }
 
 /** Phone type from a user agent; blank for desktop-style agents. */
@@ -106,6 +114,7 @@ export function isPasswordSessionToken(token) {
  */
 export function evaluateAppOnlyWebBlock({
   enabled = true,
+  userId = "",
   role = "",
   platform = "web",
   passwordSession = true,
@@ -116,6 +125,7 @@ export function evaluateAppOnlyWebBlock({
   if (platform !== "web") return { blocked: false, reason: "not_web" };
   if (!passwordSession) return { blocked: false, reason: "not_password_session" };
   if (!isAppOnlyRolloutRole(role)) return { blocked: false, reason: "role_exempt" };
+  if (isAppOnlyExemptUser(userId)) return { blocked: false, reason: "user_exempt" };
   const installed = toVersionCode(installedVersionCode);
   if (!installed) return { blocked: false, reason: "no_app_recorded" };
   if (installed < toVersionCode(requiredVersionCode)) return { blocked: false, reason: "app_outdated" };

@@ -6,6 +6,7 @@ import {
   LATEST_ANDROID_APK_DOWNLOAD_URL,
 } from "../lib/androidAppVersionPolicy";
 import { translate, useAppLanguage } from "../lib/appLanguage";
+import { APP_ONLY_VERSION_EVENT } from "./AppOnlyAccessGate";
 
 const DISMISS_KEY = "madiba_apk_update_banner_dismissed";
 
@@ -30,6 +31,13 @@ export default function AndroidApkUpdateBanner() {
       // Storage may be unavailable; still show the banner.
     }
     setVisible(isAndroidApkUpdateAvailable(window.Capacitor?.PluginHeaders));
+
+    const onVersion = (event) => {
+      const { installedVersionCode, requiredVersionCode } = event?.detail || {};
+      if (installedVersionCode > 0 && requiredVersionCode > installedVersionCode) setVisible(true);
+    };
+    window.addEventListener(APP_ONLY_VERSION_EVENT, onVersion);
+    return () => window.removeEventListener(APP_ONLY_VERSION_EVENT, onVersion);
   }, []);
 
   if (!visible) return null;

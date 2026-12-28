@@ -1,4 +1,31 @@
 export const ANDROID_APK_MIN_VERSION_SETTING_KEY = "android_apk_min_version_v1";
+/** Latest signed APK published by the Android APK workflow. External host so the WebView opens it in the browser. */
+export const LATEST_ANDROID_APK_DOWNLOAD_URL = "https://github.com/malik1358/madiba-sfa/releases/latest/download/MADIBA-SFA.apk";
+/** Short shareable link; redirects to LATEST_ANDROID_APK_DOWNLOAD_URL. */
+export const SHORT_ANDROID_APK_DOWNLOAD_URL = "https://madiba-sfa.vercel.app/apk";
+
+/** True when the installed APK has the native GPS plugin but predates the exact-alarm build. */
+export function isAndroidApkUpdateAvailable(pluginHeaders) {
+  if (!Array.isArray(pluginHeaders)) return false;
+  const header = pluginHeaders.find((item) => item?.name === "NativeGpsTracker");
+  const methods = Array.isArray(header?.methods) ? header.methods : [];
+  if (!methods.length) return false;
+  return !methods.some((method) => method?.name === "openExactAlarmSettings");
+}
+
+/** True when a saved native_gps_diag row came from an APK older than the exact-alarm build. */
+export function isOutdatedNativeGpsDiag(raw) {
+  let diag = raw;
+  if (typeof raw === "string") {
+    try {
+      diag = JSON.parse(raw);
+    } catch {
+      return false;
+    }
+  }
+  if (diag?.step !== "plugin_started" || !diag.status || typeof diag.status !== "object") return false;
+  return typeof diag.status.exactAlarmAllowed !== "boolean";
+}
 
 export function parseAndroidApkMinVersionConfig(raw) {
   let parsed = raw;

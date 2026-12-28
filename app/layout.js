@@ -8,6 +8,7 @@ import AppBackButton from "./components/AppBackButton";
 import AppMainNav from "./components/AppMainNav";
 import ReportTableSorter from "./components/ReportTableSorter";
 import NativeFieldTracking from "./components/NativeFieldTracking";
+import AndroidApkUpdateBanner from "./components/AndroidApkUpdateBanner";
 import PwaShell from "./components/PwaShell";
 import { AppLanguageProvider } from "./lib/appLanguage";
 import { AppPopupProvider } from "./components/AppPopupProvider";
@@ -63,6 +64,7 @@ export default function RootLayout({ children }) {
             <BuildUpdateWatcher />
             <PwaShell />
             <NativeFieldTracking />
+            <AndroidApkUpdateBanner />
             <MorningAttendanceRedirect />
             <CollectorLoginNearCustomerPrompt />
             <GlobalAppStatus environment={environment} buildId={buildId} buildTime={buildTime} />

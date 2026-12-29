@@ -118,6 +118,7 @@ test("weekly email subject and body show both cohorts and link", () => {
   assert.match(message.html, /GP &gt; 0%/);
   assert.match(message.html, /Building Material/);
   assert.match(message.html, /management\/expected-stocked-sales/);
+  assert.match(message.html, /Local items are included except building material/);
   assert.match(message.html, /▲/);
   assert.equal(message.gp10Direction, "up");
   assert.equal(message.gp0Direction, "up");

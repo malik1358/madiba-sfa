@@ -5,6 +5,7 @@ import {
   detectSeasonalCalendarMonths,
   expectedStockedFamilyKeysMatch,
   expectedStockedItemFamilyKey,
+  isExpectedStockedSalesItem,
   isLocalProductItemCode,
   pickSecondHighestMonth,
 } from "../app/lib/expectedStockedSales.js";
@@ -22,6 +23,44 @@ test("non-A0 item codes are local products", () => {
   assert.equal(isLocalProductItemCode("A004101"), false);
   assert.equal(isLocalProductItemCode("A005215/1"), false);
   assert.equal(isLocalProductItemCode("a004075"), false);
+});
+
+test("expected stocked sales keeps A0 imports and local non-BM items", () => {
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "A004101",
+    itemName: "Import fragrance",
+    category: "Fragrance",
+  }), true);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "A003623",
+    itemName: "A003623_MDF 7.5 MM X 1220MM X 2440MM X",
+    category: "Building Material",
+  }), true);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "ACTI9",
+    itemName: "Acti9 breaker",
+    category: "Electronics",
+  }), true);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "LP00656",
+    itemName: "PP trolley",
+    category: "Sundry",
+  }), true);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "LP001",
+    itemName: "Local board",
+    category: "Building Material",
+  }), false);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "TIMBER",
+    itemName: "Timber Wood 100mm",
+    category: "Building Material",
+  }), false);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "LP00030",
+    itemName: "Red Meranti",
+    category: "Missing Category",
+  }), false);
 });
 
 test("detects seasonal calendar months from company peaks above median", () => {
@@ -116,7 +155,7 @@ test("second highest month is used when at least two eligible months exist", () 
   assert.equal(picked.eligibleMonthCount, 3);
 });
 
-test("buildExpectedStockedSalesReport applies GP, A0, and seasonal filters", () => {
+test("buildExpectedStockedSalesReport applies GP, local BM, and seasonal filters", () => {
   const now = new Date("2026-11-14T08:00:00+03:00");
   const rows = [
     // Company peaks in Aug/Sep/Oct so those calendar months drop.
@@ -142,15 +181,19 @@ test("buildExpectedStockedSalesReport applies GP, A0, and seasonal filters", () 
     { transaction_date: "2026-09-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 50, sales_amount: 500, profit_amount: 25 },
     { transaction_date: "2026-10-15", item_code: "A001300", item_name: "Cheap", category: "Sundry", quantity: 45, sales_amount: 450, profit_amount: 22 },
 
-    // LP local product — excluded.
+    // Local building material — excluded.
     { transaction_date: "2026-05-20", item_code: "LP001", item_name: "Local", category: "Building Material", quantity: 10, sales_amount: 1000, profit_amount: 300 },
     { transaction_date: "2026-09-20", item_code: "LP001", item_name: "Local", category: "Building Material", quantity: 50, sales_amount: 5000, profit_amount: 1500 },
-
-    // Word-code / non-A0 local items — excluded.
     { transaction_date: "2026-05-22", item_code: "TIMBER", item_name: "Timber Wood 100mm", category: "Building Material", quantity: 10, sales_amount: 2000, profit_amount: 600 },
     { transaction_date: "2026-09-22", item_code: "TIMBER", item_name: "Timber Wood 100mm", category: "Building Material", quantity: 40, sales_amount: 8000, profit_amount: 2400 },
-    { transaction_date: "2026-05-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 10, sales_amount: 3000, profit_amount: 900 },
-    { transaction_date: "2026-09-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 40, sales_amount: 12000, profit_amount: 3600 },
+
+    // Local non-BM items — included. Sales stay small so seasonal peaks stay Aug/Sep/Oct.
+    { transaction_date: "2026-05-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 4, sales_amount: 80, profit_amount: 20 },
+    { transaction_date: "2026-06-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 5, sales_amount: 90, profit_amount: 22 },
+    { transaction_date: "2026-07-23", item_code: "ACTI9", item_name: "Acti9 breaker", category: "Electronics", quantity: 3, sales_amount: 70, profit_amount: 18 },
+    { transaction_date: "2026-05-24", item_code: "LP00656", item_name: "PP trolley", category: "Sundry", quantity: 2, sales_amount: 40, profit_amount: 10 },
+    { transaction_date: "2026-06-24", item_code: "LP00656", item_name: "PP trolley", category: "Sundry", quantity: 3, sales_amount: 50, profit_amount: 12 },
+    { transaction_date: "2026-07-24", item_code: "LP00656", item_name: "PP trolley", category: "Sundry", quantity: 2, sales_amount: 45, profit_amount: 11 },
 
     // Current incomplete month — ignored.
     { transaction_date: "2026-11-02", item_code: "A001100", item_name: "Pen", category: "Stationery", quantity: 5, sales_amount: 50, profit_amount: 10 },
@@ -159,11 +202,12 @@ test("buildExpectedStockedSalesReport applies GP, A0, and seasonal filters", () 
   const report = buildExpectedStockedSalesReport(rows, { now });
   assert.deepEqual(report.season.calendarMonths, ["08", "09", "10"]);
   assert.equal(report.incompleteMonth, "2026-11");
-  assert.equal(report.summary.itemCount, 2);
+  assert.equal(report.summary.itemCount, 4);
   assert.equal(report.rows.some((row) => row.itemCode === "A001300"), false);
-  assert.equal(report.rows.some((row) => row.itemCode.startsWith("LP")), false);
+  assert.equal(report.rows.some((row) => row.itemCode === "LP001"), false);
   assert.equal(report.rows.some((row) => row.itemCode === "TIMBER"), false);
-  assert.equal(report.rows.some((row) => row.itemCode === "ACTI9"), false);
+  assert.equal(report.rows.some((row) => row.itemCode === "ACTI9"), true);
+  assert.equal(report.rows.some((row) => row.itemCode === "LP00656"), true);
 
   const pen = report.rows.find((row) => row.itemCode === "A001100");
   assert.equal(pen.expectedMonth, "2026-06");
@@ -177,7 +221,17 @@ test("buildExpectedStockedSalesReport applies GP, A0, and seasonal filters", () 
   assert.equal(soap.expectedSales, 60);
   assert.equal(soap.peakMonth, "2026-06");
 
-  assert.equal(report.summary.expectedSales, 260);
+  const acti9 = report.rows.find((row) => row.itemCode === "ACTI9");
+  assert.equal(acti9.expectedMonth, "2026-05");
+  assert.equal(acti9.expectedSales, 80);
+  assert.equal(acti9.peakMonth, "2026-06");
+
+  const trolley = report.rows.find((row) => row.itemCode === "LP00656");
+  assert.equal(trolley.expectedMonth, "2026-07");
+  assert.equal(trolley.expectedSales, 45);
+  assert.equal(trolley.peakMonth, "2026-06");
+
+  assert.equal(report.summary.expectedSales, 385);
   assert.ok(Number.isFinite(report.summary.expectedProfit));
   assert.ok(Number.isFinite(report.summary.expectedGpPercent));
   assert.ok(Array.isArray(report.profitableRows));
@@ -186,7 +240,7 @@ test("buildExpectedStockedSalesReport applies GP, A0, and seasonal filters", () 
   const personal = report.categoryRows.find((row) => row.category === "Personal Care");
   assert.equal(stationery.expectedSales, 200);
   assert.equal(personal.expectedSales, 60);
-  assert.equal(stationery.sharePercent, 76.92);
+  assert.equal(stationery.sharePercent, 51.95);
   assert.ok(Number.isFinite(stationery.expectedProfit));
   assert.ok(Number.isFinite(stationery.expectedGpPercent));
 });

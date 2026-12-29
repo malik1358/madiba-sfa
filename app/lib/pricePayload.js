@@ -43,8 +43,8 @@ function looksLikeItemName(value) {
 /**
  * Local-product (LP*) item-code prefix. Catalogue / New Order visibility must not
  * hide an LP code solely for this prefix — use {@link isBuildingMaterialItem}
- * (category + name patterns). Expected Stocked Sales drops every non-A0 code
- * (LP*, TIMBER, ACTI9, etc.) via `isLocalProductItemCode`.
+ * (category + name patterns). Expected Stocked Sales keeps local non-BM
+ * items and still drops local building material via `isBuildingMaterialItem`.
  */
 export function isExcludedItemCode(value) {
   return normalizeCode(value).startsWith("LP");

@@ -2,14 +2,17 @@
  * Expected monthly sales if every qualifying item is in stock.
  * Per item: second-highest completed monthly net sales after excluding
  * company seasonal peak months. Items need lifetime GP% > 10%.
- * Local items (codes that do not start with A0) are excluded.
+ * Local items are included except building material (category, missing
+ * category, and board/timber name patterns). A0 import codes stay in.
  */
 
 import { monthKeyFromDateKey, salesDateKey } from "./categoryGrowth.js";
 import { normalizeCategoryName, UNCLASSIFIED_CATEGORY } from "./categoryIdentity.js";
+import { isEodStockSectionLabel } from "./eodStock.js";
 import { resolveCanonicalItemCode } from "./itemCodeAliases.js";
 import { preferItemDisplayName, normalizeReportItemCode, isDoNotUseItemName } from "./itemReportIdentity.js";
 import { applyMasterUnitQtyFields } from "./masterUnitQty.js";
+import { isBuildingMaterialItem } from "./pricePayload.js";
 import { getKsaDateString } from "./workdayActivity.js";
 import { grossProfitPercent } from "./madibaBrandGp.js";
 
@@ -76,13 +79,34 @@ export function normalizeExpectedStockedItemCode(value) {
 }
 
 /**
- * Local / non-import catalogue items — excluded from this report.
+ * Local / non-import catalogue items.
  * Import SKUs use A0 codes (A004101, A005215/1). Anything else
- * (LP*, TIMBER, ACTI9, ACCESS, B…, word codes) is treated as local and dropped.
+ * (LP*, TIMBER, ACTI9, ACCESS, B…, word codes) is treated as local.
  */
 export function isLocalProductItemCode(value) {
   const code = normalizeExpectedStockedItemCode(value);
   return !code || !code.startsWith("A0");
+}
+
+/**
+ * Expected Stocked Sales keeps A0 import codes and local items that are
+ * not building material. Repeat Order (Local) still uses
+ * `isLocalProductItemCode` on its own.
+ */
+export function isExpectedStockedSalesItem({
+  itemCode = "",
+  itemName = "",
+  category = "",
+} = {}) {
+  const code = normalizeExpectedStockedItemCode(itemCode);
+  if (!code) return false;
+  if (isEodStockSectionLabel(code) || isEodStockSectionLabel(itemName)) return false;
+  if (!isLocalProductItemCode(code)) return true;
+  return !isBuildingMaterialItem({
+    item_code: code,
+    item_name: itemName,
+    category,
+  });
 }
 
 /**
@@ -376,7 +400,11 @@ export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth 
 
   (rows || []).forEach((row) => {
     const rawCode = normalizeExpectedStockedItemCode(row?.item_code || row?.itemCode);
-    if (!rawCode || isLocalProductItemCode(rawCode)) return;
+    if (!isExpectedStockedSalesItem({
+      itemCode: rawCode,
+      itemName: row?.item_name || row?.itemName,
+      category: row?.category,
+    })) return;
     const itemCode = resolveCanonicalItemCode(rawCode) || rawCode;
     const dateKey = salesDateKey(row?.transaction_date);
     const month = monthKeyFromDateKey(dateKey);

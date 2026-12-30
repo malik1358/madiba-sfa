@@ -41,6 +41,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 103, ar: 127 },
   },
   {
+    id: "product-catalogue",
+    version: 1,
+    moduleKeys: ["productCatalogue"],
+    title: { en: "Use the Product Catalogue", ar: "استخدام كتالوج المنتجات" },
+    description: {
+      en: "Choose the price list, find a product, show its photos, and send a product or the catalogue link on WhatsApp.",
+      ar: "اختر قائمة الأسعار، ابحث عن المنتج، اعرض صوره، وأرسل المنتج أو رابط الكتالوج على واتساب.",
+    },
+    seconds: { en: 121, ar: 148 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

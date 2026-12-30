@@ -8,6 +8,17 @@ import { MODULES, pathMatchesModuleHref } from "./moduleAccess.js";
  */
 export const TRAINING_VIDEOS = [
   {
+    id: "my-day",
+    version: 1,
+    moduleKeys: ["myDay"],
+    title: { en: "My Day: attendance, visits, and lunch", ar: "يومي: الحضور والزيارات والغداء" },
+    description: {
+      en: "Morning attendance, today's visits, a visit without an order, lunch, and end of day.",
+      ar: "حضور الصباح، زيارات اليوم، زيارة بدون طلب، الغداء، ونهاية اليوم.",
+    },
+    seconds: { en: 103, ar: 140 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

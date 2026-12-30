@@ -4,6 +4,8 @@
  * company seasonal peak months. Items need lifetime GP% > 10%.
  * Local items are included except building material (category, missing
  * category, and board/timber name patterns). A0 import codes stay in.
+ * A new item without a full completed month is estimated from its first sale:
+ * net sales so far / days of history * 30.
  */
 
 import { monthKeyFromDateKey, salesDateKey } from "./categoryGrowth.js";
@@ -30,6 +32,15 @@ export const EXPECTED_STOCKED_SALES_MIN_GP_PERCENT = 10;
 export const EXPECTED_STOCKED_SALES_PROFITABLE_GP_PERCENT = 0;
 export const EXPECTED_STOCKED_SALES_MAX_SEASON_MONTHS = 3;
 export const EXPECTED_STOCKED_SALES_SEASON_LIFT = 1.25;
+export const EXPECTED_STOCKED_SALES_ESTIMATE_MONTH_DAYS = 30;
+
+/** Why an item with sales is missing from the GP > 0% view. */
+export const EXPECTED_STOCKED_SALES_SKIP_REASONS = {
+  noProfit: "no_profit",
+  seasonalOnly: "seasonal_only",
+  noNetSales: "no_net_sales",
+  newBuildingMaterial: "new_building_material",
+};
 
 export const EXPECTED_STOCKED_SALES_ITEM_FILTER_KEYS = [
   "itemCode",
@@ -45,6 +56,16 @@ export const EXPECTED_STOCKED_SALES_ITEM_FILTER_KEYS = [
   "expectedSales",
   "expectedProfit",
   "expectedGpPercent",
+];
+
+export const EXPECTED_STOCKED_SALES_SKIPPED_FILTER_KEYS = [
+  "itemCode",
+  "itemName",
+  "category",
+  "reason",
+  "gpPercent",
+  "lastSaleDate",
+  "lifeSales",
 ];
 
 export const EXPECTED_STOCKED_SALES_CATEGORY_FILTER_KEYS = [
@@ -262,6 +283,99 @@ export function pickSecondHighestMonth(monthlyRows = []) {
   };
 }
 
+function daysInclusive(fromDate, toDate) {
+  const from = Date.parse(`${fromDate}T00:00:00Z`);
+  const to = Date.parse(`${toDate}T00:00:00Z`);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+  return Math.max(1, Math.round((to - from) / 86400000) + 1);
+}
+
+function nextMonthKey(monthKey) {
+  const [year, month] = monthKey.split("-").map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+/** Completed non-seasonal calendar months the item could have sold in from day one, capped at 2. */
+function fullEligibleMonthsSinceLaunch(firstSaleDate, incompleteMonth, seasonCalendarMonths) {
+  let month = firstSaleDate.slice(0, 7);
+  if (!firstSaleDate.endsWith("-01")) month = nextMonthKey(month);
+  let count = 0;
+  while (month < incompleteMonth && count < 2) {
+    if (!isSeasonalMonthKey(month, seasonCalendarMonths)) count += 1;
+    month = nextMonthKey(month);
+  }
+  return count;
+}
+
+function isBuildingMaterialBucket(bucket) {
+  return isExcludedCategory(bucket.category)
+    || isMissingOrderCategory(bucket.category)
+    || isBuildingMaterialItem({
+      item_code: bucket.itemCode,
+      item_name: bucket.itemName,
+      category: bucket.category,
+    });
+}
+
+function estimateFromHistory({ sales, profit, qty, firstDate, lastDate, eligibleMonthCount, month }) {
+  const days = daysInclusive(firstDate, lastDate);
+  if (!days) return null;
+  const factor = EXPECTED_STOCKED_SALES_ESTIMATE_MONTH_DAYS / days;
+  return {
+    expectedMonth: month,
+    expectedSales: roundMoney(sales * factor),
+    expectedProfit: roundMoney(profit * factor),
+    expectedQty: roundQty(qty * factor),
+    expectedGpPercent: roundPercent(grossProfitPercent(sales, profit)),
+    peakMonth: "",
+    peakSales: null,
+    eligibleMonthCount,
+    estimateDays: days,
+    estimateSales: roundMoney(sales),
+  };
+}
+
+/**
+ * Expected month for one item. Established items use the second-highest month.
+ * An item with no full completed month yet, or whose only usable sales are in
+ * the open month, is estimated from the days of history it has. Building
+ * material is never estimated: one bulk deal would be multiplied up.
+ */
+function pickExpectedForBucket(bucket, { seasonCalendarMonths, incompleteMonth, latestDate }) {
+  let eligibleMonths = [...bucket.months.values()]
+    .filter((monthRow) => !isSeasonalMonthKey(monthRow.month, seasonCalendarMonths));
+  const { current, firstSaleDate } = bucket;
+
+  if (firstSaleDate && latestDate >= firstSaleDate && !isBuildingMaterialBucket(bucket)) {
+    const fullMonths = fullEligibleMonthsSinceLaunch(firstSaleDate, incompleteMonth, seasonCalendarMonths);
+    if (fullMonths === 0) {
+      return estimateFromHistory({
+        sales: bucket.lifeSales + current.sales,
+        profit: bucket.lifeProfit + current.profit,
+        qty: [...bucket.months.values()].reduce((sum, row) => sum + row.qty, 0) + current.qty,
+        firstDate: firstSaleDate,
+        lastDate: latestDate,
+        eligibleMonthCount: eligibleMonths.length,
+        month: incompleteMonth,
+      });
+    }
+    if (!eligibleMonths.length && current.firstSaleDate) {
+      return estimateFromHistory({
+        ...current,
+        firstDate: current.firstSaleDate,
+        lastDate: latestDate,
+        eligibleMonthCount: 0,
+        month: incompleteMonth,
+      });
+    }
+    // A part-month launch would otherwise be the "second-highest" of only two months.
+    if (fullMonths === 1 && eligibleMonths.length > 1 && !firstSaleDate.endsWith("-01")) {
+      eligibleMonths = eligibleMonths.filter((row) => row.month !== firstSaleDate.slice(0, 7));
+    }
+  }
+  return pickSecondHighestMonth(eligibleMonths);
+}
+
 function emptyItemBucket(itemCode) {
   return {
     itemCode,
@@ -270,9 +384,16 @@ function emptyItemBucket(itemCode) {
     lifeSales: 0,
     lifeProfit: 0,
     lastSaleDate: "",
+    firstSaleDate: "",
+    current: { sales: 0, profit: 0, qty: 0, firstSaleDate: "", lastSaleDate: "" },
     sourceCodes: new Set([itemCode]),
     months: new Map(),
   };
+}
+
+function earliestDate(left, right) {
+  if (!left || !right) return left || right || "";
+  return left < right ? left : right;
 }
 
 function mergeItemBucketInto(target, source) {
@@ -287,6 +408,14 @@ function mergeItemBucketInto(target, source) {
   target.lifeProfit += Number(source.lifeProfit || 0);
   if (source.lastSaleDate && (!target.lastSaleDate || source.lastSaleDate > target.lastSaleDate)) {
     target.lastSaleDate = source.lastSaleDate;
+  }
+  target.firstSaleDate = earliestDate(target.firstSaleDate, source.firstSaleDate);
+  target.current.sales += source.current.sales;
+  target.current.profit += source.current.profit;
+  target.current.qty += source.current.qty;
+  target.current.firstSaleDate = earliestDate(target.current.firstSaleDate, source.current.firstSaleDate);
+  if (source.current.lastSaleDate > target.current.lastSaleDate) {
+    target.current.lastSaleDate = source.current.lastSaleDate;
   }
   (source.sourceCodes || []).forEach((code) => target.sourceCodes.add(code));
   source.months.forEach((monthRow, month) => {
@@ -395,13 +524,18 @@ export function collapseExpectedStockedItemBuckets(byItem = new Map()) {
  * Aggregate active_sales lines into per-item lifetime totals and monthly nets.
  * Replacement item codes (aliases / pack changes) are collapsed so history is not double-counted.
  */
-export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth = "" } = {}) {
+export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth = "", today = "" } = {}) {
   const byItem = new Map();
   let firstDate = "";
   let lastDate = "";
+  let latestDate = "";
   let sourceRowCount = 0;
 
   (rows || []).forEach((row) => {
+    const uploadedDate = salesDateKey(row?.transaction_date);
+    if (uploadedDate && uploadedDate > latestDate && (!today || uploadedDate <= today)) {
+      latestDate = uploadedDate;
+    }
     const rawCode = normalizeExpectedStockedItemCode(row?.item_code || row?.itemCode);
     if (!isExpectedStockedSalesItem({
       itemCode: rawCode,
@@ -409,18 +543,22 @@ export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth 
       category: row?.category,
     })) return;
     const itemCode = resolveCanonicalItemCode(rawCode) || rawCode;
-    const dateKey = salesDateKey(row?.transaction_date);
+    const dateKey = uploadedDate;
     const month = monthKeyFromDateKey(dateKey);
-    if (!month || month === incompleteMonth) return;
+    if (!month) return;
+    const isOpenMonth = month === incompleteMonth;
+    if (isOpenMonth && today && dateKey > today) return;
 
     const sales = Number(row?.sales_amount ?? row?.salesAmount);
     const profit = Number(row?.profit_amount ?? row?.profitAmount);
     const qty = Number(row?.quantity);
     if (!Number.isFinite(sales) && !Number.isFinite(profit) && !Number.isFinite(qty)) return;
 
-    sourceRowCount += 1;
-    if (!firstDate || dateKey < firstDate) firstDate = dateKey;
-    if (!lastDate || dateKey > lastDate) lastDate = dateKey;
+    if (!isOpenMonth) {
+      sourceRowCount += 1;
+      if (!firstDate || dateKey < firstDate) firstDate = dateKey;
+      if (!lastDate || dateKey > lastDate) lastDate = dateKey;
+    }
 
     let bucket = byItem.get(itemCode);
     if (!bucket) {
@@ -430,12 +568,22 @@ export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth 
     bucket.sourceCodes.add(rawCode);
     bucket.itemName = preferItemDisplayName(bucket.itemName, row?.item_name || row?.itemName, itemCode);
     const category = normalizeCategoryName(row?.category);
-    if (category && category !== UNCLASSIFIED_CATEGORY) bucket.category = category;
-    if (!bucket.lastSaleDate || dateKey > bucket.lastSaleDate) bucket.lastSaleDate = dateKey;
+    if (category && category !== UNCLASSIFIED_CATEGORY
+      && (!isOpenMonth || bucket.category === UNCLASSIFIED_CATEGORY)) bucket.category = category;
 
     const safeSales = Number.isFinite(sales) ? sales : 0;
     const safeProfit = Number.isFinite(profit) ? profit : 0;
     const safeQty = Number.isFinite(qty) ? qty : 0;
+    if (safeSales > 0) bucket.firstSaleDate = earliestDate(bucket.firstSaleDate, dateKey);
+    if (isOpenMonth) {
+      bucket.current.sales += safeSales;
+      bucket.current.profit += safeProfit;
+      bucket.current.qty += safeQty;
+      if (safeSales > 0) bucket.current.firstSaleDate = earliestDate(bucket.current.firstSaleDate, dateKey);
+      if (dateKey > bucket.current.lastSaleDate) bucket.current.lastSaleDate = dateKey;
+      return;
+    }
+    if (!bucket.lastSaleDate || dateKey > bucket.lastSaleDate) bucket.lastSaleDate = dateKey;
     bucket.lifeSales += safeSales;
     bucket.lifeProfit += safeProfit;
 
@@ -447,28 +595,45 @@ export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth 
   });
 
   const collapsed = collapseExpectedStockedItemBuckets(byItem);
-  return { byItem: collapsed, firstDate, lastDate, sourceRowCount };
+  return { byItem: collapsed, firstDate, lastDate, latestDate, sourceRowCount };
 }
 
 function buildCohortFromBuckets(byItem, {
   seasonCalendarMonths = [],
   minGpPercent = EXPECTED_STOCKED_SALES_MIN_GP_PERCENT,
+  incompleteMonth = "",
+  latestDate = "",
 } = {}) {
   const itemRows = [];
+  const skippedRows = [];
   byItem.forEach((bucket) => {
-    const gpPercent = grossProfitPercent(bucket.lifeSales, bucket.lifeProfit);
-    if (gpPercent == null || gpPercent <= Number(minGpPercent)) return;
+    const picked = pickExpectedForBucket(bucket, { seasonCalendarMonths, incompleteMonth, latestDate });
+    // The open month counts toward lifetime GP only when it is part of the estimate.
+    const useOpenMonth = Boolean(picked?.estimateDays) || !bucket.months.size;
+    const lifeSales = bucket.lifeSales + (useOpenMonth ? bucket.current.sales : 0);
+    const lifeProfit = bucket.lifeProfit + (useOpenMonth ? bucket.current.profit : 0);
+    const gpPercent = grossProfitPercent(lifeSales, lifeProfit);
 
-    const eligibleMonths = [...bucket.months.values()]
-      .filter((monthRow) => !isSeasonalMonthKey(monthRow.month, seasonCalendarMonths))
-      .map((monthRow) => ({
-        month: monthRow.month,
-        sales: roundMoney(monthRow.sales),
-        profit: roundMoney(monthRow.profit),
-        qty: roundQty(monthRow.qty),
-      }));
-    const picked = pickSecondHighestMonth(eligibleMonths);
-    if (!picked || !(picked.expectedSales > 0)) return;
+    let skipReason = "";
+    if (!(lifeSales > 0) || gpPercent == null) skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.noNetSales;
+    else if (gpPercent <= Number(minGpPercent)) skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.noProfit;
+    else if (!picked) {
+      skipReason = bucket.months.size
+        ? EXPECTED_STOCKED_SALES_SKIP_REASONS.seasonalOnly
+        : EXPECTED_STOCKED_SALES_SKIP_REASONS.newBuildingMaterial;
+    } else if (!(picked.expectedSales > 0)) skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.noNetSales;
+    if (skipReason) {
+      skippedRows.push({
+        itemCode: bucket.itemCode,
+        itemName: bucket.itemName || bucket.itemCode,
+        category: bucket.category || UNCLASSIFIED_CATEGORY,
+        reason: skipReason,
+        gpPercent: roundPercent(gpPercent),
+        lastSaleDate: bucket.current.lastSaleDate || bucket.lastSaleDate,
+        lifeSales: roundMoney(bucket.lifeSales + bucket.current.sales),
+      });
+      return;
+    }
 
     const mergedFrom = [...(bucket.sourceCodes || [])]
       .map((code) => normalizeExpectedStockedItemCode(code))
@@ -481,8 +646,8 @@ function buildCohortFromBuckets(byItem, {
       category: bucket.category || UNCLASSIFIED_CATEGORY,
       mergedFrom: mergedFrom.join(", "),
       gpPercent: roundPercent(gpPercent),
-      lifeSales: roundMoney(bucket.lifeSales),
-      lifeProfit: roundMoney(bucket.lifeProfit),
+      lifeSales: roundMoney(lifeSales),
+      lifeProfit: roundMoney(lifeProfit),
       eligibleMonthCount: picked.eligibleMonthCount,
       peakMonth: picked.peakMonth,
       peakSales: picked.peakSales,
@@ -491,8 +656,11 @@ function buildCohortFromBuckets(byItem, {
       expectedSales: picked.expectedSales,
       expectedProfit: picked.expectedProfit,
       expectedGpPercent: picked.expectedGpPercent,
+      estimateDays: picked.estimateDays || null,
+      estimateSales: picked.estimateSales ?? null,
     });
   });
+  skippedRows.sort((a, b) => b.lifeSales - a.lifeSales || a.itemCode.localeCompare(b.itemCode));
 
   itemRows.sort((a, b) => b.expectedSales - a.expectedSales
     || a.itemCode.localeCompare(b.itemCode));
@@ -535,6 +703,7 @@ function buildCohortFromBuckets(byItem, {
   return {
     minGpPercent: Number(minGpPercent),
     rows: itemRows,
+    skippedRows,
     categoryRows,
     summary: {
       itemCount: itemRows.length,
@@ -554,8 +723,11 @@ export function buildExpectedStockedSalesReport(rows = [], {
   masterUnits = null,
 } = {}) {
   const incompleteMonth = currentIncompleteMonthKey(now);
-  const { byItem, firstDate, lastDate, sourceRowCount } = aggregateExpectedStockedSalesLines(rows, {
+  const {
+    byItem, firstDate, lastDate, latestDate, sourceRowCount,
+  } = aggregateExpectedStockedSalesLines(rows, {
     incompleteMonth,
+    today: getKsaDateString(now),
   });
 
   const companyMonthly = new Map();
@@ -580,16 +752,21 @@ export function buildExpectedStockedSalesReport(rows = [], {
   const primary = buildCohortFromBuckets(byItem, {
     seasonCalendarMonths: season.calendarMonths,
     minGpPercent,
+    incompleteMonth,
+    latestDate,
   });
   const profitable = buildCohortFromBuckets(byItem, {
     seasonCalendarMonths: season.calendarMonths,
     minGpPercent: EXPECTED_STOCKED_SALES_PROFITABLE_GP_PERCENT,
+    incompleteMonth,
+    latestDate,
   });
 
   const report = {
     asOfDate: getKsaDateString(now),
     incompleteMonth,
     span: { firstDate, lastDate },
+    latestSalesDate: latestDate,
     sourceRowCount,
     season: {
       calendarMonths: season.calendarMonths,
@@ -605,6 +782,7 @@ export function buildExpectedStockedSalesReport(rows = [], {
     profitableRows: profitable.rows,
     profitableCategoryRows: profitable.categoryRows,
     profitableSummary: profitable.summary,
+    skippedRows: profitable.skippedRows,
   };
   return applyMasterUnitsToExpectedStockedSalesReport(report, masterUnits);
 }

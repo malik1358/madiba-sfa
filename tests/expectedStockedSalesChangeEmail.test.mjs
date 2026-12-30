@@ -458,3 +458,16 @@ test("sample force sends even without a prior snapshot", async () => {
   assert.match(messages[0].subject, /^\[SAMPLE\]/);
   assert.match(messages[0].html, /first snapshot/i);
 });
+
+test("new-item estimates explain their basis in the change email", () => {
+  const snap = (item) => ({ expectedSales: item?.expectedSales || 0, items: item ? { LP00688: item } : {} });
+  const first = { expectedSales: 9000, expectedProfit: 1800, expectedMonth: "2026-12", estimateDays: 10, estimateSales: 3000 };
+  const later = { ...first, expectedSales: 6000, estimateDays: 20, estimateSales: 4000 };
+  const closed = { expectedSales: 7000, expectedProfit: 1800, expectedMonth: "2026-12" };
+  const reason = (current, previous) => diffExpectedStockedSalesChange({
+    current: snap(current), previous: snap(previous),
+  }).movers[0].reason;
+  assert.match(reason(first, null), /New item, estimated .* 3,000\.00 SAR sold in 10 days, scaled to 30 days/);
+  assert.match(reason(later, first), /estimate updated: 4,000\.00 SAR sold in 20 days/);
+  assert.match(reason(closed, later), /Now uses the full month .* instead of the new-item estimate/);
+});

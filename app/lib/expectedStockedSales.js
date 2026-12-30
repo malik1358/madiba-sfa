@@ -36,6 +36,7 @@ export const EXPECTED_STOCKED_SALES_ESTIMATE_MONTH_DAYS = 30;
 
 /** Why an item with sales is missing from the GP > 0% view. */
 export const EXPECTED_STOCKED_SALES_SKIP_REASONS = {
+  discontinued: "discontinued",
   noProfit: "no_profit",
   seasonalOnly: "seasonal_only",
   noNetSales: "no_net_sales",
@@ -598,11 +599,22 @@ export function aggregateExpectedStockedSalesLines(rows = [], { incompleteMonth 
   return { byItem: collapsed, firstDate, lastDate, latestDate, sourceRowCount };
 }
 
+/**
+ * A merged item is discontinued only when every code in it is. The alias target
+ * can itself be discontinued while a source code still sells (photocopy paper:
+ * A005425 is discontinued, A004555 is live).
+ */
+function isDiscontinuedBucket(bucket, discontinuedCodes) {
+  if (!(discontinuedCodes instanceof Set) || !discontinuedCodes.size) return false;
+  return [...bucket.sourceCodes].every((code) => discontinuedCodes.has(code));
+}
+
 function buildCohortFromBuckets(byItem, {
   seasonCalendarMonths = [],
   minGpPercent = EXPECTED_STOCKED_SALES_MIN_GP_PERCENT,
   incompleteMonth = "",
   latestDate = "",
+  discontinuedCodes = null,
 } = {}) {
   const itemRows = [];
   const skippedRows = [];
@@ -615,7 +627,9 @@ function buildCohortFromBuckets(byItem, {
     const gpPercent = grossProfitPercent(lifeSales, lifeProfit);
 
     let skipReason = "";
-    if (!(lifeSales > 0) || gpPercent == null) skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.noNetSales;
+    if (isDiscontinuedBucket(bucket, discontinuedCodes)) {
+      skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.discontinued;
+    } else if (!(lifeSales > 0) || gpPercent == null) skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.noNetSales;
     else if (gpPercent <= Number(minGpPercent)) skipReason = EXPECTED_STOCKED_SALES_SKIP_REASONS.noProfit;
     else if (!picked) {
       skipReason = bucket.months.size
@@ -721,6 +735,7 @@ export function buildExpectedStockedSalesReport(rows = [], {
   maxSeasonMonths = EXPECTED_STOCKED_SALES_MAX_SEASON_MONTHS,
   seasonLift = EXPECTED_STOCKED_SALES_SEASON_LIFT,
   masterUnits = null,
+  discontinuedCodes = null,
 } = {}) {
   const incompleteMonth = currentIncompleteMonthKey(now);
   const {
@@ -754,12 +769,14 @@ export function buildExpectedStockedSalesReport(rows = [], {
     minGpPercent,
     incompleteMonth,
     latestDate,
+    discontinuedCodes,
   });
   const profitable = buildCohortFromBuckets(byItem, {
     seasonCalendarMonths: season.calendarMonths,
     minGpPercent: EXPECTED_STOCKED_SALES_PROFITABLE_GP_PERCENT,
     incompleteMonth,
     latestDate,
+    discontinuedCodes,
   });
 
   const report = {

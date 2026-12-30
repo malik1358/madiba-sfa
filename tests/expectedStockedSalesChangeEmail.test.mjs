@@ -471,3 +471,15 @@ test("new-item estimates explain their basis in the change email", () => {
   assert.match(reason(later, first), /estimate updated: 4,000\.00 SAR sold in 20 days/);
   assert.match(reason(closed, later), /Now uses the full month .* instead of the new-item estimate/);
 });
+
+test("a discontinued item is explained when it leaves the report", () => {
+  const current = summarizeExpectedStockedChangeSnapshot({
+    asOfDate: "2026-12-31",
+    report: { ...makeReport({ sales: 0 }), skippedRows: [{ itemCode: "A004078", reason: "discontinued" }] },
+  });
+  const diff = diffExpectedStockedSalesChange({
+    current,
+    previous: { expectedSales: 5920, items: { A004078: { expectedSales: 5920 } } },
+  });
+  assert.equal(diff.movers[0].reason, "Removed: marked discontinued.");
+});

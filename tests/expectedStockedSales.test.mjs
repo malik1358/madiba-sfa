@@ -406,3 +406,27 @@ test("items that are not counted are listed with a reason", () => {
   });
   assert.equal(findRow(report, "A009001"), undefined);
 });
+
+test("discontinued items are left out unless a merged code is still live", () => {
+  const paper = { item_name: "PHOTOCOPY PAPER A4 80 GSM" };
+  const rows = [
+    ...["2026-05-05", "2026-06-05", "2026-07-05"].flatMap((date) => [
+      sale(date, "A004078", 1000, 200, { item_name: "BOX FILE" }),
+      sale(date, "A005425", 400, 80, paper),
+      sale(date, "A004555", 600, 120, paper),
+      sale(date, "A003946", 300, 60, { item_name: "GLOVES SMALL" }),
+    ]),
+    sale("2026-12-05", "LP00466", 100, 20),
+  ];
+  const report = buildExpectedStockedSalesReport([...filler, ...rows], {
+    now: new Date("2026-12-10T08:00:00+03:00"),
+    discontinuedCodes: new Set(["A004078", "A005425", "A003946", "A006297", "LP00466"]),
+  });
+  assert.equal(findRow(report, "A005425").expectedSales, 1000);
+  const discontinued = report.skippedRows.filter((row) => row.reason === "discontinued").map((row) => row.itemCode);
+  assert.deepEqual(discontinued.sort(), ["A004078", "A006297", "LP00466"]);
+  discontinued.forEach((code) => {
+    assert.equal(findRow(report, code), undefined);
+    assert.equal(report.rows.some((row) => row.itemCode === code), false);
+  });
+});

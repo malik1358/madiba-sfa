@@ -223,7 +223,8 @@ test("missing Jeddah upload still lists transfers into Jeddah and keeps 30 days 
   assert.equal(ready.jeddahStockReady, true);
   assert.equal(ready.summary.jeddahStockItems, 1);
   const toJeddah = ready.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A004900");
-  assert.equal(toJeddah.suggestedQty, 30);
+  // Jeddah peak 14 → daily 2 → 30-day target 60.
+  assert.equal(toJeddah.suggestedQty, 60);
   assert.equal(toJeddah.peakWeeklyQty, 14);
   assert.equal(ready.directions.jeddahToRiyadh.rows[0].itemCode, "A004901");
   assert.equal(ready.directions.jeddahToDammam.rows[0].itemCode, "A004901");
@@ -294,7 +295,7 @@ test("Dammam sends only the Jeddah sales need Riyadh cannot cover", () => {
     saleRows: [
       // Riyadh peak 21 → reserve 90; stock 100 → Riyadh can send at most 10.
       { item_code: "A004913", quantity: 21, sales_amount: 210, transaction_date: "2026-12-10", voucher_type: "RIYADH W/S CREDIT", category: "Personal Care" },
-      // Jeddah peak 35 → 15-day target 75.
+      // Jeddah peak 35 → 30-day target 150.
       { item_code: "A004913", quantity: 35, sales_amount: 350, transaction_date: "2026-12-11", voucher_type: "JEDDAH W/S CREDIT", category: "Personal Care" },
       // Dammam peak 14 → reserve 60; stock 80 → Dammam can send at most 20.
       { item_code: "A004913", quantity: 14, sales_amount: 140, transaction_date: "2026-12-12", voucher_type: "DAMMAM W/S CREDIT", category: "Personal Care" },
@@ -808,7 +809,7 @@ test("sales, stock, and suggested transfer use the carton when closing qty is ba
   assert.ok(paper.suggestedQty < 80);
 });
 
-test("Jeddah 15-day target follows the carton peak, not the base-unit sales qty", () => {
+test("Jeddah 30-day target follows the carton peak, not the base-unit sales qty", () => {
   // A004092 packing is 96 pcs/CTN. A Jeddah peak week of 192 pcs is 2 CTN.
   // The old path converted the peak to 2 but left the target at the raw 412 pcs.
   const report = buildInterCityStockTransferReport({
@@ -835,9 +836,9 @@ test("Jeddah 15-day target follows the carton peak, not the base-unit sales qty"
   assert.equal(row.unit, "CTN");
   assert.equal(row.peakWeeklyQty, 2);
   assert.equal(row.sourceQty, 100);
-  assert.equal(row.targetCoverQty, 5);
+  assert.equal(row.targetCoverQty, 9);
   assert.ok(row.suggestedQty > 0);
-  assert.ok(row.suggestedQty <= 5);
+  assert.ok(row.suggestedQty <= 9);
   assert.notEqual(row.targetCoverQty, 412);
 });
 
@@ -1042,7 +1043,7 @@ test("rows above 10 CBM always use the 2nd-highest destination week", () => {
     ],
     masterUnits: {},
   });
-  const cbm = { A005355: 0.2833, A005353: 0.5, A005356: 0.3 };
+  const cbm = { A005355: 0.2833, A005353: 0.4, A005356: 0.3 };
   const out = applyCbmToInterCityReport(
     allocateJeddahInboundFromRiyadhFirst(applyHighCbmSecondPeak(report, cbm)),
     cbm,
@@ -1052,9 +1053,9 @@ test("rows above 10 CBM always use the 2nd-highest destination week", () => {
   assert.equal(rows.A005355.peakWeeklyQty, 14);
   assert.equal(rows.A005355.peakWeekKey, "2026-12-14");
   assert.equal(rows.A005355.highestPeakWeeklyQty, 52);
-  assert.equal(rows.A005355.targetCoverQty, 30);
-  assert.equal(rows.A005355.suggestedQty, 30);
-  assert.equal(rows.A005355.totalCbm, 8.499);
+  assert.equal(rows.A005355.targetCoverQty, 60);
+  assert.equal(rows.A005355.suggestedQty, 60);
+  assert.equal(rows.A005355.totalCbm, 16.998);
   assert.equal(rows.A005353.usedSecondPeak, false);
   assert.equal(rows.A005353.peakWeeklyQty, 5);
   assert.equal(rows.A005356.usedSecondPeak, false);
@@ -1091,8 +1092,8 @@ test("transfers out of Riyadh always leave at least 5 at Riyadh", () => {
   const fromDammam = split.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A007003");
   assert.equal(fromRiyadh.suggestedQty, 3);
   assert.equal(fromRiyadh.remainingAtSource, 5);
-  // Dammam keeps its own 30-day reserve (30), so it sends 20 of the 147 still needed.
-  assert.equal(fromRiyadh.targetCoverQty, 150);
+  // Dammam keeps its own 30-day reserve (30), so it sends 20 of the 297 still needed.
+  assert.equal(fromRiyadh.targetCoverQty, 300);
   assert.equal(fromDammam.suggestedQty, 20);
 });
 
@@ -1108,4 +1109,30 @@ test("Riyadh minimum of 5 applies after carton conversion", () => {
   assert.equal(row.sourceQty, 8);
   assert.equal(row.suggestedQty, 3);
   assert.equal(row.remainingAtSource, 5);
+});
+
+test("only transfers into Jeddah cover 30 days; other cities stay at 15", () => {
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-30",
+    now: new Date("2026-12-30T12:00:00+03:00"),
+    stockRows: [
+      { itemCode: "A007010", itemName: "From Riyadh", unit: "CTN", cities: { riyadh: { qty: 1000 }, dammam: { qty: 0 }, jeddah: { qty: 0 } } },
+      { itemCode: "A007011", itemName: "From Jeddah", unit: "CTN", cities: { riyadh: { qty: 0 }, dammam: { qty: 0 }, jeddah: { qty: 1000 } } },
+    ],
+    saleRows: [
+      sale("A007010", "2026-12-15", 14, "JEDDAH"),
+      sale("A007010", "2026-12-15", 14, "DAMMAM"),
+      sale("A007011", "2026-12-15", 14, "RIYADH"),
+    ],
+    masterUnits: {},
+  });
+  const { directions } = report;
+  assert.equal(directions.riyadhToJeddah.coverDays, 30);
+  assert.equal(directions.dammamToJeddah.coverDays, 30);
+  assert.equal(directions.riyadhToDammam.coverDays, 15);
+  assert.equal(directions.jeddahToRiyadh.coverDays, 15);
+  assert.equal(directions.riyadhToJeddah.rows[0].suggestedQty, 60);
+  assert.equal(directions.riyadhToJeddah.rows[0].daysCoverAfterAtDestination, 30);
+  assert.equal(directions.riyadhToDammam.rows[0].suggestedQty, 30);
+  assert.equal(directions.jeddahToRiyadh.rows[0].suggestedQty, 30);
 });

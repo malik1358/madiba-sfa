@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { resolveAppOrigin } from "./inactivityEmail.js";
+import { INTER_CITY_TRANSFER_DIRECTIONS, interCityCoverDays } from "./interCityStockTransfer.js";
 import { isLikelyEmail, parseEmailList } from "./mailer.js";
 import { WAREHOUSE_INVOICE_ILIYAS_EMAIL, WAREHOUSE_INVOICE_JAVED_EMAIL } from "./warehouseInvoiceRecipients.js";
 
@@ -250,7 +251,7 @@ function excelHeaders(section) {
     section.sourcePeakLabel,
     "Peak week",
     "Daily demand",
-    "15-day target",
+    `${interCityCoverDays(INTER_CITY_TRANSFER_DIRECTIONS[section.key]?.destination)}-day target`,
     "Suggested transfer",
     "Suggested note",
     section.afterDestLabel,

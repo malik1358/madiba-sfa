@@ -12,7 +12,7 @@ import { isEodStockSectionLabel } from "./eodStock.js";
 import { resolveCanonicalItemCode } from "./itemCodeAliases.js";
 import { preferItemDisplayName, normalizeReportItemCode, isDoNotUseItemName } from "./itemReportIdentity.js";
 import { applyMasterUnitQtyFields } from "./masterUnitQty.js";
-import { isBuildingMaterialItem } from "./pricePayload.js";
+import { isBuildingMaterialItem, isExcludedCategory, isMissingOrderCategory } from "./pricePayload.js";
 import { getKsaDateString } from "./workdayActivity.js";
 import { grossProfitPercent } from "./madibaBrandGp.js";
 
@@ -102,6 +102,9 @@ export function isExpectedStockedSalesItem({
   if (!code) return false;
   if (isEodStockSectionLabel(code) || isEodStockSectionLabel(itemName)) return false;
   if (!isLocalProductItemCode(code)) return true;
+  // isBuildingMaterialItem exempts paper-like names ("GSM") before it reads the
+  // category, which would let barbed wire or shade net with a GSM weight through.
+  if (isExcludedCategory(category) || isMissingOrderCategory(category)) return false;
   return !isBuildingMaterialItem({
     item_code: code,
     item_name: itemName,

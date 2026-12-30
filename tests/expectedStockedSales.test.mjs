@@ -63,6 +63,25 @@ test("expected stocked sales keeps A0 imports and local non-BM items", () => {
   }), false);
 });
 
+test("a GSM weight in the name does not let local building material through", () => {
+  const wire = {
+    itemCode: "LP00349",
+    itemName: "Galvanized Barbed Wire 2.5mm, 2-Ply, With Zinc Coating (70-100 GSM)/200Mtr/Roll",
+  };
+  assert.equal(isExpectedStockedSalesItem({ ...wire, category: "Building Material" }), false);
+  assert.equal(isExpectedStockedSalesItem({ ...wire, category: "Missing Category" }), false);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "LP00315",
+    itemName: "Safety Vest Yellow 120 Gsm S",
+    category: "Sundry",
+  }), true);
+  assert.equal(isExpectedStockedSalesItem({
+    itemCode: "LP00688",
+    itemName: "Detergent Powder Super hero (Blue) 10kg Bag",
+    category: "Sundry",
+  }), true);
+});
+
 test("detects seasonal calendar months from company peaks above median", () => {
   const season = detectSeasonalCalendarMonths([
     { month: "2026-04", sales: 400 },

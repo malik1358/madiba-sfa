@@ -112,6 +112,11 @@ const TEXT = {
   expiryDate: { en: "Expiry date", ar: "تاريخ الانتهاء" },
   datesRequired: { en: "Enter issue date and expiry date before uploading.", ar: "أدخل تاريخ الإصدار وتاريخ الانتهاء قبل الرفع." },
   openFile: { en: "Open file", ar: "فتح الملف" },
+  salesmanFilesTitle: { en: "Sent by the salesman, to be checked", ar: "مرسلة من المندوب وتحتاج إلى مراجعة" },
+  salesmanFilesHint: {
+    en: "These files do not count as approved documents. Open and check each one, then upload it below with its dates and numbers.",
+    ar: "لا تُحتسب هذه الملفات كمستندات معتمدة. افتح كل ملف وراجعه، ثم ارفعه أدناه مع التواريخ والأرقام.",
+  },
   noFileYet: { en: "No file uploaded yet.", ar: "لم يُرفع ملف بعد." },
   creditCr: { en: "CR on the form", ar: "رقم السجل في النموذج" },
   vatNumber: { en: "VAT registration number", ar: "الرقم الضريبي" },

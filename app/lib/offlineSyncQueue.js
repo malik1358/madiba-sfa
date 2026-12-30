@@ -173,9 +173,14 @@ export function isSalesOrderQueueItem(item) {
   return String(item?.url || "").includes("/api/sales-orders");
 }
 
-/** Collection visits and sales orders stay pending until the phone uploads them. */
+/** CR/VAT photos from New Customer. The phone may hold the only copy. */
+export function isProspectDocumentQueueItem(item) {
+  return String(item?.url || "").includes("/api/prospect-documents");
+}
+
+/** Collection visits, sales orders and customer documents stay pending until the phone uploads them. */
 export function shouldKeepRetryingQueueItem(item) {
-  return isCollectionVisitQueueItem(item) || isSalesOrderQueueItem(item);
+  return isCollectionVisitQueueItem(item) || isSalesOrderQueueItem(item) || isProspectDocumentQueueItem(item);
 }
 
 /** Pending + failed — used so abandoned collection syncs stay visible. */
@@ -321,7 +326,33 @@ export function orderOfflineQueueForSync(items = []) {
   });
 }
 
-export async function processOfflineQueue(getAccessToken, options = {}) {
+let activeQueueRun = null;
+let waitingQueueRun = null;
+
+/**
+ * One run at a time. Every save starts a run, and overlapping runs would post the
+ * same queued item twice and send a photo before the customer it belongs to.
+ */
+export function processOfflineQueue(getAccessToken, options = {}) {
+  // A run that has not started yet will read the newest queue, so it covers this call too.
+  if (waitingQueueRun && !options.onSynced) return waitingQueueRun;
+
+  const run = (activeQueueRun || Promise.resolve())
+    .catch(() => undefined)
+    .then(() => {
+      if (waitingQueueRun === run) waitingQueueRun = null;
+      return runOfflineQueue(getAccessToken, options);
+    });
+  if (activeQueueRun) waitingQueueRun = run;
+  activeQueueRun = run;
+  const settle = () => {
+    if (activeQueueRun === run) activeQueueRun = null;
+  };
+  run.then(settle, settle);
+  return run;
+}
+
+async function runOfflineQueue(getAccessToken, options = {}) {
   await requeueFailedOfflineItems(shouldKeepRetryingQueueItem);
 
   if (typeof navigator !== "undefined" && !navigator.onLine) {

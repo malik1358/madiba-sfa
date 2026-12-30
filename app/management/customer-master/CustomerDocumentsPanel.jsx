@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CUSTOMER_DOCUMENT_TYPES, addYearsToIsoDate, validateDocumentDates } from "../../lib/customerDocumentParse";
+import { CUSTOMER_DOCUMENT_TYPES, addYearsToIsoDate, isPendingReviewDocument, validateDocumentDates } from "../../lib/customerDocumentParse";
 import { prepareUploadFile } from "../../lib/compressUploadFile";
 import { fetchJsonWithTimeout, resolveAuthSession } from "../../lib/authSession";
 import { getSupabaseClient } from "../../lib/supabase";
 import { openAttachment } from "../../lib/openAttachment";
+import { prospectDocumentLabel } from "../../lib/prospectDocuments";
 
 export default function CustomerDocumentsPanel({ customer, t, onClose }) {
   const [loading, setLoading] = useState(true);
@@ -48,6 +49,7 @@ export default function CustomerDocumentsPanel({ customer, t, onClose }) {
   }, [loadDocuments]);
 
   const latestByType = payload?.compliance?.latestByType || {};
+  const salesmanFiles = (payload?.documents || []).filter(isPendingReviewDocument);
   const missingCompulsory = payload?.compliance?.missingCompulsory || [];
 
   const slots = useMemo(() => CUSTOMER_DOCUMENT_TYPES.map((type) => ({
@@ -147,6 +149,27 @@ export default function CustomerDocumentsPanel({ customer, t, onClose }) {
 
       {error ? <div className="moduleHint" style={{ color: "#9b1c1c" }}>{error}</div> : null}
       {loading ? <div className="moduleLoading">{t("loadingDocuments")}</div> : null}
+
+      {salesmanFiles.length > 0 ? (
+        <div className="moduleSection" style={{ marginTop: "12px" }}>
+          <div className="moduleSectionHeader">
+            <h3 style={{ margin: 0, fontSize: "1rem" }}>{t("salesmanFilesTitle")}</h3>
+            <span>{salesmanFiles.length}</span>
+          </div>
+          <div className="moduleHint">{t("salesmanFilesHint")}</div>
+          <ul className="moduleList">
+            {salesmanFiles.map((file) => (
+              <li key={file.id}>
+                <strong>{prospectDocumentLabel(file.document_type)}</strong>
+                <span>{file.file_name}{file.uploaded_by_salesman_code ? ` · ${file.uploaded_by_salesman_code}` : ""}</span>
+                <button type="button" className="moduleInlineButton moduleActionButton" onClick={() => openDocument(file)}>
+                  {t("openFile")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="moduleCollectorFilterGrid" style={{ marginTop: "12px" }}>
         {slots.map((slot) => {

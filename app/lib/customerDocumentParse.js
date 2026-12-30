@@ -223,9 +223,17 @@ export function parseCustomerDocumentText(documentType, text, overrides = {}) {
   };
 }
 
+export const PENDING_REVIEW_LINK_STATUS = "PENDING_REVIEW";
+
+/** Sent by a salesman from New Customer and not checked by the office yet. */
+export function isPendingReviewDocument(row) {
+  return row?.extracted_json?.needsReview === true;
+}
+
 export function latestDocumentByType(documents = []) {
   const latest = new Map();
   (documents || []).forEach((row) => {
+    if (isPendingReviewDocument(row)) return;
     const type = normalizeDocumentType(row?.document_type);
     if (!type) return;
     const current = latest.get(type);
@@ -285,6 +293,7 @@ export function resolveDocumentLinkStatus({ parsedCr, canonicalCr, unparsed = fa
 export function relinkCustomerDocuments(documents = [], customerCr = "") {
   const canonicalCr = canonicalCrFromDocuments(documents, customerCr);
   return (documents || []).map((row) => {
+    if (isPendingReviewDocument(row)) return row;
     const type = normalizeDocumentType(row?.document_type);
     const unparsed = Boolean(row?.extracted_json?.unparsed);
     const link = type === "CR" && normalizeCrNumber(row?.parsed_cr_number)

@@ -345,6 +345,14 @@ export async function linkProspectToCustomer(admin, options = {}) {
     updated_at: new Date().toISOString(),
   });
 
+  // The link itself is saved. A failure here only hides the photos from Customer Master.
+  const { error: documentsError } = await admin
+    .from("customer_documents")
+    .update({ customer_code: linkedCustomerCode })
+    .eq("prospect_id", prospectId)
+    .is("customer_code", null);
+  if (documentsError) console.error("Prospect documents were not linked:", documentsError.message);
+
   return {
     prospect: linkedProspect,
     customer: {

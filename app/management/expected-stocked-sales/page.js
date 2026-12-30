@@ -19,8 +19,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Expected Stocked Sales", ar: "المبيعات المتوقعة مع توفر المخزون" },
   subtitle: {
-    en: "Expected monthly sales if every qualifying item is in stock: each item’s second-highest completed month after company seasonal peaks are removed. Main view uses lifetime GP above 10%; a second view includes every item sold at a profit (GP above 0%). Local items are included except building material. New items count from their first sale.",
-    ar: "المبيعات الشهرية المتوقعة إذا توفرت كل الأصناف المؤهلة: ثاني أعلى شهر مكتمل لكل صنف بعد استبعاد أشهر الذروة الموسمية. العرض الرئيسي لهامش أعلى من 10%، وعرض ثانٍ لكل صنف بُيع بربح (هامش أعلى من 0%). الأصناف المحلية مشمولة ما عدا مواد البناء. الأصناف الجديدة تُحتسب من أول عملية بيع.",
+    en: "Expected monthly sales if every qualifying item is in stock: each item’s second-highest completed month after company seasonal peaks are removed. Main view uses lifetime GP above 10%; a second view includes every item sold at a profit (GP above 0%). Local items are included except building material. New items count from their first sale. Discontinued items are left out.",
+    ar: "المبيعات الشهرية المتوقعة إذا توفرت كل الأصناف المؤهلة: ثاني أعلى شهر مكتمل لكل صنف بعد استبعاد أشهر الذروة الموسمية. العرض الرئيسي لهامش أعلى من 10%، وعرض ثانٍ لكل صنف بُيع بربح (هامش أعلى من 0%). الأصناف المحلية مشمولة ما عدا مواد البناء. الأصناف الجديدة تُحتسب من أول عملية بيع. الأصناف المتوقفة مستبعدة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },
@@ -60,6 +60,7 @@ const TEXT = {
   lastSale: { en: "Last sale", ar: "آخر بيع" },
   lifeSales: { en: "Lifetime sales SAR", ar: "إجمالي المبيعات" },
   noSkipped: { en: "Every item with sales is counted.", ar: "كل الأصناف التي لها مبيعات محتسبة." },
+  discontinued: { en: "Discontinued", ar: "متوقف" },
   no_profit: { en: "Sold at no profit or a loss", ar: "بيع بدون ربح أو بخسارة" },
   seasonal_only: { en: "Sold only in seasonal months", ar: "بيع في الأشهر الموسمية فقط" },
   no_net_sales: { en: "Returns cancel the sales", ar: "المرتجعات تلغي المبيعات" },

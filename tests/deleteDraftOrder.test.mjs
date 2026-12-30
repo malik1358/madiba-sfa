@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { randomUUID } from "node:crypto";
+import { buildQuotationOnlyMeta, quotationPdfSnapshotFields } from "../app/lib/orderQuotation.js";
 import { cancelQueuedSalesOrderDraft, isQueuedPendingOrderId } from "../app/lib/queuedSalesOrders.js";
 
 const useOrderSource = fs.readFileSync(
@@ -45,6 +46,7 @@ function createDeleteHarness({
   status = "DRAFT",
   result = { payload: { orderId: 586, orderNumber: "O586", status: "CANCELLED" } },
   confirm = true,
+  blocked = false,
 } = {}) {
   const states = [draftId, "O586", "customer:1462", { SKU: 10 }, false, false, false, true, [{ action: "draft" }], status];
   const refs = [];
@@ -99,6 +101,10 @@ function createDeleteHarness({
     resolveGpsCapturePlatform: async () => "web",
     loadVisitDistanceMetrics: async () => ({ distance: 0 }),
     loadWorkingHoursTillMessage: async () => ({}),
+    loadDayActivityTillMessage: async () => ({}),
+    buildCurrentDayActivityEntry: () => ({}),
+    DAY_ACTIVITY_WHATSAPP_TIMEOUT_MS: 8000,
+    shouldEnforceEodStockOrderQtyCap: () => false,
     buildCurrentWorkingHoursEntry: () => ({}),
     resolveOrderMakerFromScope: () => ({ salesmanCode: "OSAMA", salesmanName: "Osama" }),
     allocateLocalSalesOrderNumber: async () => "O586",
@@ -129,7 +135,9 @@ function createDeleteHarness({
     requestLoginFirstCustomerHintCheck: () => {},
     friendlyErrorMessage: (error, fallback) => error?.message || fallback,
     blockedByAvgDaysMessage: () => "Blocked",
-    isSalesOrderSubmissionBlocked: () => false,
+    isSalesOrderSubmissionBlocked: () => blocked,
+    buildQuotationOnlyMeta,
+    quotationPdfSnapshotFields,
     assertLocalOrderQuantityControls: async () => ({ ok: true }),
     recordConfirmedOrderQuantityUsage: () => {},
     releaseConfirmedOrderQuantityUsage: () => {},
@@ -150,6 +158,7 @@ function createDeleteHarness({
       selectedCustomer: { customer_code: customerCode, customer_name: "Alnazafuh Almukhtasuh" },
       priceList: {},
       accessScope: {},
+      orderBlock: { avgDaysToPay: 140, threshold: 120 },
       language: "en",
       setError: (message) => errors.push(message),
       setMessage: (message) => messages.push(message),
@@ -211,4 +220,22 @@ test("deleteDraft aborts when the user cancels confirmation", async () => {
 
 test("cancelQueuedSalesOrderDraft is exported for offline draft cleanup", () => {
   assert.equal(typeof cancelQueuedSalesOrderDraft, "function");
+});
+
+test("a blocked customer can save a quotation but not a draft", async () => {
+  const harness = createDeleteHarness({
+    blocked: true,
+    result: { payload: { orderId: 586, orderNumber: "O586", status: "DRAFT", history: [] } },
+  });
+  assert.equal(await harness.render().saveDraft({ silent: true }), null);
+  assert.equal(harness.requests.length, 0);
+  assert.equal(harness.errors.at(-1), "Blocked");
+
+  const saved = await harness.render().saveDraft({ silent: true, asQuotation: true });
+  assert.equal(harness.requests.length, 1);
+  assert.equal(harness.requests[0].jsonBody.action, "save_quotation");
+  assert.equal(harness.requests[0].metadata.action, "save_quotation");
+  assert.equal(saved.quotation.documentKind, "quotation");
+  assert.match(saved.quotation.quotationValidUntil, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(saved.dayActivity, null);
 });

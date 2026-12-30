@@ -139,6 +139,27 @@ export function resolveOrderSubmissionBlockStatus({
   };
 }
 
+/** Same rounding as the outstanding tables: anything shown as 0 counts as zero. Unknown is not zero. */
+export function isZeroOutstandingTotal(outstandingTotal) {
+  const total = toNumber(outstandingTotal);
+  return total != null && total < 0.5;
+}
+
+/** Blocked customers with nothing outstanding may still receive a quotation, which is not an order. */
+export function canSaveBlockedCustomerQuotation({ blockStatus = null, outstandingTotal = null } = {}) {
+  return blockStatus?.blocked === true && isZeroOutstandingTotal(outstandingTotal);
+}
+
+export function quotationBlockedByOutstandingMessage(outstandingTotal = null) {
+  const total = toNumber(outstandingTotal);
+  if (total == null) {
+    return "Unable to confirm that this blocked customer has zero outstanding. The quotation was not saved.";
+  }
+  return `Quotation is not allowed because this blocked customer still has ${
+    total.toLocaleString("en-US", { maximumFractionDigits: 2 })
+  } outstanding.`;
+}
+
 export function orderBlockOverrideFromPayload(payload) {
   if (!payload || typeof payload !== "object") return null;
   if (payload.override && typeof payload.override === "object") {

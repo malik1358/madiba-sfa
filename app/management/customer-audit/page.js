@@ -31,7 +31,7 @@ import {
   orderPriceMapFor,
   resolveOrderPricingRegion,
 } from "../../lib/regionalPricing";
-import { DEFAULT_OUTSTANDING_BUCKET_LABELS, resolveOutstandingBucketLabels, resolveOverdueDaysFromDueDate, resolveUploadedOutstandingSalesman, sortBucketLabels, toNumber as parseOutstandingNumber, visibleOutstandingBucketLabels } from "../../lib/outstanding";
+import { DEFAULT_OUTSTANDING_BUCKET_LABELS, resolveMachineOpenOutstandingForDisplay, resolveOutstandingBucketLabels, resolveOverdueDaysFromDueDate, resolveUploadedOutstandingSalesman, sortBucketLabels, toNumber as parseOutstandingNumber, visibleOutstandingBucketLabels } from "../../lib/outstanding";
 import { fetchOutstandingCached, subscribeOutstandingCacheCleared } from "../../lib/mobileDataCache";
 import { formatKsaDateTime } from "../../lib/workdayActivity";
 
@@ -62,7 +62,7 @@ import { resolveCustomerAuditSalesmanFilter } from "./lib/helpers";
 import { buildPaymentSettlementLedger } from "../../lib/paymentBehavior.js";
 import { isAdminRole } from "../../lib/moduleAccess.js";
 import { fetchCustomerOrderBlockStatus } from "../../lib/customerOrderBlockClient.js";
-import { blockedByAvgDaysMessage, cashOrderAllowedDespiteBlockMessage, isSalesOrderSubmissionBlocked, resolveDisplayedOrderBlock } from "../../lib/customerOrderBlock.js";
+import { blockedByAvgDaysMessage, canSaveBlockedCustomerQuotation, cashOrderAllowedDespiteBlockMessage, isSalesOrderSubmissionBlocked, resolveDisplayedOrderBlock } from "../../lib/customerOrderBlock.js";
 
 function formatAmount(value) {
   return Number(value || 0).toLocaleString("en-US", {
@@ -214,6 +214,7 @@ function CustomerAuditPageContent() {
     orderQuantities,
     setOrderQuantities,
     savingOrder,
+    savingQuotation,
     submittingOrder,
     deletingDraft,
     showOrderReview,
@@ -255,6 +256,21 @@ function CustomerAuditPageContent() {
     userRole: access.role,
     orderBlock: displayedOrderBlock,
   });
+
+  const canSaveQuotation = useMemo(() => {
+    if (String(loadedOrderStatus || "DRAFT").toUpperCase() !== "DRAFT") return false;
+    const outstandingReady = !outstandingLoading && !outstandingLoadFailed && Boolean(paymentSettlement);
+    return canSaveBlockedCustomerQuotation({
+      blockStatus: displayedOrderBlock,
+      outstandingTotal: outstandingReady
+        ? Number(resolveMachineOpenOutstandingForDisplay({
+          outstanding: outstandingInfo,
+          paymentSettlement,
+        }).customer?.total_outstanding || 0)
+        : null,
+    });
+  }, [displayedOrderBlock, loadedOrderStatus, outstandingInfo, outstandingLoadFailed, outstandingLoading, paymentSettlement]);
+  const saveQuotation = useCallback(() => saveDraft({ asQuotation: true }), [saveDraft]);
 
   const schemeApplications = useMemo(
     () => evaluateOrderSchemes(orderQuantities || {}, schemes),
@@ -858,6 +874,13 @@ function CustomerAuditPageContent() {
                   threshold: displayedOrderBlock.threshold,
                   avgDaysToPay: displayedOrderBlock.avgDaysToPay,
                 })}
+              {canSaveQuotation ? (
+                <div style={{ color: "#0f766e", marginTop: "4px" }}>
+                  {language === "ar"
+                    ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
+                    : "Outstanding is zero, so you can save this as a quotation only. It will not create an order."}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>
@@ -926,6 +949,9 @@ function CustomerAuditPageContent() {
               submittingOrder={submittingOrder}
               deletingDraft={deletingDraft}
               saveDraft={saveDraft}
+              saveQuotation={canSaveQuotation ? saveQuotation : null}
+              savingQuotation={savingQuotation}
+              language={language}
               deleteDraft={deleteDraft}
               setShowOrderReview={setShowOrderReview}
               priceList={displayPriceList}
@@ -943,6 +969,9 @@ function CustomerAuditPageContent() {
               submittingOrder={submittingOrder}
               deletingDraft={deletingDraft}
               saveDraft={saveDraft}
+              saveQuotation={canSaveQuotation ? saveQuotation : null}
+              savingQuotation={savingQuotation}
+              language={language}
               deleteDraft={deleteDraft}
               submitOrder={submitOrder}
               setShowOrderReview={setShowOrderReview}

@@ -86,7 +86,7 @@ import { processOfflineQueue } from "../../lib/offlineApi";
 import { isQueuedPendingOrderId } from "../../lib/queuedSalesOrders";
 import { formatSalesOrderNumber, formatSalesOrderNumberForDisplay } from "../../lib/salesOrderNumber";
 import { formatKsaDateTime, getKsaDateString } from "../../lib/workdayActivity";
-import { blockedByAvgDaysMessage, cashOrderAllowedDespiteBlockMessage, isSalesOrderSubmissionBlocked, resolveDisplayedOrderBlock, resolveOrderBlockStatus } from "../../lib/customerOrderBlock";
+import { blockedByAvgDaysMessage, canSaveBlockedCustomerQuotation, cashOrderAllowedDespiteBlockMessage, isSalesOrderSubmissionBlocked, resolveDisplayedOrderBlock, resolveOrderBlockStatus } from "../../lib/customerOrderBlock";
 import { fetchCustomerOrderBlockStatus } from "../../lib/customerOrderBlockClient";
 import ProductCatalogue from "../../components/ProductCatalogue";
 import { hasCataloguePrice, isVisibleCatalogueItem } from "../../lib/productCatalogue";
@@ -693,6 +693,7 @@ export default function NewOrderPage() {
   const [outstandingUploading, setOutstandingUploading] = useState(false);
   const [outstandingLoading, setOutstandingLoading] = useState(false);
   const [outstandingInfo, setOutstandingInfo] = useState({
+    customerCode: "",
     uploadedAt: "",
     fileName: "",
     bucketLabels: [],
@@ -1082,6 +1083,7 @@ export default function NewOrderPage() {
     orderSummary,
     orderQuantities,
     savingOrder,
+    savingQuotation,
     submittingOrder,
     deletingDraft,
     orderHistory,
@@ -1201,6 +1203,19 @@ export default function NewOrderPage() {
     [analytics?.paymentBehavior?.avgDaysToPay, analytics?.paymentBehavior?.avgDaysToPay6m, orderBlock],
   );
   const orderSubmissionBlocked = isSalesOrderSubmissionBlocked(orderBlockFromAnalytics, paymentType);
+  // A failed or stale load shows 0 on screen, so the total only counts once it belongs to this customer.
+  const outstandingTotalReady = Boolean(selectedCustomer)
+    && !outstandingLoading
+    && !loadingCustomerHistory
+    && normalizeCode(outstandingInfo.customerCode) === normalizeCode(selectedCustomer?.customer_code)
+    && normalizeCode(historyCustomerCode) === normalizeCode(selectedCustomer?.customer_code);
+  const canSaveQuotation = String(loadedOrderStatus || "DRAFT").toUpperCase() === "DRAFT"
+    && canSaveBlockedCustomerQuotation({
+      blockStatus: orderBlockFromAnalytics,
+      outstandingTotal: outstandingTotalReady
+        ? parseOutstandingNumber(displayOutstanding.customer?.total_outstanding)
+        : null,
+    });
   const orderBlockedMessage = orderBlockFromAnalytics.blocked
     ? (orderSubmissionBlocked
       ? blockedByAvgDaysMessage({
@@ -1307,14 +1322,16 @@ export default function NewOrderPage() {
           }
           const orderNumber = formatSalesOrderNumberForDisplay(fastSnapshot) || "syncing";
           const doc = await createOrderPdfDocument(fastSnapshot, { analytics: analytics || null });
+          const isQuotation = fastSnapshot.documentKind === "quotation";
           const fileName = buildOrderPdfFileName({
-            orderId: orderNumber,
+            orderId: `${isQuotation ? "quotation-" : ""}${orderNumber}`,
             customerCode: fastSnapshot.customerCode || snapshot.customerCode,
             savedAtIso: new Date().toISOString(),
             pendingSync: isQueuedPendingOrderId(fastSnapshot.orderId || snapshot.orderId),
           });
           const summaryText = buildOrderWhatsappSummary(fastSnapshot, language, {
             analytics: analytics || null,
+            omitFieldExtras: isQuotation,
           });
           const blob = doc.output("blob");
           return {
@@ -1446,6 +1463,23 @@ export default function NewOrderPage() {
     await presentOrderWhatsappShare(snapshot, { savedMessage, queued });
   }, [buildOrderSnapshot, language, presentOrderWhatsappShare, saveDraft]);
 
+  const handleSaveQuotation = useCallback(async () => {
+    const saved = await saveDraft({ silent: true, asQuotation: true });
+    if (!saved?.orderId) return;
+
+    const snapshot = buildOrderSnapshot(saved.orderId, "Quotation", saved.orderNumber);
+    if (!snapshot) return;
+
+    const queued = isQueuedPendingOrderId(saved.orderId);
+    const orderNumber = formatSalesOrderNumberForDisplay(
+      { id: saved.orderId, orderNumber: saved.orderNumber },
+    ) || "—";
+    const savedMessage = language === "ar"
+      ? `تم حفظ عرض السعر #${orderNumber}. لم يتم إنشاء طلب.`
+      : `Quotation #${orderNumber} saved. No order was created.`;
+
+    await presentOrderWhatsappShare({ ...snapshot, ...saved.quotation }, { savedMessage, queued });
+  }, [buildOrderSnapshot, language, presentOrderWhatsappShare, saveDraft]);
 
   const handleSubmitOrder = useCallback(async () => {
     const saved = await submitOrder({
@@ -1493,10 +1527,13 @@ export default function NewOrderPage() {
     );
   }, [deleteDraft, language, setMessage]);
 
+  const lastSavedIsQuotation = lastSavedOrder?.documentKind === "quotation";
+  const lastSavedKind = lastSavedIsQuotation ? "Quotation" : "Order";
+
   const shareText = useMemo(() => {
     if (!lastSavedOrder) return "";
-    return `Order #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} (${lastSavedOrder.statusLabel}) for ${lastSavedOrder.customerName} - ${formatMoney(lastSavedOrder.grandTotal)}. PDF downloaded and ready to attach.`;
-  }, [lastSavedOrder]);
+    return `${lastSavedKind} #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} (${lastSavedOrder.statusLabel}) for ${lastSavedOrder.customerName} - ${formatMoney(lastSavedOrder.grandTotal)}. PDF downloaded and ready to attach.`;
+  }, [lastSavedKind, lastSavedOrder]);
 
   const fetchOutstandingForCustomer = useCallback(async (customer) => {
     if (!customer) {
@@ -1536,6 +1573,7 @@ export default function NewOrderPage() {
       }
 
       setOutstandingInfo({
+        customerCode: customer.customer_code || "",
         uploadedAt: String(payload.uploadedAt || ""),
         fileName: String(payload.fileName || ""),
         bucketLabels: sortBucketLabels(payload.bucketLabels || []),
@@ -1702,10 +1740,10 @@ export default function NewOrderPage() {
 
   const emailShareUrl = useMemo(() => {
     if (!lastSavedOrder) return "#";
-    const subject = `Order #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} - ${lastSavedOrder.customerName}`;
+    const subject = `${lastSavedKind} #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} - ${lastSavedOrder.customerName}`;
     const body = `${shareText}\n\nUse Save / Share PDF in the app to attach the order PDF.`;
     return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  }, [lastSavedOrder, shareText]);
+  }, [lastSavedKind, lastSavedOrder, shareText]);
 
   useEffect(() => {
     const SESSION_TIMEOUT_MS = 10000;
@@ -2562,8 +2600,19 @@ export default function NewOrderPage() {
                     </div>
                     <div className="moduleOrderActions">
                       <button type="button" onClick={handleSaveDraft} disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf || orderSubmissionBlocked}>
-                        {savingOrder ? "Saving..." : draftOrderId ? "Update Draft" : "Save Draft"}
+                        {savingOrder && !savingQuotation ? "Saving..." : draftOrderId ? "Update Draft" : "Save Draft"}
                       </button>
+                      {canSaveQuotation ? (
+                        <button
+                          type="button"
+                          onClick={handleSaveQuotation}
+                          disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf}
+                        >
+                          {savingQuotation
+                            ? (language === "ar" ? "جارٍ الحفظ..." : "Saving...")
+                            : (language === "ar" ? "حفظ كعرض سعر" : "Save as Quotation")}
+                        </button>
+                      ) : null}
                       {canDeleteDraft ? (
                         <button
                           type="button"
@@ -2597,6 +2646,13 @@ export default function NewOrderPage() {
                   >
                     {creditApproval.remark}
                     {orderBlockedMessage ? ` · ${orderBlockedMessage}` : ""}
+                    {canSaveQuotation ? (
+                      <div style={{ color: "#0f766e", marginTop: "4px" }}>
+                        {language === "ar"
+                          ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
+                          : "Outstanding is zero, so you can save this as a quotation only. It will not create an order."}
+                      </div>
+                    ) : null}
                   </div>
                 )}
               />
@@ -2614,13 +2670,13 @@ export default function NewOrderPage() {
             {lastSavedOrder && (
               <section className="moduleSection moduleReviewSection">
                 <div className="moduleSectionHeader">
-                  <h2>Saved Order Review</h2>
+                  <h2>Saved {lastSavedKind} Review</h2>
                   <span>{lastSavedOrder.statusLabel}</span>
                 </div>
 
                 <div className="moduleReviewMeta">
                   <div>
-                    <span>Order Number</span>
+                    <span>{lastSavedKind} Number</span>
                     <strong>#{formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"}</strong>
                   </div>
                   <div>
@@ -2707,18 +2763,18 @@ export default function NewOrderPage() {
                     onClick={() => {
                       void presentOrderWhatsappShare(lastSavedOrder, {
                         savedMessage: language === "ar"
-                          ? `PDF للطلب #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} جاهز للمشاركة.`
-                          : `Order #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} PDF is ready to share.`,
+                          ? `PDF ${lastSavedIsQuotation ? "لعرض السعر" : "للطلب"} #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} جاهز للمشاركة.`
+                          : `${lastSavedKind} #${formatSalesOrderNumberForDisplay(lastSavedOrder) || "—"} PDF is ready to share.`,
                       });
                     }}
                   >
                     {downloadingPdf ? "Preparing PDF..." : "Share PDF on WhatsApp"}
                   </button>
-                  <a className="moduleShareLink" href={emailShareUrl}>Share order details via Email</a>
+                  <a className="moduleShareLink" href={emailShareUrl}>Share {lastSavedKind.toLowerCase()} details via Email</a>
                 </div>
 
                 <p className="moduleReviewNote">
-                  After save or submit, the app opens WhatsApp sharing with the order PDF attached, same as collection visits.
+                  After save or submit, the app opens WhatsApp sharing with the {lastSavedKind.toLowerCase()} PDF attached, same as collection visits.
                 </p>
               </section>
             )}

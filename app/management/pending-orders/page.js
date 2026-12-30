@@ -86,9 +86,12 @@ import {
 import {
   QUOTATION_VALIDITY_WORKING_DAYS,
   canMakeOrderQuotation,
+  displayOrderStatus,
   formatQuotationValidUntilLabel,
   isOrderQuotationMeta,
+  isQuotationOnlyMeta,
   quotationPdfSnapshotFields,
+  resolveOrderQuotationMeta,
 } from "../../lib/orderQuotation";
 import { buildOrderWhatsappSummary } from "../../lib/orderWhatsapp";
 import { canRefreshOrderPricing } from "../../lib/orderPricingRefresh";
@@ -209,7 +212,7 @@ function pendingOrderFilterValues(order, meta, approvalRequired = null, outstand
     orderId: displayOrDash(formatSalesOrderNumber(order) || order.id),
     customer: displayOrDash(order.customer_name || order.customer_code),
     salesman: displayOrDash(formatOrderSalesmanLabel(order)),
-    status: displayOrDash(order.status),
+    status: displayOrderStatus(order, meta),
     invoiceStatus: displayOrDash(invoiceStatus),
     uploadedAt: displayOrDash(formatDateTime(meta?.invoiceUploadedAt)),
     timeToMake: pendingOrderTimeToMakeBucket(
@@ -1467,7 +1470,7 @@ export default function PendingOrdersPage() {
         });
       }
 
-      const quotationMeta = metaOverride || invoiceMetaByOrder?.[order.id] || null;
+      const quotationMeta = metaOverride || resolveOrderQuotationMeta(order, invoiceMetaByOrder?.[order.id] || null);
       const quotationFields = asQuotation || isOrderQuotationMeta(quotationMeta)
         ? quotationPdfSnapshotFields(quotationMeta || {}, { force: asQuotation })
         : {};
@@ -1475,6 +1478,7 @@ export default function PendingOrdersPage() {
       const pdfSnapshot = {
         ...liveSnapshot,
         ...quotationFields,
+        ...(isQuotationOnlyMeta(quotationMeta) ? { statusLabel: "Quotation" } : {}),
         creditApprovalRemark: creditEvaluation?.remark || liveSnapshot.creditApprovalRemark,
       };
 
@@ -1806,7 +1810,7 @@ export default function PendingOrdersPage() {
         Customer: order.customer_name || order.customer_code || "-",
         "Customer Code": order.customer_code || "-",
         Salesman: formatOrderSalesmanLabel(order),
-        Status: order.status || "-",
+        Status: displayOrderStatus(order, invoiceMetaByOrder?.[order.id]),
         "Invoice Status": invoiceStatusText(
           invoiceMetaByOrder?.[order.id],
           order,
@@ -2090,7 +2094,7 @@ export default function PendingOrdersPage() {
                           <td>{formatSalesOrderNumber(order) || order.id}</td>
                           <td>{order.customer_name || order.customer_code || "-"}</td>
                           <td>{formatOrderSalesmanLabel(order)}</td>
-                          <td>{order.status || "-"}</td>
+                          <td>{displayOrderStatus(order, meta)}</td>
                           <td>{invoiceStatusText(meta, order, approvalRequired)}</td>
                           <td>{formatDateTime(meta?.invoiceUploadedAt)}</td>
                           <td><TimeToMakeClock order={order} meta={meta} approvalRequired={approvalRequired} /></td>
@@ -2306,8 +2310,8 @@ export default function PendingOrdersPage() {
                                 <div className="moduleHint" style={{ marginTop: "10px" }}>
                                   <strong>Order created:</strong> {formatDateTime(order.created_at)}
                                   <span> | <strong>Invoice status:</strong> {invoiceStatusText(meta, order, approvalRequired)}</span>
-                                  {formatQuotationValidUntilLabel(meta, language) ? (
-                                    <span> | <strong>Quotation:</strong> {formatQuotationValidUntilLabel(meta, language)}</span>
+                                  {formatQuotationValidUntilLabel(resolveOrderQuotationMeta(order, meta), language) ? (
+                                    <span> | <strong>Quotation:</strong> {formatQuotationValidUntilLabel(resolveOrderQuotationMeta(order, meta), language)}</span>
                                   ) : null}
                                   {meta?.rejectionReason ? (
                                     <span> | <strong>Rejection reason:</strong> {meta.rejectionReason}</span>

@@ -17,6 +17,7 @@ export function isQueuedPendingOrderId(orderId) {
 export function queuedSalesOrderToRow(item) {
   const body = item?.jsonBody && typeof item.jsonBody === "object" ? item.jsonBody : {};
   const action = String(item?.metadata?.action || body.action || "submit").toLowerCase();
+  const quotationOnly = action === "save_quotation";
   const createdAt = new Date(Number(item?.createdAt || Date.now())).toISOString();
   const updatedAt = new Date(Number(item?.updatedAt || item?.createdAt || Date.now())).toISOString();
   const orderNumber = String(body.orderNumber || item?.metadata?.orderNumber || "").trim();
@@ -33,7 +34,8 @@ export function queuedSalesOrderToRow(item) {
     created_by: null,
     created_at: createdAt,
     updated_at: updatedAt,
-    status: action.includes("draft") ? "DRAFT" : "SUBMITTED",
+    status: quotationOnly || action.includes("draft") ? "DRAFT" : "SUBMITTED",
+    ...(quotationOnly ? { quotationOnly: true } : {}),
     queuedLocally: true,
     syncStatus: item?.status || "pending",
     lastError: String(item?.lastError || "").trim(),

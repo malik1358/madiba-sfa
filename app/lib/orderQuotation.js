@@ -93,6 +93,49 @@ export function isOrderQuotationMeta(meta = null) {
     || isQuotationWaitingPaymentStatus(meta?.status);
 }
 
+/**
+ * A quotation saved straight from the order form. The row stays DRAFT, so no
+ * report counts it as an order, and it carries no invoice status.
+ */
+export function buildQuotationOnlyMeta(existing = {}, options = {}) {
+  return { ...buildQuotationInvoiceMeta(existing, options), quotationOnly: true };
+}
+
+export function isQuotationOnlyMeta(meta = null) {
+  return meta?.quotationOnly === true;
+}
+
+/** Saving a draft or submitting turns a quotation-only row back into a normal order. */
+export function clearQuotationOnlyMeta(meta = {}) {
+  const {
+    quotationOnly: _quotationOnly,
+    quotationCreatedAt: _createdAt,
+    quotationCreatedBy: _createdBy,
+    quotationWorkingDays: _workingDays,
+    quotationValidUntil: _validUntil,
+    quotationIssueDate: _issueDate,
+    ...rest
+  } = meta || {};
+  return rest;
+}
+
+/** Server meta when synced; otherwise the validity a still-queued quotation will be saved with. */
+export function resolveOrderQuotationMeta(order = null, meta = null) {
+  if (order?.quotationOnly !== true || isQuotationOnlyMeta(meta)) return meta;
+  const capturedAt = new Date(order.created_at || Date.now());
+  return buildQuotationOnlyMeta({ orderId: String(order.id || "") }, {
+    now: Number.isFinite(capturedAt.getTime()) ? capturedAt : new Date(),
+  });
+}
+
+export function displayOrderStatus(order = null, meta = null) {
+  const status = String(order?.status || "").trim();
+  if (status.toUpperCase() === "DRAFT" && isQuotationOnlyMeta(resolveOrderQuotationMeta(order, meta))) {
+    return "QUOTATION";
+  }
+  return status || "-";
+}
+
 export function formatQuotationValidUntilLabel(meta = null, language = "en") {
   const validUntil = String(meta?.quotationValidUntil || "").trim();
   if (!validUntil) return "";

@@ -23,7 +23,6 @@ export function readStoredLanguage() {
 
 function applyDocumentLanguage(language) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, language);
   document.documentElement.lang = language;
   document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   document.documentElement.setAttribute("translate", "no");
@@ -66,6 +65,9 @@ export function AppLanguageProvider({ children }) {
 
   const setLanguage = useCallback(async (nextLanguage) => {
     const next = nextLanguage === "ar" ? "ar" : "en";
+    // Only a real choice is stored. Hydration renders "en" first, so storing from the
+    // effect above would overwrite a saved Arabic choice on every page load.
+    window.localStorage.setItem(STORAGE_KEY, next);
     applyDocumentLanguage(next);
     window.dispatchEvent(new CustomEvent(APP_LANGUAGE_EVENT, { detail: { language: next } }));
 

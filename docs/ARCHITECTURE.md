@@ -43,7 +43,7 @@ The service role is server-only. Losing the scope checks in an API route would e
 
 - Non-production banner when `NEXT_PUBLIC_APP_ENV` is `local`, `development`, `dev`, or legacy `staging` (`app/lib/appEnvironment.js`).
 - `BuildUpdateWatcher`, PWA shell, native field tracking, morning-attendance redirect, workday time bar, main nav, back button, logout.
-- `AppLanguageProvider` and `AppPopupProvider`.
+- `AppLanguageProvider` and `AppPopupProvider`. The language lives in `localStorage` `madiba-language` and is written only when the user picks a language; effects may set `lang`/`dir` but must not store, because hydration always renders `en` first.
 
 `PwaShell` does not register a service worker. `public/sw.js` only unregisters itself and deletes its caches. An older worker intercepted document loads and answered a failed `fetch` with `Response.error()`, which Android shows as `net::ERR_FAILED` (“Web page not available”) even when the HTML is being served. Offline visit and collection queues stay in IndexedDB.
 

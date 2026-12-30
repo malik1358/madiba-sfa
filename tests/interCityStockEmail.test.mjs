@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import * as XLSX from "xlsx";
 import {
   DEFAULT_INTER_CITY_STOCK_EMAIL_CC,
-  INTER_CITY_STOCK_EMAIL_VILYATH,
   buildInterCityStockEmail,
   buildInterCityStockEmailMessages,
   buildInterCityStockExcelAttachment,
@@ -141,6 +140,9 @@ test("builds city and Jeddah digests with excel attachments", () => {
   assert.match(messages[1].attachments[0].filename, /jeddahCities/);
   const jeddahWb = XLSX.read(messages[1].attachments[0].content, { type: "buffer" });
   assert.deepEqual(jeddahWb.SheetNames, ["Riyadh to Jeddah", "Jeddah to Riyadh", "Dammam to Jeddah", "Jeddah to Dammam"]);
+  const targetHeader = (name) => XLSX.utils.sheet_to_json(jeddahWb.Sheets[name], { header: 1 })[0][9];
+  assert.equal(targetHeader("Riyadh to Jeddah"), "30-day target");
+  assert.equal(targetHeader("Jeddah to Riyadh"), "15-day target");
 });
 
 test("excel attachment includes all report columns", () => {

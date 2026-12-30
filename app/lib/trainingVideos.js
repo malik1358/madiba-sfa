@@ -30,6 +30,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 89, ar: 120 },
   },
   {
+    id: "new-customer",
+    version: 1,
+    moduleKeys: ["newCustomer"],
+    title: { en: "Register a new customer", ar: "تسجيل عميل جديد" },
+    description: {
+      en: "Register at the shop, check for an existing customer, then create an order or plan a follow-up.",
+      ar: "سجّل العميل في محله، تأكد أنه غير مسجل، ثم أنشئ طلباً أو حدد متابعة.",
+    },
+    seconds: { en: 103, ar: 127 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

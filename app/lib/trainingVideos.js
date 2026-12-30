@@ -19,6 +19,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 103, ar: 140 },
   },
   {
+    id: "new-order",
+    version: 1,
+    moduleKeys: ["newOrder"],
+    title: { en: "Make a new order", ar: "إنشاء طلب جديد" },
+    description: {
+      en: "Choose the customer, add items, save a draft or submit, and share the PDF on WhatsApp.",
+      ar: "اختر العميل، أضف الأصناف، احفظ مسودة أو أرسل الطلب، وشارك ملف PDF على واتساب.",
+    },
+    seconds: { en: 89, ar: 120 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

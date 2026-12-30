@@ -49,7 +49,7 @@ test("each video has both languages, a poster, a duration, and real screens", ()
 test("a page offers the video for that page, and only to people who can open it", () => {
   assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/payment-collections")), ["payment-collection"]);
   assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/payment-collections/legal")), ["payment-collection"]);
-  assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/new-order")), ["blocked-customer-quotation"]);
+  assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/new-order")), ["new-order", "blocked-customer-quotation"]);
   assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/my-day")), ["my-day"]);
   assert.deepEqual(trainingVideosForPath(salesman, "/management/new-customer"), []);
   assert.deepEqual(ids(trainingVideosForAccess(collector)), ["payment-collection"]);

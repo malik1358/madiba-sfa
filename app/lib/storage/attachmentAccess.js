@@ -11,8 +11,8 @@ import { legacyCollectionReadObject, loadVerifiedCopyNames } from "./legacyColle
 
 const COLLECTION_VISIT_SELECT = "id,customer_code,created_by,receipt_copy_url,payment_copy_url,receipt_attachment_id,payment_attachment_id";
 const COLLECTION_VISIT_LEGACY_SELECT = "id,customer_code,created_by,receipt_copy_url,payment_copy_url";
-const CUSTOMER_DOCUMENT_SELECT = "id,customer_code,file_path,original_file_name,attachment_id";
-const CUSTOMER_DOCUMENT_LEGACY_SELECT = "id,customer_code,file_path,original_file_name";
+const CUSTOMER_DOCUMENT_SELECT = "id,customer_code,prospect_id,file_path,original_file_name,attachment_id";
+const CUSTOMER_DOCUMENT_LEGACY_SELECT = "id,customer_code,prospect_id,file_path,original_file_name";
 
 export const LEGACY_ATTACHMENT_KINDS = Object.freeze([
   ATTACHMENT_CATEGORIES.receiptCopy,
@@ -62,6 +62,14 @@ export const defaultAccessDeps = {
     } catch {
       return false;
     }
+  },
+  async canSeeProspect(admin, userId, prospectId) {
+    const [{ resolveSalesScopeForUserId }, { canAccessProspectRecord }] = await Promise.all([
+      import("../../api/user/sales-scope/route.js"),
+      import("../prospects.js"),
+    ]);
+    const prospect = await selectSingle(admin, "prospects", ["id,salesman_code,created_by", "id,salesman_code"], "id", prospectId);
+    return canAccessProspectRecord(await resolveSalesScopeForUserId(admin, userId), prospect, userId);
   },
   async getOrderScope(admin, token) {
     const { resolveOrderInvoiceScope } = await import("../../api/order-invoice/route.js");
@@ -259,7 +267,10 @@ export async function authorizeAttachmentRead(admin, { user, token, target, deps
       return { allowed, reason: allowed ? "order_scope" : "You do not have access to this order." };
     }
     if (target.category === ATTACHMENT_CATEGORIES.customerDocument) {
-      const allowed = await canReadCustomerDocument(admin, userId, owner.customer_code, deps);
+      // Until the office links a customer code, a New Customer file follows its prospect.
+      const allowed = !String(owner.customer_code || "").trim() && owner.prospect_id
+        ? await deps.canSeeProspect(admin, userId, owner.prospect_id)
+        : await canReadCustomerDocument(admin, userId, owner.customer_code, deps);
       return { allowed, reason: allowed ? "customer_scope" : "You do not have access to this customer's documents." };
     }
     if (target.category === ATTACHMENT_CATEGORIES.productCataloguePhoto) {

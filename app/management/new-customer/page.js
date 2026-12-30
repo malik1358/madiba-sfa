@@ -26,7 +26,15 @@ import {
   resolveProspectCustomerCode,
 } from "../../lib/prospects";
 import { buildProspectFollowUpWhatsappSummary } from "../../lib/prospectWhatsapp";
-import { postJsonResilient } from "../../lib/offlineApi";
+import { postFormDataResilient, postJsonResilient } from "../../lib/offlineApi";
+import { createClientSubmissionId } from "../../lib/collectionSubmission";
+import { prepareUploadFile } from "../../lib/compressUploadFile";
+import {
+  MAX_PROSPECT_DOCUMENT_BYTES,
+  PROSPECT_DOCUMENT_TYPES,
+  mergeProspectRows,
+  prospectDocumentLabel,
+} from "../../lib/prospectDocuments";
 import { prospectToOrderCustomer, readLocalProspects, upsertLocalProspect } from "../../lib/offlineProspects";
 import { fetchVisibleCustomersCached, upsertLocalVisibleCustomer } from "../../lib/mobileDataCache";
 import { getTodayDateKey, validateNextVisitDate } from "../../lib/nextVisitDate";
@@ -50,6 +58,7 @@ import {
   normalizeKsaMobile,
 } from "../../lib/customerContact";
 import GenerateOrderLinkButton from "../../components/GenerateOrderLinkButton";
+import ProspectDocumentsDialog from "../../components/ProspectDocumentsDialog";
 
 const TEXT = {
   title: { en: "New Customer", ar: "عميل جديد" },
@@ -113,6 +122,11 @@ const TEXT = {
   searchProspects: { en: "Search prospects", ar: "بحث في العملاء المحتملين" },
   capturePhoto: { en: "Take Photo", ar: "التقاط صورة" },
   chooseDocument: { en: "Choose File / PDF", ar: "اختيار ملف / PDF" },
+  removeDocument: { en: "Remove", ar: "إزالة" },
+  viewDocuments: { en: "Documents", ar: "المستندات" },
+  documentTooLarge: { en: "This file is too large. Use a photo, or a PDF under 4 MB.", ar: "الملف كبير جداً. استخدم صورة أو ملف PDF أقل من 4 ميغابايت." },
+  documentFailed: { en: "Unable to read this file. Try again.", ar: "تعذرت قراءة الملف. حاول مرة أخرى." },
+  documentsNotSaved: { en: "The customer is saved, but the documents are not.", ar: "تم حفظ العميل، ولكن لم يتم حفظ المستندات." },
   orderNumber: { en: "Order #", ar: "رقم الطلب" },
   noOrders: { en: "No order", ar: "لا يوجد طلب" },
 };
@@ -134,7 +148,6 @@ const INITIAL_FORM = {
   notes: "",
 };
 
-const DOCUMENT_TYPES = ["CR", "VAT", "ID", "CREDIT_APPLICATION", "OTHER"];
 
 function parseGpsCoordinates(rawValue) {
   const text = String(rawValue || "").trim();
@@ -278,6 +291,7 @@ export default function NewCustomerPage() {
   const [followUpDate, setFollowUpDate] = useState("");
   const [savingFollowUp, setSavingFollowUp] = useState(false);
   const [linkProspect, setLinkProspect] = useState(null);
+  const [documentsProspect, setDocumentsProspect] = useState(null);
   const [linkCustomerCode, setLinkCustomerCode] = useState("");
   const [linkCustomerPreview, setLinkCustomerPreview] = useState(null);
   const [linkCopyGps, setLinkCopyGps] = useState(true);
@@ -315,15 +329,7 @@ export default function NewCustomerPage() {
         }
       }
 
-      const merged = [];
-      const seen = new Set();
-      for (const row of [...localProspects, ...serverProspects]) {
-        const key = String(row?.offline_id || row?.id || "").trim();
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        merged.push(row);
-      }
-      setRecent(merged);
+      setRecent(mergeProspectRows(localProspects, serverProspects));
     } catch (err) {
       try {
         setRecent(await readLocalProspects());
@@ -544,21 +550,43 @@ export default function NewCustomerPage() {
     }
   }
 
-  function handleDocumentPick(event) {
-    const file = event.target.files?.[0] || null;
+  async function handleDocumentPick(event) {
+    const input = event.target;
+    const file = input.files?.[0] || null;
+    const type = selectedDocumentType;
     if (!file) return;
 
-    setDocuments((current) => [
-      ...current,
-      {
-        type: selectedDocumentType,
-        name: file.name,
-        size: file.size,
-        mimeType: file.type,
-      },
-    ]);
+    setError("");
+    try {
+      const prepared = await prepareUploadFile(file);
+      if (prepared.size > MAX_PROSPECT_DOCUMENT_BYTES) throw new Error(t("documentTooLarge"));
+      setDocuments((current) => [...current, {
+        id: createClientSubmissionId(),
+        type,
+        name: prepared.name || file.name,
+        file: prepared,
+      }]);
+    } catch (err) {
+      setError(err?.message || t("documentFailed"));
+    } finally {
+      input.value = "";
+    }
+  }
 
-    event.target.value = "";
+  async function queueProspectDocuments(accessToken, offlineId) {
+    for (const document of documents) {
+      const formData = new FormData();
+      formData.append("offlineId", offlineId);
+      formData.append("documentType", document.type);
+      formData.append("submissionId", document.id);
+      formData.append("file", document.file, document.name);
+      await postFormDataResilient({
+        url: "/api/prospect-documents",
+        formData,
+        headers: { Authorization: `Bearer ${accessToken}` },
+        metadata: { type: "prospect_document", offlineId },
+      });
+    }
   }
 
   async function handleSubmit(event) {
@@ -627,7 +655,6 @@ export default function NewCustomerPage() {
         form.email ? `Email: ${form.email}` : "",
         form.national_address ? `National Address: ${form.national_address}` : "",
         form.notes,
-        documents.length ? `Documents: ${JSON.stringify(documents)}` : "",
       ].filter(Boolean).join("\n") || null;
 
       const payload = {
@@ -679,6 +706,12 @@ export default function NewCustomerPage() {
       }
 
       const data = saveResult.payload?.data || localProspect;
+      let documentsError = "";
+      try {
+        await queueProspectDocuments(session.access_token, offlineId);
+      } catch (err) {
+        documentsError = err?.message || t("documentFailed");
+      }
       const removedColumns = Array.isArray(saveResult.payload?.removedColumns) ? saveResult.payload.removedColumns : [];
 
       if (removedColumns.length > 0) {
@@ -729,6 +762,7 @@ export default function NewCustomerPage() {
       setMessage(saveResult.queued
         ? "Prospect saved on this device. You can create the order now — sync continues in the background."
         : "Prospect saved. Confirm whether an order was received.");
+      if (documentsError) setError(`${t("documentsNotSaved")} ${documentsError}`);
     } catch (err) {
       const message = String(err.message || "Unable to register prospect.");
       if (message.toLowerCase().includes("row-level security")) {
@@ -1358,8 +1392,8 @@ export default function NewCustomerPage() {
               </div>
               <div className="moduleDocumentRow">
                 <select className="moduleInput" value={selectedDocumentType} onChange={(e) => setSelectedDocumentType(e.target.value)}>
-                  {DOCUMENT_TYPES.map((type) => (
-                    <option key={type} value={type}>{type}</option>
+                  {PROSPECT_DOCUMENT_TYPES.map((type) => (
+                    <option key={type.id} value={type.id}>{type.label[language] || type.label.en}</option>
                   ))}
                 </select>
                 <label className="moduleInlineButton moduleActionButton">
@@ -1384,10 +1418,17 @@ export default function NewCustomerPage() {
               </div>
               {documents.length > 0 && (
                 <ul className="moduleList">
-                  {documents.map((document, index) => (
-                    <li key={`${document.type}-${document.name}-${index}`}>
-                      <strong>{document.type}</strong>
+                  {documents.map((document) => (
+                    <li key={document.id}>
+                      <strong>{prospectDocumentLabel(document.type, language)}</strong>
                       <span>{document.name}</span>
+                      <button
+                        type="button"
+                        className="moduleInlineButton moduleActionButton"
+                        onClick={() => setDocuments((current) => current.filter((entry) => entry.id !== document.id))}
+                      >
+                        {t("removeDocument")}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -1530,6 +1571,11 @@ export default function NewCustomerPage() {
                             {t("viewCustomer")}
                           </Link>
                         ) : null}
+                        {row.id ? (
+                          <button type="button" className="moduleInlineButton" onClick={() => setDocumentsProspect(row)}>
+                            {t("viewDocuments")}
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -1540,6 +1586,15 @@ export default function NewCustomerPage() {
             </table>
           </ExportableTable>
         </section>
+
+        {documentsProspect ? (
+          <ProspectDocumentsDialog
+            prospect={documentsProspect}
+            language={language}
+            dir={dir}
+            onClose={() => setDocumentsProspect(null)}
+          />
+        ) : null}
 
         {linkProspect ? (
           <div className="appPopupOverlay" dir={dir} role="presentation" onClick={closeLinkProspect}>

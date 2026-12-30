@@ -162,6 +162,18 @@ export async function POST(request) {
     }
 
     const offlineId = String(body.offline_id || "").trim();
+    // The phone can resend a prospect whose first reply was lost.
+    const alreadySaved = offlineId ? await findProspectByOfflineId(admin, offlineId) : null;
+    if (alreadySaved?.id) {
+      if (!canAccessProspectRecord(scope, alreadySaved, user.id)) {
+        return NextResponse.json({ success: false, error: "You do not have access to this prospect." }, { status: 403 });
+      }
+      return NextResponse.json({
+        success: true,
+        data: { ...alreadySaved, offline_id: offlineId },
+        removedColumns: [],
+      });
+    }
     const mobile = normalizeKsaMobile(body.mobile) || String(body.mobile || "").trim() || null;
     if (isValidKsaMobile(mobile)) {
       const existingCustomers = await findCustomersByMobile(admin, mobile);

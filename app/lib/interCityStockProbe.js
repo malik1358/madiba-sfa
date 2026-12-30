@@ -8,6 +8,7 @@ import {
   buildSteadyStockAvailability,
   resolveInterCityDestinationPeak,
   findInterCityStockImbalances,
+  interCityCoverDays,
   interCityJeddahQty,
   interCityRiyadhRegionQty,
   interCityRiyadhWarehouseQty,
@@ -170,7 +171,7 @@ export function buildInterCityItemProbe({
       destinationQty: jeddahQty,
       peakWeeklyQty: resolveInterCityDestinationPeak(peakJeddah, steadyStock.has(itemCode)).peakWeeklyQty,
       sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
-      coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
+      coverDays: interCityCoverDays("jeddah"),
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
       unsoldMinQty: INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
     });
@@ -261,7 +262,7 @@ function decorateAll(imbalanceRows = [], peakMap = new Map(), steadyStock = new 
       destinationQty: row.destinationQty,
       peakWeeklyQty: destPeak.peakWeeklyQty,
       sourcePeakWeeklyQty: sourcePeak.peakWeeklyQty,
-      coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
+      coverDays: interCityCoverDays(row.destinationCity),
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
     });
     return applyRiyadhMinimumLeft({

@@ -7,6 +7,8 @@ import { addKsaCalendarDays, getKsaDateString, getKsaWeekdayIndexForDateString }
 
 export const INTER_CITY_TRANSFER_CITIES = ["riyadh", "dammam", "jeddah"];
 export const INTER_CITY_TRANSFER_COVER_DAYS = 15;
+/** Jeddah has a bigger warehouse, so transfers into it cover more days. */
+export const INTER_CITY_TRANSFER_JEDDAH_COVER_DAYS = 30;
 /** Lookback for peak weekly sales (5 weeks). */
 export const INTER_CITY_TRANSFER_SALES_DAYS = 35;
 /** Items continuously available across all cities for more than this many months use the 2nd-highest week. */
@@ -38,6 +40,13 @@ const CITY_LABELS = {
   jeddah: "Jeddah",
   store: "Store",
 };
+
+/** Days of destination sales a transfer into this city should cover. */
+export function interCityCoverDays(destinationCity = "") {
+  return destinationCity === "jeddah"
+    ? INTER_CITY_TRANSFER_JEDDAH_COVER_DAYS
+    : INTER_CITY_TRANSFER_COVER_DAYS;
+}
 
 /** Warehouse Riyadh qty only (excludes Store/Dukan). */
 export function interCityRiyadhWarehouseQty(row = {}) {
@@ -570,7 +579,7 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
       destinationQty: row.destinationQty,
       peakWeeklyQty: destPeak.peakWeeklyQty,
       sourcePeakWeeklyQty: sourcePeak.peakWeeklyQty,
-      coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
+      coverDays: interCityCoverDays(row.destinationCity),
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
     });
     const destinationSalesQty = roundEodQty(peak.totalQty || 0);
@@ -712,6 +721,7 @@ export function buildInterCityStockTransferReport({
     const rows = decorateInterCityTransferRows(imbalances[key] || [], peaks, { filter: !convertFirst, steadyStock });
     directions[key] = {
       ...INTER_CITY_TRANSFER_DIRECTIONS[key],
+      coverDays: interCityCoverDays(INTER_CITY_TRANSFER_DIRECTIONS[key].destination),
       rows,
       itemCount: rows.length,
       suggestedTotalQty: sumSuggested(rows),
@@ -811,9 +821,9 @@ function finalizeInterCityDisplayRow(row = {}) {
   sourceMonthReserveQty = roundEodQty(sourceMonthReserveQty);
   const maxTransferable = Math.max(0, roundEodQty(source - sourceMonthReserveQty));
 
-  // Rebuild the 15-day target from the peak already converted to master units.
+  // Rebuild the cover target from the peak already converted to master units.
   // Leaving the pre-conversion target made A004092 show peak 2 CTN with target 412.
-  const coverDays = Math.max(1, Number(row.coverDays) || INTER_CITY_TRANSFER_COVER_DAYS);
+  const coverDays = Math.max(1, Number(row.coverDays) || interCityCoverDays(row.destinationCity));
   let targetCoverQty = destDaily > 0 ? Math.ceil(destDaily * coverDays - 1e-9) : 0;
   const usedUnsoldMinimum = peakWeekly <= 0 && INTER_CITY_TRANSFER_UNSOLD_MIN_QTY > 0;
   if (usedUnsoldMinimum) {

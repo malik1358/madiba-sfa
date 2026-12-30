@@ -1,3 +1,5 @@
+import { discontinuedItemCodeSet } from "./discontinuedItems.js";
+import { loadDiscontinuedItemsMaster } from "./discontinuedItemsServer.js";
 import {
   EXPECTED_STOCKED_SALES_SELECT,
   buildExpectedStockedSalesReport,
@@ -31,6 +33,13 @@ async function fetchActiveSalesPages(admin, { includeCreatedAt = false } = {}) {
   return rows;
 }
 
+// A failed read must fail the report: an empty list would put discontinued
+// items back in the totals and mail that as a change.
+async function loadDiscontinuedCodes(admin) {
+  const { master } = await loadDiscontinuedItemsMaster(admin);
+  return discontinuedItemCodeSet(master);
+}
+
 /** Rows imported before the cutoff stay in the previous cohort. Missing created_at stays previous. */
 export function splitSalesRowsByImportedBefore(rows = [], importedBefore = "") {
   const cutoff = Date.parse(String(importedBefore || "").trim());
@@ -49,24 +58,26 @@ export async function loadExpectedStockedSalesReportComparison(admin, {
   now = new Date(),
   importedBefore = "",
 } = {}) {
-  const [sourceRows, masterUnits] = await Promise.all([
+  const [sourceRows, masterUnits, discontinuedCodes] = await Promise.all([
     fetchActiveSalesPages(admin, { includeCreatedAt: true }),
     loadMasterUnitConvMap(admin),
+    loadDiscontinuedCodes(admin),
   ]);
   const { previousRows } = splitSalesRowsByImportedBefore(sourceRows, importedBefore);
   return {
-    current: buildExpectedStockedSalesReport(sourceRows, { now, masterUnits }),
-    previous: buildExpectedStockedSalesReport(previousRows, { now, masterUnits }),
+    current: buildExpectedStockedSalesReport(sourceRows, { now, masterUnits, discontinuedCodes }),
+    previous: buildExpectedStockedSalesReport(previousRows, { now, masterUnits, discontinuedCodes }),
   };
 }
 
 export async function loadExpectedStockedSalesReport(admin, { now = new Date() } = {}) {
   try {
-    const [sourceRows, masterUnits] = await Promise.all([
+    const [sourceRows, masterUnits, discontinuedCodes] = await Promise.all([
       fetchActiveSalesPages(admin),
       loadMasterUnitConvMap(admin),
+      loadDiscontinuedCodes(admin),
     ]);
-    return buildExpectedStockedSalesReport(sourceRows, { now, masterUnits });
+    return buildExpectedStockedSalesReport(sourceRows, { now, masterUnits, discontinuedCodes });
   } catch (error) {
     if (isMissingRelation(error)) {
       throw new Error("Active sales are not available.");

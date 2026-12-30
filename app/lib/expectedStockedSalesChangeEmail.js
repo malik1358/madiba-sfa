@@ -164,6 +164,9 @@ export function summarizeExpectedStockedChangeSnapshot({
       ? report.season.calendarMonths
       : [],
     items: summarizeExpectedStockedChangeItems(report.profitableRows || []),
+    discontinuedCodes: (report.skippedRows || [])
+      .filter((row) => row.reason === "discontinued")
+      .map((row) => normalizeChangeItemCode(row.itemCode)),
   };
 }
 
@@ -173,14 +176,18 @@ function estimateBasis(item) {
   return `${formatMoney(item.estimateSales)} SAR sold in ${days} day${days === 1 ? "" : "s"}, scaled to 30 days`;
 }
 
-function buildItemReason(current, previous, { previousCode = "", currentCode = "" } = {}) {
+function buildItemReason(current, previous, { previousCode = "", currentCode = "", discontinued = false } = {}) {
   if (!previous) {
     const basis = estimateBasis(current);
     return basis
       ? `New item, estimated from its sales so far: ${basis}.`
       : "New item entered the GP > 0% cohort.";
   }
-  if (!current) return "Item left the GP > 0% cohort.";
+  if (!current) {
+    return discontinued
+      ? "Removed: marked discontinued."
+      : "Item left the GP > 0% cohort.";
+  }
 
   const parts = [];
   const fromCode = normalizeChangeItemCode(previousCode);
@@ -273,6 +280,7 @@ export function diffExpectedStockedSalesChange({
   });
   const pairedPrevious = new Set(pairs.map((pair) => pair.beforeIndex));
 
+  const discontinuedNow = new Set(cur.discontinuedCodes || []);
   const movers = [];
   function pushMover(beforeEntry, afterEntry) {
     const now = afterEntry?.item || null;
@@ -300,6 +308,7 @@ export function diffExpectedStockedSalesChange({
       reason: buildItemReason(now, before, {
         previousCode: beforeEntry?.itemCode,
         currentCode: afterEntry?.itemCode,
+        discontinued: !now && discontinuedNow.has(beforeEntry?.itemCode),
       }),
     });
   }
@@ -422,7 +431,7 @@ export function buildExpectedStockedSalesChangeEmail({
   <p style="margin:0 0 16px;"><a href="${escapeHtml(reportUrl)}">Open Expected Stocked Sales report</a></p>
   ${moverTable("Items that increased expected sales", change.increases, itemLimit)}
   ${moverTable("Items that decreased expected sales", change.decreases, itemLimit)}
-  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items are included except building material. New items without a full month of history are estimated from the first sale (sales so far ÷ days × 30). Scent, gram/ml size, and catalogue-code variants stay separate. A replacement that only changes item code is not listed as both added and removed. Sent only when the GP &gt; 0% expected sales total changes.</p>
+  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items are included except building material. Discontinued items are left out. New items without a full month of history are estimated from the first sale (sales so far ÷ days × 30). Scent, gram/ml size, and catalogue-code variants stay separate. A replacement that only changes item code is not listed as both added and removed. Sent only when the GP &gt; 0% expected sales total changes.</p>
 </div>`;
 
   const textLines = [

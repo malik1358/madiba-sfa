@@ -9860,3 +9860,88 @@ tr.paymentSettleStatementLead td {
     min-height: 280px;
   }
 }
+
+/* TRAINING VIDEOS */
+
+.trainingGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.trainingCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.trainingCard h2,
+.trainingCard p {
+  margin: 0;
+}
+
+.trainingLanguages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.trainingLanguage {
+  min-height: 42px;
+  border: 1px solid #0f6172;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0a5262;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.trainingLanguage--active {
+  background: #0d6071;
+  color: #ffffff;
+}
+
+.trainingVideo {
+  width: 100%;
+  max-height: 72vh;
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
+  background: #06252e;
+}
+
+/* Above the sticky top bars (9998+). */
+.trainingOverlay {
+  z-index: 10050;
+  padding: 12px;
+}
+
+.trainingModal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 420px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.trainingModal .trainingVideo {
+  max-height: 58vh;
+}
+
+.appMainNavTraining {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #b45309;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #9a3412;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}

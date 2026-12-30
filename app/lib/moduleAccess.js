@@ -77,10 +77,11 @@ export const MODULES = {
   hrLeave: { href: "/management/hr-leave", label: "HR Leave" },
   hrPayrollSummary: { href: "/management/hr-payroll-summary", label: "Payroll Summary" },
   roleAccess: { href: "/management/role-access", label: "Role Access" },
+  training: { href: "/management/training", label: "Training Videos" },
 };
 
 export const NAV_GROUPS = [
-  { key: "home", label: "Home", modules: ["dashboard", "management"] },
+  { key: "home", label: "Home", modules: ["dashboard", "management", "training"] },
   {
     key: "field",
     label: "Field Sales",
@@ -448,6 +449,7 @@ export function buildModuleAccess(context = {}) {
       hrLeave: isAdmin || isManager,
       hrPayrollSummary: hasManagementReportAccess,
       roleAccess: isAdmin,
+      training: true,
     },
   };
 
@@ -659,6 +661,7 @@ export function moduleLabelForPath(href, language = "en") {
 export const MODULE_LABELS = {
   dashboard: { en: "Dashboard", ar: "الرئيسية" },
   management: { en: "Management", ar: "الإدارة" },
+  training: { en: "Training Videos", ar: "فيديوهات التدريب" },
   myDay: { en: "My Day", ar: "يومي" },
   customerAudit: { en: "Customers Audit", ar: "عملائي" },
   paymentSettlement: { en: "Payment Settlement", ar: "تسوية المدفوعات" },

@@ -137,6 +137,10 @@ export function summarizeExpectedStockedChangeItems(rows = []) {
       expectedMonth: String(row.expectedMonth || "").trim() || null,
       peakMonth: String(row.peakMonth || "").trim() || null,
       gpPercent: row.gpPercent == null ? null : Number(row.gpPercent),
+      ...(row.estimateDays ? {
+        estimateDays: Number(row.estimateDays),
+        estimateSales: Number(row.estimateSales || 0) || 0,
+      } : {}),
       codes,
     };
   });
@@ -163,8 +167,19 @@ export function summarizeExpectedStockedChangeSnapshot({
   };
 }
 
+function estimateBasis(item) {
+  const days = Number(item?.estimateDays || 0);
+  if (!days) return "";
+  return `${formatMoney(item.estimateSales)} SAR sold in ${days} day${days === 1 ? "" : "s"}, scaled to 30 days`;
+}
+
 function buildItemReason(current, previous, { previousCode = "", currentCode = "" } = {}) {
-  if (!previous) return "New item entered the GP > 0% cohort.";
+  if (!previous) {
+    const basis = estimateBasis(current);
+    return basis
+      ? `New item, estimated from its sales so far: ${basis}.`
+      : "New item entered the GP > 0% cohort.";
+  }
   if (!current) return "Item left the GP > 0% cohort.";
 
   const parts = [];
@@ -175,7 +190,17 @@ function buildItemReason(current, previous, { previousCode = "", currentCode = "
   }
   const prevMonth = String(previous.expectedMonth || "").trim();
   const curMonth = String(current.expectedMonth || "").trim();
-  if (prevMonth && curMonth && prevMonth !== curMonth) {
+  if (current.estimateDays && moneyChanged(current.expectedSales, previous.expectedSales)) {
+    parts.push(
+      `New-item estimate updated: ${estimateBasis(current)} `
+      + `(${formatMoney(previous.expectedSales)} → ${formatMoney(current.expectedSales)} SAR).`,
+    );
+  } else if (previous.estimateDays && moneyChanged(current.expectedSales, previous.expectedSales)) {
+    parts.push(
+      `Now uses the full month ${formatMonthLabel(curMonth)} instead of the new-item estimate `
+      + `(${formatMoney(previous.expectedSales)} → ${formatMoney(current.expectedSales)} SAR).`,
+    );
+  } else if (prevMonth && curMonth && prevMonth !== curMonth) {
     parts.push(
       `Expected month shifted from ${formatMonthLabel(prevMonth)} to ${formatMonthLabel(curMonth)} `
       + `(${formatMoney(previous.expectedSales)} → ${formatMoney(current.expectedSales)} SAR).`,
@@ -397,7 +422,7 @@ export function buildExpectedStockedSalesChangeEmail({
   <p style="margin:0 0 16px;"><a href="${escapeHtml(reportUrl)}">Open Expected Stocked Sales report</a></p>
   ${moverTable("Items that increased expected sales", change.increases, itemLimit)}
   ${moverTable("Items that decreased expected sales", change.decreases, itemLimit)}
-  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items are included except building material. Scent, gram/ml size, and catalogue-code variants stay separate. A replacement that only changes item code is not listed as both added and removed. Sent only when the GP &gt; 0% expected sales total changes.</p>
+  <p style="margin:16px 0 0;font-size:12px;color:#627d98;">Cohort = all profitable items (lifetime GP &gt; 0%). Estimate = second-highest completed non-seasonal month per item if fully stocked. Local items are included except building material. New items without a full month of history are estimated from the first sale (sales so far ÷ days × 30). Scent, gram/ml size, and catalogue-code variants stay separate. A replacement that only changes item code is not listed as both added and removed. Sent only when the GP &gt; 0% expected sales total changes.</p>
 </div>`;
 
   const textLines = [

@@ -323,3 +323,86 @@ test("profitable cohort includes GP between 0 and 10 and reports margin totals",
   assert.equal(thin.expectedGpPercent, 5);
   assert.ok(report.profitableSummary.expectedSales > report.summary.expectedSales);
 });
+
+// Established filler: seasonal peaks land on Aug/Sep/Oct and the item has a long history.
+const fillerMonths = [["05", 100], ["06", 110], ["07", 120], ["08", 5000], ["09", 6000], ["10", 5500], ["11", 130]];
+const filler = fillerMonths.map(([month, sales]) => ({
+  transaction_date: `2026-${month}-01`, item_code: "A001900", item_name: "Filler", category: "Sundry", quantity: 1, sales_amount: sales, profit_amount: sales / 5,
+}));
+const sale = (date, code, sales, profit, extra = {}) => ({
+  transaction_date: date, item_code: code, item_name: `Item ${code}`, category: "Sundry", quantity: 10, sales_amount: sales, profit_amount: profit, ...extra,
+});
+const buildAt = (now, rows) => buildExpectedStockedSalesReport([...filler, ...rows], { now: new Date(now) });
+const findRow = (report, code) => report.profitableRows.find((row) => row.itemCode === code);
+
+test("a new item counts right after its first sale, scaled by days of history", () => {
+  const report = buildAt("2026-12-11T08:00:00+03:00", [
+    sale("2026-12-01", "LP00688", 2000, 400, { item_name: "Detergent Powder Super hero (Blue) 10kg Bag" }),
+    sale("2026-12-10", "LP00688", 1000, 200, { item_name: "Detergent Powder Super hero (Blue) 10kg Bag" }),
+  ]);
+  const row = findRow(report, "LP00688");
+  assert.equal(row.estimateDays, 10);
+  assert.equal(row.estimateSales, 3000);
+  assert.equal(row.expectedSales, 9000);
+  assert.equal(row.expectedProfit, 1800);
+  assert.equal(row.expectedQty, 60);
+  assert.equal(row.gpPercent, 20);
+  assert.ok(report.rows.some((entry) => entry.itemCode === "LP00688"));
+});
+
+test("days of history run to the latest uploaded sale, not to today", () => {
+  const report = buildAt("2026-12-20T08:00:00+03:00", [
+    sale("2026-12-06", "LP00700", 500, 100),
+    sale("2026-12-10", "A001900", 50, 10, { item_name: "Filler" }),
+  ]);
+  assert.equal(findRow(report, "LP00700").estimateDays, 5);
+  assert.equal(findRow(report, "LP00700").expectedSales, 3000);
+});
+
+test("a late-month launch does not drop to its few days when the month closes", () => {
+  const rows = [sale("2026-11-26", "LP00701", 600, 120), sale("2026-12-05", "LP00701", 400, 80)];
+  const december = findRow(buildAt("2026-12-06T08:00:00+03:00", rows), "LP00701");
+  assert.equal(december.estimateDays, 10);
+  assert.equal(december.expectedSales, 3000);
+
+  const january = findRow(buildAt("2027-01-03T08:00:00+03:00", [
+    ...rows, sale("2026-12-20", "LP00701", 1600, 320),
+  ]), "LP00701");
+  assert.equal(january.estimateDays, null);
+  assert.equal(january.expectedMonth, "2026-12");
+  assert.equal(january.expectedSales, 2000);
+});
+
+test("established items ignore the open month", () => {
+  const base = findRow(buildAt("2026-12-20T08:00:00+03:00", []), "A001900");
+  const withOpenMonth = findRow(buildAt("2026-12-20T08:00:00+03:00", [
+    sale("2026-12-15", "A001900", 9000, -9000, { item_name: "Filler" }),
+  ]), "A001900");
+  assert.deepEqual(withOpenMonth, base);
+});
+
+test("an old item whose only usable sales are this month is estimated", () => {
+  const row = findRow(buildAt("2026-12-10T08:00:00+03:00", [
+    sale("2026-09-05", "LP00702", 9000, 1800), sale("2026-12-06", "LP00702", 100, 20), sale("2026-12-10", "LP00702", 100, 20),
+  ]), "LP00702");
+  assert.equal(row.estimateDays, 5);
+  assert.equal(row.expectedSales, 1200);
+});
+
+test("items that are not counted are listed with a reason", () => {
+  const report = buildAt("2026-12-10T08:00:00+03:00", [
+    sale("2026-12-05", "LP00703", 100, -5),
+    sale("2026-09-05", "LP00704", 100, 20),
+    sale("2026-12-05", "LP00705", 100, 20), sale("2026-12-06", "LP00705", -100, -20),
+    sale("2026-12-05", "A009001", 90000, 18000, { item_name: "MDF board", category: "Building Material" }),
+    sale("2026-12-05", "LP00706", 90000, 18000, { category: "Building Material" }),
+  ]);
+  const reasons = Object.fromEntries(report.skippedRows.map((row) => [row.itemCode, row.reason]));
+  assert.deepEqual(reasons, {
+    A009001: "new_building_material",
+    LP00703: "no_profit",
+    LP00704: "seasonal_only",
+    LP00705: "no_net_sales",
+  });
+  assert.equal(findRow(report, "A009001"), undefined);
+});

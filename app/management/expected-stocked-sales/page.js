@@ -11,6 +11,7 @@ import { resolveAuthSession } from "../../lib/authSession";
 import {
   EXPECTED_STOCKED_SALES_CATEGORY_FILTER_KEYS,
   EXPECTED_STOCKED_SALES_ITEM_FILTER_KEYS,
+  EXPECTED_STOCKED_SALES_SKIPPED_FILTER_KEYS,
 } from "../../lib/expectedStockedSales.js";
 import { getSupabaseClient } from "../../lib/supabase";
 import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHead";
@@ -18,8 +19,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Expected Stocked Sales", ar: "المبيعات المتوقعة مع توفر المخزون" },
   subtitle: {
-    en: "Expected monthly sales if every qualifying item is in stock: each item’s second-highest completed month after company seasonal peaks are removed. Main view uses lifetime GP above 10%; a second view includes every item sold at a profit (GP above 0%). Local items are included except building material.",
-    ar: "المبيعات الشهرية المتوقعة إذا توفرت كل الأصناف المؤهلة: ثاني أعلى شهر مكتمل لكل صنف بعد استبعاد أشهر الذروة الموسمية. العرض الرئيسي لهامش أعلى من 10%، وعرض ثانٍ لكل صنف بُيع بربح (هامش أعلى من 0%). الأصناف المحلية مشمولة ما عدا مواد البناء.",
+    en: "Expected monthly sales if every qualifying item is in stock: each item’s second-highest completed month after company seasonal peaks are removed. Main view uses lifetime GP above 10%; a second view includes every item sold at a profit (GP above 0%). Local items are included except building material. New items count from their first sale.",
+    ar: "المبيعات الشهرية المتوقعة إذا توفرت كل الأصناف المؤهلة: ثاني أعلى شهر مكتمل لكل صنف بعد استبعاد أشهر الذروة الموسمية. العرض الرئيسي لهامش أعلى من 10%، وعرض ثانٍ لكل صنف بُيع بربح (هامش أعلى من 0%). الأصناف المحلية مشمولة ما عدا مواد البناء. الأصناف الجديدة تُحتسب من أول عملية بيع.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },
@@ -48,6 +49,21 @@ const TEXT = {
   seasonal: { en: "Seasonal months excluded", ar: "الأشهر الموسمية المستبعدة" },
   incomplete: { en: "Current month excluded", ar: "الشهر الحالي مستبعد" },
   minGp: { en: "Min GP", ar: "أدنى هامش" },
+  newItem: { en: "New", ar: "جديد" },
+  days: { en: "days", ar: "يوم" },
+  skippedItems: { en: "Items not counted", ar: "أصناف غير محتسبة" },
+  skippedHint: {
+    en: "Items with sales that are in neither view above, and why. Local building material is left out by rule and is not listed.",
+    ar: "أصناف لها مبيعات ولا تظهر في العرضين أعلاه، مع السبب. مواد البناء المحلية مستبعدة حسب القاعدة ولا تُدرج هنا.",
+  },
+  reason: { en: "Reason", ar: "السبب" },
+  lastSale: { en: "Last sale", ar: "آخر بيع" },
+  lifeSales: { en: "Lifetime sales SAR", ar: "إجمالي المبيعات" },
+  noSkipped: { en: "Every item with sales is counted.", ar: "كل الأصناف التي لها مبيعات محتسبة." },
+  no_profit: { en: "Sold at no profit or a loss", ar: "بيع بدون ربح أو بخسارة" },
+  seasonal_only: { en: "Sold only in seasonal months", ar: "بيع في الأشهر الموسمية فقط" },
+  no_net_sales: { en: "Returns cancel the sales", ar: "المرتجعات تلغي المبيعات" },
+  new_building_material: { en: "New building material, waiting for a full month", ar: "مادة بناء جديدة بانتظار شهر كامل" },
   noRows: {
     en: "No qualifying items with non-seasonal monthly sales for this GP cut.",
     ar: "لا توجد أصناف مؤهلة بمبيعات شهرية غير موسمية لهذا حد الهامش.",
@@ -59,8 +75,8 @@ const TEXT = {
   signIn: { en: "Please login again.", ar: "يرجى تسجيل الدخول مرة أخرى." },
   all: { en: "All", ar: "الكل" },
   hint: {
-    en: "Company seasonal peaks are the top completed months at least 25% above the median monthly sales (up to three). Those calendar months are dropped for every item. Replacement item codes are merged so history is not double-counted. Expected SAR / GP are from the second-highest remaining month. Lifetime GP % filters which items appear. Amounts are ex-VAT.",
-    ar: "ذروة الشركة الموسمية هي أعلى الأشهر المكتملة التي تزيد 25% على الأقل عن وسيط المبيعات الشهرية (حتى ثلاثة). تُستبعد تلك الأشهر التقويمية. رموز الأصناف البديلة تُدمج. القيمة/الربح المتوقعان من ثاني أعلى شهر متبقٍ. هامش العمر يحدد الأصناف. المبالغ بدون ضريبة.",
+    en: "Company seasonal peaks are the top completed months at least 25% above the median monthly sales (up to three). Those calendar months are dropped for every item. Replacement item codes are merged so history is not double-counted. Expected SAR / GP are from the second-highest remaining month. Lifetime GP % filters which items appear. A new item without a full month of history shows “New · N days”: its sales so far ÷ N days × 30. Building material is not estimated this way. Amounts are ex-VAT.",
+    ar: "ذروة الشركة الموسمية هي أعلى الأشهر المكتملة التي تزيد 25% على الأقل عن وسيط المبيعات الشهرية (حتى ثلاثة). تُستبعد تلك الأشهر التقويمية. رموز الأصناف البديلة تُدمج. القيمة/الربح المتوقعان من ثاني أعلى شهر متبقٍ. هامش العمر يحدد الأصناف. الصنف الجديد الذي لا يملك شهراً كاملاً يظهر «جديد · عدد الأيام»: مبيعاته حتى الآن ÷ عدد الأيام × 30. مواد البناء لا تُقدّر بهذه الطريقة. المبالغ بدون ضريبة.",
   },
 };
 
@@ -104,7 +120,20 @@ function calendarMonthLabel(mm) {
   return names[String(mm || "")] || String(mm || "");
 }
 
-function itemCellValue(row, key) {
+function expectedMonthLabel(row, t) {
+  return row.estimateDays
+    ? `${t("newItem")} · ${row.estimateDays} ${t("days")}`
+    : monthLabel(row.expectedMonth);
+}
+
+function skippedCellValue(row, key, t) {
+  if (key === "reason") return t(row.reason);
+  if (key === "gpPercent") return formatPercent(row.gpPercent);
+  if (key === "lifeSales") return formatAmount(row.lifeSales);
+  return row[key] || "";
+}
+
+function itemCellValue(row, key, t) {
   if (key === "itemCode") return row.itemCode || "";
   if (key === "itemName") return row.itemName || "";
   if (key === "category") return row.category || "";
@@ -112,8 +141,8 @@ function itemCellValue(row, key) {
   if (key === "gpPercent") return formatPercent(row.gpPercent);
   if (key === "eligibleMonthCount") return String(row.eligibleMonthCount ?? "");
   if (key === "peakMonth") return monthLabel(row.peakMonth);
-  if (key === "peakSales") return formatAmount(row.peakSales);
-  if (key === "expectedMonth") return monthLabel(row.expectedMonth);
+  if (key === "peakSales") return row.peakSales == null ? "—" : formatAmount(row.peakSales);
+  if (key === "expectedMonth") return expectedMonthLabel(row, t);
   if (key === "expectedQty") return formatQty(row.expectedQty, row.qtyUnit);
   if (key === "expectedSales") return formatAmount(row.expectedSales);
   if (key === "expectedProfit") return formatAmount(row.expectedProfit);
@@ -214,7 +243,25 @@ export default function ExpectedStockedSalesPage() {
     [report],
   );
 
-  const itemFilterValueOf = useCallback((row, key) => itemCellValue(row, key), []);
+  const skippedRows = useMemo(
+    () => (Array.isArray(report?.skippedRows) ? report.skippedRows : []),
+    [report],
+  );
+
+  const itemFilterValueOf = useCallback(
+    (row, key) => itemCellValue(row, key, translate(language, TEXT)),
+    [language],
+  );
+  const skippedFilterValueOf = useCallback(
+    (row, key) => skippedCellValue(row, key, translate(language, TEXT)),
+    [language],
+  );
+  const {
+    filters: skippedFilters,
+    options: skippedOptions,
+    visibleRows: visibleSkipped,
+    setFilter: setSkippedFilter,
+  } = useBiExcelFilters(skippedRows, EXPECTED_STOCKED_SALES_SKIPPED_FILTER_KEYS, skippedFilterValueOf);
   const categoryFilterValueOf = useCallback((row, key) => categoryCellValue(row, key), []);
   const {
     filters: itemFilters,
@@ -368,8 +415,8 @@ export default function ExpectedStockedSalesPage() {
                 <td>{formatPercent(row.gpPercent)}</td>
                 <td>{row.eligibleMonthCount}</td>
                 <td>{monthLabel(row.peakMonth)}</td>
-                <td>{formatAmount(row.peakSales)}</td>
-                <td>{monthLabel(row.expectedMonth)}</td>
+                <td>{row.peakSales == null ? "—" : formatAmount(row.peakSales)}</td>
+                <td className={row.estimateDays ? "moduleBiMonthCell--current" : undefined}>{expectedMonthLabel(row, t)}</td>
                 <td>{formatQty(row.expectedQty, row.qtyUnit)}</td>
                 <td>{formatAmount(row.expectedSales)}</td>
                 <td>{formatAmount(row.expectedProfit)}</td>
@@ -392,6 +439,56 @@ export default function ExpectedStockedSalesPage() {
               <td>{formatAmount(totals.expectedSales)}</td>
               <td>{formatAmount(totals.expectedProfit)}</td>
               <td className="moduleBiTotalCol">{formatPercent(marginFromTotals(totals))}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </ExportableTable>
+    );
+  }
+
+  function renderSkippedTable() {
+    if (!skippedRows.length) return <div className="moduleHint">{t("noSkipped")}</div>;
+    const head = (label, filterKey, className) => (
+      <BiExcelHead label={t(label)} filterKey={filterKey} options={skippedOptions} filters={skippedFilters} onChange={setSkippedFilter} allLabel={t("all")} className={className} />
+    );
+    return (
+      <ExportableTable filename="expected-stocked-sales-not-counted" sheetName="Not counted" className="moduleTableWrap moduleBiTableWrap">
+        <table className="moduleTable moduleBiTable">
+          <thead>
+            <tr>
+              {head("itemCode", "itemCode")}
+              {head("item", "itemName")}
+              {head("category", "category")}
+              {head("reason", "reason")}
+              {head("gpPercent", "gpPercent")}
+              {head("lastSale", "lastSaleDate")}
+              {head("lifeSales", "lifeSales", "moduleBiTotalCol")}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleSkipped.map((row) => (
+              <tr key={row.itemCode}>
+                <td>{row.itemCode}</td>
+                <td>{row.itemName}</td>
+                <td>{row.category}</td>
+                <td>{t(row.reason)}</td>
+                <td>{formatPercent(row.gpPercent)}</td>
+                <td>{row.lastSaleDate || "—"}</td>
+                <td className="moduleBiTotalCol">{formatAmount(row.lifeSales)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>{t("total")}</td>
+              <td>{visibleSkipped.length}</td>
+              <td />
+              <td />
+              <td />
+              <td />
+              <td className="moduleBiTotalCol">
+                {formatAmount(visibleSkipped.reduce((sum, row) => sum + Number(row.lifeSales || 0), 0))}
+              </td>
             </tr>
           </tfoot>
         </table>
@@ -518,6 +615,17 @@ export default function ExpectedStockedSalesPage() {
               setFilter: setProfitableItemFilter,
               totals: profitableItemTotals,
             })}
+          </section>
+
+          <section className="moduleSection">
+            <div className="moduleSectionHeader">
+              <h2>{t("skippedItems")}</h2>
+              <span>{visibleSkipped.length}</span>
+            </div>
+            <p className="moduleHint">{t("skippedHint")}</p>
+            {loading ? (
+              <div className="moduleLoading">{t("loading")}</div>
+            ) : renderSkippedTable()}
           </section>
         </div>
       </main>

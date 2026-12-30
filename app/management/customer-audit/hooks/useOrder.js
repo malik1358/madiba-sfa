@@ -31,6 +31,7 @@ import { claimUnsavedEntry } from '../../../lib/unsavedEntryGuard';
 import { requestLoginFirstCustomerHintCheck } from '../../../lib/loginFirstCustomerHint';
 import { friendlyErrorMessage } from '../../../lib/abortError';
 import { blockedByAvgDaysMessage, isSalesOrderSubmissionBlocked } from '../../../lib/customerOrderBlock';
+import { buildQuotationOnlyMeta, quotationPdfSnapshotFields } from '../../../lib/orderQuotation';
 import {
   assertLocalOrderQuantityControls,
   recordConfirmedOrderQuantityUsage,
@@ -164,6 +165,7 @@ export function useOrder({
   const [showOrderReview, setShowOrderReview] = useState(false);
   const [orderHistory, setOrderHistory] = useState([]);
   const [loadedOrderStatus, setLoadedOrderStatus] = useState('DRAFT');
+  const [savingQuotation, setSavingQuotation] = useState(false);
 
   const selectedQuantityCount = useMemo(
     () => Object.values(orderQuantities || {}).filter((qty) => Number(qty) > 0).length,
@@ -362,6 +364,8 @@ export function useOrder({
 
   const saveDraft = useCallback(async (options = {}) => {
     if (!selectedCustomer) return null;
+    const asQuotation = options?.asQuotation === true;
+    const action = asQuotation ? 'save_quotation' : 'save_draft';
     const requestContextKey = orderContextKey(selectedCustomer, editOrderId);
     const contextMatches = draftContextKey === requestContextKey;
     const currentDraftOrderId = contextMatches ? draftOrderId : null;
@@ -370,7 +374,9 @@ export function useOrder({
       if (selectedQuantityCount > 0) {
         setError('Selected items are not allowed for ordering. Please choose active items and try again.');
       } else {
-        setError('Add at least one item before saving the draft.');
+        setError(asQuotation
+          ? 'Add at least one item before saving the quotation.'
+          : 'Add at least one item before saving the draft.');
       }
       return null;
     }
@@ -382,11 +388,12 @@ export function useOrder({
     }
 
     setSavingOrder(true);
+    setSavingQuotation(asQuotation);
     setError('');
     setMessage('');
 
     try {
-      if (isSalesOrderSubmissionBlocked(orderBlock, paymentType)) {
+      if (!asQuotation && isSalesOrderSubmissionBlocked(orderBlock, paymentType)) {
         throw new Error(blockedByAvgDaysMessage({
           threshold: orderBlock.threshold,
           avgDaysToPay: orderBlock.avgDaysToPay,
@@ -414,7 +421,11 @@ export function useOrder({
       });
       const capturedAt = new Date().toISOString();
       const platform = await resolveGpsCapturePlatform();
-      const [visitDistance, workingHours, dayActivity] = await Promise.all([
+      const quotation = asQuotation
+        ? quotationPdfSnapshotFields(buildQuotationOnlyMeta({}, { now: new Date(capturedAt) }))
+        : null;
+      // A quotation goes to the customer, so it never carries the salesman's field totals.
+      const [visitDistance, workingHours, dayActivity] = asQuotation ? [null, null, null] : await Promise.all([
         loadVisitDistanceMetrics({
           supabase,
           userId: session.user.id,
@@ -479,7 +490,7 @@ export function useOrder({
         timeoutMs: 15000,
         queueFirst: true,
         jsonBody: buildOrderPayload({
-          action: 'save_draft',
+          action,
           selectedCustomer,
           orderMaker,
           orderItems,
@@ -503,7 +514,7 @@ export function useOrder({
         },
         metadata: {
           type: 'sales_order',
-          action: 'save_draft',
+          action,
           customerCode: selectedCustomer.customer_code,
           orderNumber: allottedOrderNumber,
         },
@@ -530,6 +541,7 @@ export function useOrder({
             created_at: capturedAt,
             updated_at: capturedAt,
             status: 'DRAFT',
+            ...(asQuotation ? { quotationOnly: true } : {}),
             queuedLocally: true,
           });
         }
@@ -538,11 +550,16 @@ export function useOrder({
         }
         requestLoginFirstCustomerHintCheck();
         if (!options.silent) {
-          setMessage(saveResult.message || 'Draft saved on device. It will sync automatically when you are back online.');
+          setMessage(asQuotation
+            ? (language === 'ar'
+              ? `تم حفظ عرض السعر #${allottedOrderNumber}. يمكنك مشاركة ملف PDF من الطلبات المعلقة.`
+              : `Quotation #${allottedOrderNumber} saved. Share its PDF from Old Pending Orders.`)
+            : (saveResult.message || 'Draft saved on device. It will sync automatically when you are back online.'));
         }
         return {
           orderId: existingServerOrderId || pendingOrderId,
           orderNumber: allottedOrderNumber,
+          quotation,
           visitDistance,
           workingHours,
           dayActivity,
@@ -568,20 +585,24 @@ export function useOrder({
       }
       requestLoginFirstCustomerHintCheck();
       if (!options.silent) {
-        setMessage('Draft order saved successfully.');
+        setMessage(asQuotation
+          ? (language === 'ar' ? `تم حفظ عرض السعر #${confirmedNumber}.` : `Quotation #${confirmedNumber} saved.`)
+          : 'Draft order saved successfully.');
       }
       return {
         orderId: payload.orderId,
         orderNumber: confirmedNumber,
+        quotation,
         visitDistance,
         workingHours,
         dayActivity,
       };
     } catch (err) {
-      setError(friendlyErrorMessage(err, 'Unable to save draft order.'));
+      setError(friendlyErrorMessage(err, asQuotation ? 'Unable to save quotation.' : 'Unable to save draft order.'));
       return null;
     } finally {
       setSavingOrder(false);
+      setSavingQuotation(false);
     }
   }, [accessScope, cashDiscountMap, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, userRole, valueDiscountMap]);
 
@@ -969,6 +990,7 @@ export function useOrder({
     orderQuantities,
     setOrderQuantities,
     savingOrder,
+    savingQuotation,
     submittingOrder,
     deletingDraft,
     showOrderReview,

@@ -28,8 +28,10 @@ import { assertOrderQuantityControls } from "../../lib/orderQuantityControlsServ
 import { assertOrderLinesWithinEodStockServer } from "../../lib/eodStockServer.js";
 import {
   blockedByAvgDaysMessage,
+  isZeroOutstandingTotal,
   orderBlockOverrideKey,
   parseOrderBlockOverride,
+  quotationBlockedByOutstandingMessage,
   resolveOrderSubmissionBlockStatus,
 } from "../../lib/customerOrderBlock.js";
 import { resolveTrustedAvgDaysToPayForCustomer } from "../../lib/customerOrderBlockServer.js";
@@ -53,6 +55,11 @@ import {
   readStoredSalesOrderNumber,
 } from "../../lib/salesOrderNumber.js";
 import { resolveOrderMakerFromProfile } from "../../lib/orderSalesman.js";
+import {
+  buildQuotationOnlyMeta,
+  clearQuotationOnlyMeta,
+  isQuotationOnlyMeta,
+} from "../../lib/orderQuotation.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -254,6 +261,29 @@ async function readOrderInvoiceMeta(admin, orderId) {
   return parsed && typeof parsed === "object" && !Array.isArray(parsed)
     ? { ...parsed, orderId: String(orderId) }
     : { orderId: String(orderId) };
+}
+
+async function writeOrderInvoiceMeta(admin, orderId, meta) {
+  const { error } = await admin.from("system_settings").upsert({
+    setting_key: invoiceMetaKey(orderId),
+    setting_value: JSON.stringify({ ...meta, orderId: String(orderId) }),
+  }, { onConflict: "setting_key" });
+  if (error) throw error;
+}
+
+async function markOrderAsQuotationOnly(admin, orderId, { userId, capturedAt }) {
+  const capturedDate = new Date(capturedAt);
+  const existing = await readOrderInvoiceMeta(admin, orderId);
+  await writeOrderInvoiceMeta(admin, orderId, buildQuotationOnlyMeta(existing, {
+    userId,
+    now: Number.isFinite(capturedDate.getTime()) ? capturedDate : new Date(),
+  }));
+}
+
+async function releaseQuotationOnlyOrder(admin, orderId) {
+  const existing = await readOrderInvoiceMeta(admin, orderId);
+  if (!isQuotationOnlyMeta(existing)) return;
+  await writeOrderInvoiceMeta(admin, orderId, clearQuotationOnlyMeta(existing));
 }
 
 async function appendOrderHistory(admin, {
@@ -1245,9 +1275,20 @@ export async function POST(request) {
       .maybeSingle();
     if (blockOverrideError) throw blockOverrideError;
 
-    if (action === "submit" || action === "save_draft") {
+    const isQuotation = action === "save_quotation";
+    if (isQuotation && (replayOrder || requestedOrderId)) {
+      const target = replayOrder || await ensureOrderAccess(admin, requestedOrderId, user.id);
+      if (String(target.status || "").toUpperCase() !== "DRAFT") {
+        return NextResponse.json({
+          success: false,
+          error: "Only a new order or a draft can be saved as a quotation.",
+        }, { status: 409 });
+      }
+    }
+
+    if (action === "submit" || action === "save_draft" || isQuotation) {
       const avgDays = cronRecovery
-        ? { avgDaysToPay: null, avgDaysToPay6m: null }
+        ? { avgDaysToPay: null, avgDaysToPay6m: null, outstandingTotal: null }
         : await resolveTrustedAvgDaysToPayForCustomer({
           request,
           authHeader,
@@ -1257,9 +1298,17 @@ export async function POST(request) {
       const blockStatus = resolveOrderSubmissionBlockStatus({
         ...avgDays,
         override: parseOrderBlockOverride(blockOverrideRow?.setting_value),
-        paymentType: requestedPaymentType,
+        // The quotation rule looks at the customer block itself, which a cash order would lift.
+        paymentType: isQuotation ? "credit" : requestedPaymentType,
       });
-      if (blockStatus.blocked) {
+      if (isQuotation) {
+        if (blockStatus.blocked && !isZeroOutstandingTotal(avgDays.outstandingTotal)) {
+          return NextResponse.json({
+            success: false,
+            error: quotationBlockedByOutstandingMessage(avgDays.outstandingTotal),
+          }, { status: 400 });
+        }
+      } else if (blockStatus.blocked) {
         return NextResponse.json({
           success: false,
           error: blockedByAvgDaysMessage({
@@ -1361,8 +1410,16 @@ export async function POST(request) {
       pricingType: requestedPricingType,
     });
 
+    if (isQuotation) {
+      await markOrderAsQuotationOnly(admin, orderId, { userId: user.id, capturedAt });
+    } else if (replayOrder || requestedOrderId) {
+      await releaseQuotationOnlyOrder(admin, orderId);
+    }
+
     const isNewOrder = !requestedOrderId;
-    const draftHistoryAction = isNewOrder ? "CREATED_ORDER" : "EDITED_ORDER";
+    const draftHistoryAction = isQuotation
+      ? "SAVED_QUOTATION"
+      : (isNewOrder ? "CREATED_ORDER" : "EDITED_ORDER");
 
     let history = await appendOrderHistory(admin, {
       orderId,
@@ -1454,6 +1511,7 @@ export async function POST(request) {
         customerCode: historyCustomerCode,
         customerName,
         referenceId: orderId,
+        isQuotation,
       },
     });
 

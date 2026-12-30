@@ -33,6 +33,13 @@ export function buildTransactionAlertMessage({
   const customerLabel = String(details.customerName || details.customerCode || details.companyName || "").trim();
   const customerSuffix = customerLabel ? ` for ${customerLabel}` : "";
 
+  if (details.isQuotation && ["ORDER_DRAFT", "ORDER_EDITED"].includes(transactionType)) {
+    return {
+      title: "Quotation saved",
+      body: `${who} saved a quotation${customerSuffix}.`,
+    };
+  }
+
   switch (transactionType) {
     case "ORDER_SUBMITTED":
       return {

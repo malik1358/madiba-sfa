@@ -2,7 +2,7 @@ export const FAILED_SALES_ORDER_SYNC_KEY_PREFIX = "failed_sales_order_sync:";
 export const FAILED_SALES_ORDER_SYNC_MAX_LINES = 200;
 export const FAILED_SALES_ORDER_SYNC_MAX_JSON = 120000;
 
-const SAVE_ACTIONS = new Set(["save_draft", "submit"]);
+const SAVE_ACTIONS = new Set(["save_draft", "save_quotation", "submit"]);
 
 function trimText(value, max = 240) {
   return String(value || "").trim().slice(0, max);

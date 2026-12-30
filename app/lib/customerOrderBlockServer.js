@@ -1,3 +1,4 @@
+import { resolveMachineOpenOutstandingForDisplay } from "./outstanding.js";
 import { buildPaymentSettlementLedger } from "./paymentBehavior.js";
 
 export async function resolveTrustedAvgDaysToPayForCustomer({
@@ -45,8 +46,17 @@ export async function resolveTrustedAvgDaysToPayForCustomer({
       : [],
   });
 
+  // Same Machine Open total the order form shows. Null when the outstanding file could not be read.
+  const outstandingTotal = outstandingPayload?.success
+    ? Number(resolveMachineOpenOutstandingForDisplay({
+      outstanding: outstandingPayload,
+      paymentSettlement: settlement,
+    }).customer?.total_outstanding || 0)
+    : null;
+
   return {
     avgDaysToPay: settlement?.summary?.avgDaysToPay ?? null,
     avgDaysToPay6m: settlement?.summary?.avgDaysToPay6m ?? null,
+    outstandingTotal,
   };
 }

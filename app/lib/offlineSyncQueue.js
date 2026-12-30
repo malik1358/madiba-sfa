@@ -374,7 +374,7 @@ export async function processOfflineQueue(getAccessToken, options = {}) {
         try {
           const body = item.jsonBody && typeof item.jsonBody === "object" ? item.jsonBody : {};
           const action = String(body.action || item.metadata?.action || "").trim().toLowerCase();
-          if (action === "submit" || action === "save_draft") {
+          if (action === "submit" || action === "save_draft" || action === "save_quotation") {
             const { recordConfirmedOrderQuantityUsage } = await import("./orderQuantityControlsClient.js");
             recordConfirmedOrderQuantityUsage({
               customerCode: body.customerCode || item.metadata?.customerCode || "",

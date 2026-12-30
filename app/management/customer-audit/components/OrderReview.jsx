@@ -10,6 +10,9 @@ export default function OrderReview({
   submittingOrder,
   deletingDraft = false,
   saveDraft,
+  saveQuotation = null,
+  savingQuotation = false,
+  language = 'en',
   deleteDraft = null,
   submitOrder,
   setShowOrderReview,
@@ -76,8 +79,13 @@ export default function OrderReview({
 
         <div className="auditOrderReviewActions">
           <button type="button" className="auditSaveDraftButton" disabled={savingOrder || submittingOrder || deletingDraft || orderWriteBlocked} onClick={saveDraft}>
-            {savingOrder ? 'Saving...' : draftOrderId ? 'Update Draft' : 'Save Draft'}
+            {savingOrder && !savingQuotation ? 'Saving...' : draftOrderId ? 'Update Draft' : 'Save Draft'}
           </button>
+          {typeof saveQuotation === 'function' ? (
+            <button type="button" className="auditSaveDraftButton" disabled={savingOrder || submittingOrder || deletingDraft} onClick={saveQuotation}>
+              {savingQuotation ? 'Saving...' : language === 'ar' ? 'حفظ كعرض سعر' : 'Save as Quotation'}
+            </button>
+          ) : null}
           {canDeleteDraft ? (
             <button
               type="button"

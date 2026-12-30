@@ -13,6 +13,7 @@ import {
   pinnedModuleKeysForAccess,
 } from "../lib/moduleAccess";
 import { translate, useAppLanguage } from "../lib/appLanguage";
+import PageTrainingButton from "./PageTrainingButton";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { getSupabaseClient } from "../lib/supabase";
 import { isPublicCustomerOrderPath } from "../lib/customerOrderLinks.js";
@@ -252,6 +253,7 @@ export default function AppMainNav() {
           </div>
         ) : null}
       </div>
+      <PageTrainingButton access={access} pathname={pathname} language={language} dir={dir} />
     </nav>
   );
 }

@@ -59,6 +59,7 @@ export default function Home() {
     "myCollections",
     "paymentCollections",
     "stockTake",
+    "training",
   ]).map((module) => ({
     ...module,
     icon: {
@@ -74,6 +75,7 @@ export default function Home() {
       myCollections: "💰",
       paymentCollections: "💰",
       stockTake: "📦",
+      training: "🎬",
     }[module.moduleKey] || "•",
     title: {
       myDay: ar ? "يومي" : "My Day",
@@ -88,6 +90,7 @@ export default function Home() {
       myCollections: ar ? "التحصيلات" : "My Collections",
       paymentCollections: ar ? "التحصيلات" : "Collections",
       stockTake: ar ? "جرد المخزون" : "Stock Take",
+      training: ar ? "فيديوهات التدريب" : "Training Videos",
     }[module.moduleKey] || module.label,
     subtitle: {
       myDay: ar ? "زيارات ومتابعات اليوم" : "Today's visits & follow-ups",
@@ -102,6 +105,7 @@ export default function Home() {
       myCollections: ar ? "متابعة التحصيل والزيارات" : "Collection queue and visit tracking",
       paymentCollections: ar ? "متابعة التحصيل والزيارات" : "Collection queue and visit tracking",
       stockTake: ar ? "مسح باركود وإدخال الكمية" : "Scan barcode and enter quantity",
+      training: ar ? "شاهد طريقة استخدام التطبيق" : "Watch how to use the app",
     }[module.moduleKey] || "",
   }));
 

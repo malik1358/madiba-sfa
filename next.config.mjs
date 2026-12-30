@@ -10,6 +10,15 @@ const nextConfig = {
       },
     ];
   },
+  async headers() {
+    // Training video URLs carry a version, so phones can keep them instead of downloading again.
+    return [
+      {
+        source: "/training/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }],
+      },
+    ];
+  },
   env: {
     NEXT_PUBLIC_BUILD_TIME: process.env.NEXT_PUBLIC_BUILD_TIME || new Date().toISOString(),
   },

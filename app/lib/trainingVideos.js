@@ -1,0 +1,59 @@
+import { MODULES, pathMatchesModuleHref } from "./moduleAccess.js";
+
+/**
+ * Training videos shown on /management/training. Files are `public/training/<id>-<language>.mp4`
+ * with a `.jpg` poster. Bump `version` when a file is replaced, because phones cache them.
+ * `moduleKeys` are the screens the video teaches, main screen first. The Training button in the
+ * top bar plays it on those screens, and only people who can open one of them see the video.
+ */
+export const TRAINING_VIDEOS = [
+  {
+    id: "payment-collection",
+    version: 1,
+    moduleKeys: ["paymentCollections"],
+    title: { en: "Record a payment collection", ar: "تسجيل زيارة تحصيل" },
+    description: {
+      en: "Open Collections, record the payment, add the receipt photo, and save the visit.",
+      ar: "افتح التحصيلات، سجّل المبلغ، أضف صورة الإيصال، ثم احفظ الزيارة.",
+    },
+    seconds: { en: 145, ar: 183 },
+  },
+  {
+    id: "blocked-customer-quotation",
+    version: 1,
+    moduleKeys: ["newOrder", "productCatalogue", "customerAudit"],
+    title: { en: "Save a quotation for a blocked customer", ar: "حفظ عرض سعر لعميل محظور" },
+    description: {
+      en: "When a blocked customer has zero outstanding, save a quotation and share it on WhatsApp.",
+      ar: "عندما يكون رصيد العميل المحظور صفراً، احفظ عرض سعر وشاركه على واتساب.",
+    },
+    seconds: { en: 90, ar: 112 },
+  },
+];
+
+export const TRAINING_LANGUAGES = ["ar", "en"];
+
+export function normalizeTrainingLanguage(language) {
+  return language === "ar" ? "ar" : "en";
+}
+
+export function trainingVideosForAccess(access) {
+  return TRAINING_VIDEOS.filter((video) => video.moduleKeys.some((key) => access?.canAccess?.(key)));
+}
+
+/** Videos that teach the screen at `pathname`. */
+export function trainingVideosForPath(access, pathname) {
+  return trainingVideosForAccess(access).filter((video) => (
+    video.moduleKeys.some((key) => pathMatchesModuleHref(pathname, MODULES[key]?.href))
+  ));
+}
+
+export function trainingVideoFiles(video, language) {
+  const base = `/training/${video.id}-${normalizeTrainingLanguage(language)}`;
+  return { src: `${base}.mp4?v=${video.version}`, poster: `${base}.jpg?v=${video.version}` };
+}
+
+export function formatTrainingDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}

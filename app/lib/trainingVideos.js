@@ -96,6 +96,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 73, ar: 100 },
   },
   {
+    id: "my-sales-invoices",
+    version: 1,
+    moduleKeys: ["mySalesInvoices"],
+    title: { en: "Use My Sales Invoices", ar: "استخدام فواتير المبيعات" },
+    description: {
+      en: "Open My Sales Invoices, check this month's totals, search a customer or voucher, open the items, and open the customer.",
+      ar: "افتح فواتير المبيعات، راجع مجاميع هذا الشهر، ابحث عن عميل أو سند، افتح الأصناف، ثم افتح العميل.",
+    },
+    seconds: { en: 54, ar: 69 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

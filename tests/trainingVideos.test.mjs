@@ -57,6 +57,7 @@ test("a page offers the video for that page, and only to people who can open it"
   assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/salesman-visit-plan")), ["salesman-visit-plan"]);
   assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/visit-without-order")), ["visit-without-order"]);
   assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/pending-orders")), ["pending-orders"]);
+  assert.deepEqual(ids(trainingVideosForPath(salesman, "/management/my-sales-invoices")), ["my-sales-invoices"]);
   assert.deepEqual(trainingVideosForPath(salesman, "/management/monthly-attendance"), []);
   assert.deepEqual(ids(trainingVideosForAccess(collector)), ["payment-collection"]);
 });

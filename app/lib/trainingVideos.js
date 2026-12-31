@@ -63,6 +63,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 75, ar: 108 },
   },
   {
+    id: "salesman-visit-plan",
+    version: 1,
+    moduleKeys: ["salesmanVisitPlan"],
+    title: { en: "Use the Salesman Visit Plan", ar: "استخدام خطة زيارات المندوب" },
+    description: {
+      en: "Open the plan from the Menu, follow the visit order, and check Sales or Collection before you go.",
+      ar: "افتح الخطة من القائمة، واتبع ترتيب الزيارة، وراجع المبيعات أو التحصيل قبل أن تذهب.",
+    },
+    seconds: { en: 53, ar: 79 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

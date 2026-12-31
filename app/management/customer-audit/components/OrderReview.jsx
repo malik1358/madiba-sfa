@@ -1,5 +1,6 @@
 import { qtyFormat } from '../lib/format';
 import { calculateGrandTotal } from '../lib/orderHelpers';
+import StaleCustomerBlockPanel from '../../../components/StaleCustomerBlockPanel';
 
 export default function OrderReview({
   showOrderReview,
@@ -22,6 +23,9 @@ export default function OrderReview({
   increaseOrderQty,
   changeOrderQty,
   orderWriteBlocked = false,
+  staleOrderBlock = null,
+  staleOrderBlockLoading = false,
+  refreshStaleOrderBlock = null,
 }) {
   if (!showOrderReview || orderItems.length === 0) return null;
 
@@ -77,6 +81,14 @@ export default function OrderReview({
           <strong>Grand Total : {calculateGrandTotal(orderItems, priceList).toLocaleString('en-US', { maximumFractionDigits: 0 })}</strong>
         </div>
 
+        <StaleCustomerBlockPanel
+          staleOrderBlock={staleOrderBlock}
+          language={language}
+          loading={staleOrderBlockLoading}
+          onRefresh={refreshStaleOrderBlock}
+          compact
+        />
+
         <div className="auditOrderReviewActions">
           <button type="button" className="auditSaveDraftButton" disabled={savingOrder || submittingOrder || deletingDraft || orderWriteBlocked} onClick={saveDraft}>
             {savingOrder && !savingQuotation ? 'Saving...' : draftOrderId ? 'Update Draft' : 'Save Draft'}
@@ -96,7 +108,7 @@ export default function OrderReview({
               {deletingDraft ? 'Deleting...' : 'Delete Draft'}
             </button>
           ) : null}
-          <button type="button" className="auditSubmitOrderButton" disabled={savingOrder || submittingOrder || deletingDraft || orderWriteBlocked} onClick={submitOrder}>
+          <button type="button" className="auditSubmitOrderButton" disabled={savingOrder || submittingOrder || deletingDraft || orderWriteBlocked || Boolean(staleOrderBlock?.blocked)} onClick={submitOrder}>
             {submittingOrder ? 'Submitting...' : 'Submit Final Order'}
           </button>
         </div>

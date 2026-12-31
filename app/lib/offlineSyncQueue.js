@@ -396,11 +396,19 @@ async function runOfflineQueue(getAccessToken, options = {}) {
 
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.success === false) {
-        throw new Error(payload.error || `Sync failed (${response.status})`);
+        const err = new Error(payload.error || `Sync failed (${response.status})`);
+        err.code = String(payload.code || "");
+        throw err;
       }
 
       await removeQueueItem(item);
       options.onSynced?.(item, payload);
+      if (typeof window !== "undefined") {
+        const urlStr = String(item.url || "");
+        if (urlStr.includes("/api/payment-collections") || urlStr.includes("/api/visit-reports")) {
+          window.dispatchEvent(new CustomEvent("madiba-stale-order-block-refresh"));
+        }
+      }
       if (typeof window !== "undefined" && (item.metadata?.type === "sales_order" || String(item.url || "").includes("/api/sales-orders"))) {
         try {
           const body = item.jsonBody && typeof item.jsonBody === "object" ? item.jsonBody : {};
@@ -432,11 +440,12 @@ async function runOfflineQueue(getAccessToken, options = {}) {
       // Never abandon collection visits or sales orders. The PDF/WhatsApp can
       // already show the save while the upload is still only on the phone.
       // Marking "failed" stopped retries, and salesmen have no other copy.
-      const keepRetrying = shouldKeepRetryingQueueItem(item);
+      const nonRetryableBusinessBlock = String(error?.code || "") === "STALE_CUSTOMERS_SUBMIT_BLOCKED";
+      const keepRetrying = !nonRetryableBusinessBlock && shouldKeepRetryingQueueItem(item);
       await markQueueItem(item, {
         attempts,
         lastError: String(error?.message || error || "Sync failed"),
-        status: keepRetrying || attempts < 5 ? "pending" : "failed",
+        status: !nonRetryableBusinessBlock && (keepRetrying || attempts < 5) ? "pending" : "failed",
       });
     }
   }

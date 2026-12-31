@@ -7,6 +7,7 @@ import ExportableTable from "../../components/ExportableTable";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHead";
+import StaleOrderBlockRolloutPanel from "./StaleOrderBlockRolloutPanel";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { resolveAuthSession } from "../../lib/authSession";
@@ -211,7 +212,9 @@ export default function CollectionStaleOverduePage() {
           {denied || signedOut ? (
             <p className="moduleHint">{signedOut ? t("signIn") : t("accessDenied")}</p>
           ) : (
-            <section className="moduleSection">
+            <>
+              <StaleOrderBlockRolloutPanel language={language} />
+              <section className="moduleSection">
               <div className="moduleSectionHeader">
                 <h2>{t("title")}</h2>
                 <span>
@@ -325,6 +328,7 @@ export default function CollectionStaleOverduePage() {
                 </ExportableTable>
               ) : null}
             </section>
+            </>
           )}
         </div>
       </main>

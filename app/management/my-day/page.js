@@ -1647,6 +1647,9 @@ export default function MyDayPage({ mode = "default" } = {}) {
       });
 
       requestLoginFirstCustomerHintCheck();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("madiba-stale-order-block-refresh"));
+      }
 
       setVisitStatusRows((current) =>
         current.map((row) => {

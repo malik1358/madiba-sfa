@@ -60,6 +60,11 @@ import {
   clearQuotationOnlyMeta,
   isQuotationOnlyMeta,
 } from "../../lib/orderQuotation.js";
+import {
+  STALE_ORDER_SUBMIT_BLOCK_ERROR_CODE,
+  formatStaleCustomerBlockError,
+} from "../../lib/staleOrderSubmitBlock.js";
+import { evaluateSalesmanStaleOrderSubmitBlock } from "../../lib/staleOrderSubmitBlockServer.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -1321,11 +1326,36 @@ export async function POST(request) {
 
     const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select("role,salesman_code,salesman_name")
+      .select("id,role,salesman_code,salesman_name,preferred_language")
       .eq("id", user.id)
       .maybeSingle();
 
     if (profileError) throw profileError;
+
+    // Draft-only stale-customer block: blocks final submit only (save_draft / save_quotation stay allowed).
+    if (action === "submit") {
+      const staleBlock = await evaluateSalesmanStaleOrderSubmitBlock(admin, {
+        userId: user.id,
+        profile,
+      });
+      if (staleBlock.blocked) {
+        await clearFailedSalesOrderSync(admin, {
+          userId: user.id,
+          requestId,
+          orderNumber: clientOrderNumber,
+        }).catch(() => null);
+        return NextResponse.json({
+          success: false,
+          code: STALE_ORDER_SUBMIT_BLOCK_ERROR_CODE,
+          error: formatStaleCustomerBlockError({
+            remainingCount: staleBlock.remainingCount,
+            staleCustomers: staleBlock.staleCustomers,
+            language: profile?.preferred_language === "ar" ? "ar" : "en",
+          }),
+          staleBlock,
+        }, { status: 400 });
+      }
+    }
 
     // Ownership is always the person making the order, not the customer master salesman.
     const orderMaker = resolveOrderMakerFromProfile(profile);

@@ -458,6 +458,7 @@ export async function saveLastCollectionStaleOverdueEmailMarker(admin, {
 async function loadDueCollectionCustomers(admin, {
   fetchOutstandingAndCollectionRecords,
   todayKey = getKsaDateString(),
+  candidateFilter = null,
 } = {}) {
   if (typeof fetchOutstandingAndCollectionRecords !== "function") {
     throw new Error("fetchOutstandingAndCollectionRecords is required.");
@@ -475,7 +476,11 @@ async function loadDueCollectionCustomers(admin, {
 
   const records = await fetchOutstandingAndCollectionRecords(admin, scope);
   const queues = buildCollectionQueues(records);
-  const dueCustomers = selectCollectionRowsForStaleOverdueEmail(queues);
+  const allDueCustomers = selectCollectionRowsForStaleOverdueEmail(queues);
+  const dueCustomers = typeof candidateFilter === "function"
+    ? allDueCustomers.filter(candidateFilter)
+    : allDueCustomers;
+  if (!dueCustomers.length) return [];
   const withVisitReports = await enrichDueCustomersWithVisitWithoutOrder(admin, dueCustomers);
   return enrichDueCustomersWithRecentCollectionVisits(admin, withVisitReports, todayKey);
 }
@@ -494,6 +499,7 @@ async function resolveDueCustomerLoader({
   return (client, options = {}) => loadDueCollectionCustomers(client, {
     fetchOutstandingAndCollectionRecords: fetchRecords,
     todayKey: options.todayKey,
+    candidateFilter: options.candidateFilter,
   });
 }
 
@@ -502,6 +508,7 @@ export async function loadCollectionStaleOverdueReport(admin, {
   now = new Date(),
   loadDueCustomers = null,
   fetchOutstandingAndCollectionRecords = null,
+  candidateFilter = null,
 } = {}) {
   const asOf = now instanceof Date ? now : new Date(now);
   const reportDate = getKsaDateString(asOf);
@@ -510,7 +517,7 @@ export async function loadCollectionStaleOverdueReport(admin, {
     loadDueCustomers,
     fetchOutstandingAndCollectionRecords,
   });
-  const dueCustomers = await loader(admin, { todayKey: reportDate });
+  const dueCustomers = await loader(admin, { todayKey: reportDate, candidateFilter });
   const matched = filterCollectionStaleOverdueRows(dueCustomers, {
     todayKey: reportDate,
     todayIso: asOfIso,

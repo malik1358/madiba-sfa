@@ -48,6 +48,8 @@ import InvoiceSettlement, { SalesReturnsSection } from "./components/InvoiceSett
 import CustomerLedgerExport from "./components/CustomerLedgerExport";
 import OrderBar from "./components/OrderBar";
 import OrderReview from "./components/OrderReview";
+import { useStaleOrderSubmitBlock } from "../../hooks/useStaleOrderSubmitBlock";
+import StaleCustomerBlockPanel from "../../components/StaleCustomerBlockPanel";
 import TransactionHistory from "./components/TransactionHistory";
 import VisitHistory from "./components/VisitHistory";
 import LoadingScreen from "./components/LoadingScreen";
@@ -209,6 +211,12 @@ function CustomerAuditPageContent() {
     [itemMaster, regionPriceList, priceSheetItems],
   );
   const {
+    staleOrderBlock,
+    staleOrderBlockLoading,
+    refreshStaleOrderBlock,
+  } = useStaleOrderSubmitBlock();
+
+  const {
     orderItems,
     orderSummary,
     orderQuantities,
@@ -255,6 +263,7 @@ function CustomerAuditPageContent() {
     language,
     userRole: access.role,
     orderBlock: displayedOrderBlock,
+    staleOrderSubmitBlock: staleOrderBlock,
   });
 
   const canSaveQuotation = useMemo(() => {
@@ -942,6 +951,14 @@ function CustomerAuditPageContent() {
               language={language}
             />
 
+            <StaleCustomerBlockPanel
+              staleOrderBlock={staleOrderBlock}
+              language={language}
+              loading={staleOrderBlockLoading}
+              onRefresh={refreshStaleOrderBlock}
+              compact
+            />
+
             <OrderBar
               orderItems={orderItems}
               orderSummary={orderSummary}
@@ -981,6 +998,9 @@ function CustomerAuditPageContent() {
               increaseOrderQty={increaseQty}
               changeOrderQty={updateQty}
               orderWriteBlocked={isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType)}
+              staleOrderBlock={staleOrderBlock}
+              staleOrderBlockLoading={staleOrderBlockLoading}
+              refreshStaleOrderBlock={refreshStaleOrderBlock}
             />
 
             {draftOrderId && String(loadedOrderStatus || "DRAFT").toUpperCase() === "DRAFT" && (

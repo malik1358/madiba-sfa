@@ -44,6 +44,8 @@ import {
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import ExportableTable from "../../components/ExportableTable";
 import { useOrder } from "../customer-audit/hooks/useOrder";
+import { useStaleOrderSubmitBlock } from "../../hooks/useStaleOrderSubmitBlock";
+import StaleCustomerBlockPanel from "../../components/StaleCustomerBlockPanel";
 import { getPrice, isDoNotUseItem } from "../customer-audit/lib/helpers";
 import { pickCatalogItemName } from "../customer-audit/lib/orderHelpers";
 import { qtyFormat } from "../customer-audit/lib/format";
@@ -1078,6 +1080,12 @@ export default function NewOrderPage() {
   );
 
   const {
+    staleOrderBlock,
+    staleOrderBlockLoading,
+    refreshStaleOrderBlock,
+  } = useStaleOrderSubmitBlock();
+
+  const {
     draftOrderId,
     orderItems,
     orderSummary,
@@ -1119,6 +1127,7 @@ export default function NewOrderPage() {
     language,
     userRole: accessScope?.role || "",
     orderBlock,
+    staleOrderSubmitBlock: staleOrderBlock,
   });
 
   const schemeApplications = useMemo(
@@ -2628,7 +2637,7 @@ export default function NewOrderPage() {
                       <button
                         type="button"
                         onClick={handleSubmitOrder}
-                        disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf || orderSubmissionBlocked}
+                        disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf || orderSubmissionBlocked || Boolean(staleOrderBlock?.blocked)}
                       >
                         {submittingOrder ? "Submitting..." : "Submit Order"}
                       </button>
@@ -2636,24 +2645,32 @@ export default function NewOrderPage() {
                   </div>
                 )}
                 remark={(
-                  <div
-                    className="moduleHint"
-                    style={{
-                      marginTop: "10px",
-                      fontWeight: 700,
-                      color: (creditApproval.required || orderSubmissionBlocked) ? "#9b1c1c" : undefined,
-                    }}
-                  >
-                    {creditApproval.remark}
-                    {orderBlockedMessage ? ` · ${orderBlockedMessage}` : ""}
-                    {canSaveQuotation ? (
-                      <div style={{ color: "#0f766e", marginTop: "4px" }}>
-                        {language === "ar"
-                          ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
-                          : "Outstanding is zero, so you can save this as a quotation only. It will not create an order."}
-                      </div>
-                    ) : null}
-                  </div>
+                  <>
+                    <StaleCustomerBlockPanel
+                      staleOrderBlock={staleOrderBlock}
+                      language={language}
+                      loading={staleOrderBlockLoading}
+                      onRefresh={refreshStaleOrderBlock}
+                    />
+                    <div
+                      className="moduleHint"
+                      style={{
+                        marginTop: "10px",
+                        fontWeight: 700,
+                        color: (creditApproval.required || orderSubmissionBlocked) ? "#9b1c1c" : undefined,
+                      }}
+                    >
+                      {creditApproval.remark}
+                      {orderBlockedMessage ? ` · ${orderBlockedMessage}` : ""}
+                      {canSaveQuotation ? (
+                        <div style={{ color: "#0f766e", marginTop: "4px" }}>
+                          {language === "ar"
+                            ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
+                            : "Outstanding is zero, so you can save this as a quotation only. It will not create an order."}
+                        </div>
+                      ) : null}
+                    </div>
+                  </>
                 )}
               />
             </section>

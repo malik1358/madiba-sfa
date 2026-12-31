@@ -2489,6 +2489,9 @@ export default function PaymentCollectionsView({ view = "due" }) {
 
       setTodayVisitCount(Number(payload?.visitNumberForDay || visitNumberForDay));
       requestLoginFirstCustomerHintCheck();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("madiba-stale-order-block-refresh"));
+      }
       await refreshPendingSyncCount();
 
       if (!saveResult.queued) {

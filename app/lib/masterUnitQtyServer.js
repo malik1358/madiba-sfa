@@ -33,11 +33,11 @@ export async function loadMasterUnitConvMap(admin, {
     const rows = await readAll(
       admin,
       "item_master_analysis",
-      "tally_item_code, google_article_no, tally_base_uom, tally_alt_uom, tally_master_unit_conv",
+      "tally_item_code, google_article_no, tally_item_name, tally_base_uom, tally_alt_uom, tally_master_unit_conv",
     );
     map = buildMasterUnitConvMap(rows);
   } catch (error) {
-    if (!/item_master_analysis|tally_master_unit_conv|tally_alt_uom/i.test(String(error?.message || error || ""))) {
+    if (!/item_master_analysis|tally_item_name|tally_master_unit_conv|tally_alt_uom/i.test(String(error?.message || error || ""))) {
       throw error;
     }
   }

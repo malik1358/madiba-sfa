@@ -65,6 +65,14 @@ import { buildPaymentSettlementLedger } from "../../lib/paymentBehavior.js";
 import { isAdminRole } from "../../lib/moduleAccess.js";
 import { fetchCustomerOrderBlockStatus } from "../../lib/customerOrderBlockClient.js";
 import { blockedByAvgDaysMessage, canSaveBlockedCustomerQuotation, cashOrderAllowedDespiteBlockMessage, isSalesOrderSubmissionBlocked, resolveDisplayedOrderBlock } from "../../lib/customerOrderBlock.js";
+import {
+  canSaveLateCashQuotation,
+  evaluateLateCashOrderBlock,
+  isCashOrderBlockedByLatePayment,
+  lateCashHistoryPendingMessage,
+  lateCashOrderBlockMessage,
+  lateCashQuotationHint,
+} from "../../lib/lateCashOrderBlock.js";
 
 function formatAmount(value) {
   return Number(value || 0).toLocaleString("en-US", {
@@ -210,6 +218,16 @@ function CustomerAuditPageContent() {
     () => buildOrderCatalog(itemMaster, priceSheetItems, regionPriceList),
     [itemMaster, regionPriceList, priceSheetItems],
   );
+  const lateCashHistoryReady = Boolean(selectedCustomer) && !loadingCustomer && !receiptsPending;
+  const lateCashOrderBlock = useMemo(
+    () => (lateCashHistoryReady
+      ? evaluateLateCashOrderBlock({ invoices: paymentSettlement?.invoices || [] })
+      : null),
+    [lateCashHistoryReady, paymentSettlement],
+  );
+  const cashLateWriteBlocked = Boolean(selectedCustomer)
+    && String(paymentType || "").trim().toLowerCase() === "cash"
+    && (!lateCashHistoryReady || isCashOrderBlockedByLatePayment(lateCashOrderBlock, paymentType));
   const {
     staleOrderBlock,
     staleOrderBlockLoading,
@@ -263,6 +281,8 @@ function CustomerAuditPageContent() {
     language,
     userRole: access.role,
     orderBlock: displayedOrderBlock,
+    lateCashOrderBlock,
+    lateCashHistoryReady,
     staleOrderSubmitBlock: staleOrderBlock,
   });
 
@@ -277,8 +297,8 @@ function CustomerAuditPageContent() {
           paymentSettlement,
         }).customer?.total_outstanding || 0)
         : null,
-    });
-  }, [displayedOrderBlock, loadedOrderStatus, outstandingInfo, outstandingLoadFailed, outstandingLoading, paymentSettlement]);
+    }) || canSaveLateCashQuotation({ lateCashStatus: lateCashOrderBlock, paymentType });
+  }, [displayedOrderBlock, lateCashOrderBlock, loadedOrderStatus, outstandingInfo, outstandingLoadFailed, outstandingLoading, paymentSettlement, paymentType]);
   const saveQuotation = useCallback(() => saveDraft({ asQuotation: true }), [saveDraft]);
 
   const schemeApplications = useMemo(
@@ -865,29 +885,42 @@ function CustomerAuditPageContent() {
               </select>
             </label>
           </div>
-          {displayedOrderBlock?.blocked ? (
+          {displayedOrderBlock?.blocked || cashLateWriteBlocked ? (
             <div
               className="moduleHint"
               style={{
                 marginTop: "10px",
                 fontWeight: 700,
-                color: isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType) ? "#9b1c1c" : undefined,
+                color: (isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType) || cashLateWriteBlocked) ? "#9b1c1c" : undefined,
               }}
             >
-              {isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType)
-                ? blockedByAvgDaysMessage({
-                  threshold: displayedOrderBlock.threshold,
-                  avgDaysToPay: displayedOrderBlock.avgDaysToPay,
-                })
-                : cashOrderAllowedDespiteBlockMessage({
-                  threshold: displayedOrderBlock.threshold,
-                  avgDaysToPay: displayedOrderBlock.avgDaysToPay,
-                })}
+              {displayedOrderBlock?.blocked
+                ? (isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType)
+                  ? blockedByAvgDaysMessage({
+                    threshold: displayedOrderBlock.threshold,
+                    avgDaysToPay: displayedOrderBlock.avgDaysToPay,
+                  })
+                  : (cashLateWriteBlocked
+                    ? ""
+                    : cashOrderAllowedDespiteBlockMessage({
+                      threshold: displayedOrderBlock.threshold,
+                      avgDaysToPay: displayedOrderBlock.avgDaysToPay,
+                    })))
+                : null}
+              {cashLateWriteBlocked ? (
+                <div>
+                  {lateCashHistoryReady
+                    ? lateCashOrderBlockMessage(lateCashOrderBlock, language)
+                    : lateCashHistoryPendingMessage(language)}
+                </div>
+              ) : null}
               {canSaveQuotation ? (
                 <div style={{ color: "#0f766e", marginTop: "4px" }}>
-                  {language === "ar"
-                    ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
-                    : "Outstanding is zero, so you can save this as a quotation only. It will not create an order."}
+                  {canSaveLateCashQuotation({ lateCashStatus: lateCashOrderBlock, paymentType })
+                    ? lateCashQuotationHint(language)
+                    : (language === "ar"
+                      ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
+                      : "Outstanding is zero, so you can save this as a quotation only. It will not create an order.")}
                 </div>
               ) : null}
             </div>
@@ -974,7 +1007,7 @@ function CustomerAuditPageContent() {
               priceList={displayPriceList}
               draftOrderId={draftOrderId}
               loadedOrderStatus={loadedOrderStatus}
-              orderWriteBlocked={isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType)}
+              orderWriteBlocked={isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType) || cashLateWriteBlocked}
             />
 
             <OrderReview
@@ -997,7 +1030,7 @@ function CustomerAuditPageContent() {
               decreaseOrderQty={decreaseQty}
               increaseOrderQty={increaseQty}
               changeOrderQty={updateQty}
-              orderWriteBlocked={isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType)}
+              orderWriteBlocked={isSalesOrderSubmissionBlocked(displayedOrderBlock, paymentType) || cashLateWriteBlocked}
               staleOrderBlock={staleOrderBlock}
               staleOrderBlockLoading={staleOrderBlockLoading}
               refreshStaleOrderBlock={refreshStaleOrderBlock}

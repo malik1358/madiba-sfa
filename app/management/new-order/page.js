@@ -89,6 +89,14 @@ import { isQueuedPendingOrderId } from "../../lib/queuedSalesOrders";
 import { formatSalesOrderNumber, formatSalesOrderNumberForDisplay } from "../../lib/salesOrderNumber";
 import { formatKsaDateTime, getKsaDateString } from "../../lib/workdayActivity";
 import { blockedByAvgDaysMessage, canSaveBlockedCustomerQuotation, cashOrderAllowedDespiteBlockMessage, isSalesOrderSubmissionBlocked, resolveDisplayedOrderBlock, resolveOrderBlockStatus } from "../../lib/customerOrderBlock";
+import {
+  canSaveLateCashQuotation,
+  evaluateLateCashOrderBlock,
+  isCashOrderBlockedByLatePayment,
+  lateCashHistoryPendingMessage,
+  lateCashOrderBlockMessage,
+  lateCashQuotationHint,
+} from "../../lib/lateCashOrderBlock";
 import { fetchCustomerOrderBlockStatus } from "../../lib/customerOrderBlockClient";
 import ProductCatalogue from "../../components/ProductCatalogue";
 import { hasCataloguePrice, isVisibleCatalogueItem } from "../../lib/productCatalogue";
@@ -1079,6 +1087,20 @@ export default function NewOrderPage() {
     [analytics, mergedItemsMaster],
   );
 
+  const lateCashHistoryReady = Boolean(selectedCustomer)
+    && !loadingCustomerHistory
+    && normalizeCode(historyCustomerCode) === normalizeCode(selectedCustomer?.customer_code)
+    && Boolean(analytics);
+  const lateCashOrderBlock = useMemo(
+    () => (lateCashHistoryReady
+      ? evaluateLateCashOrderBlock({ invoices: analytics.paymentSettlement.invoices || [] })
+      : null),
+    [analytics?.paymentSettlement, lateCashHistoryReady],
+  );
+  const cashLateWriteBlocked = Boolean(selectedCustomer)
+    && String(paymentType || "").trim().toLowerCase() === "cash"
+    && (!lateCashHistoryReady || isCashOrderBlockedByLatePayment(lateCashOrderBlock, paymentType));
+
   const {
     staleOrderBlock,
     staleOrderBlockLoading,
@@ -1127,6 +1149,8 @@ export default function NewOrderPage() {
     language,
     userRole: accessScope?.role || "",
     orderBlock,
+    lateCashOrderBlock,
+    lateCashHistoryReady,
     staleOrderSubmitBlock: staleOrderBlock,
   });
 
@@ -1211,7 +1235,8 @@ export default function NewOrderPage() {
     }),
     [analytics?.paymentBehavior?.avgDaysToPay, analytics?.paymentBehavior?.avgDaysToPay6m, orderBlock],
   );
-  const orderSubmissionBlocked = isSalesOrderSubmissionBlocked(orderBlockFromAnalytics, paymentType);
+  const orderSubmissionBlocked = isSalesOrderSubmissionBlocked(orderBlockFromAnalytics, paymentType)
+    || cashLateWriteBlocked;
   // A failed or stale load shows 0 on screen, so the total only counts once it belongs to this customer.
   const outstandingTotalReady = Boolean(selectedCustomer)
     && !outstandingLoading
@@ -1219,23 +1244,36 @@ export default function NewOrderPage() {
     && normalizeCode(outstandingInfo.customerCode) === normalizeCode(selectedCustomer?.customer_code)
     && normalizeCode(historyCustomerCode) === normalizeCode(selectedCustomer?.customer_code);
   const canSaveQuotation = String(loadedOrderStatus || "DRAFT").toUpperCase() === "DRAFT"
-    && canSaveBlockedCustomerQuotation({
-      blockStatus: orderBlockFromAnalytics,
-      outstandingTotal: outstandingTotalReady
-        ? parseOutstandingNumber(displayOutstanding.customer?.total_outstanding)
-        : null,
-    });
-  const orderBlockedMessage = orderBlockFromAnalytics.blocked
-    ? (orderSubmissionBlocked
-      ? blockedByAvgDaysMessage({
-        threshold: orderBlockFromAnalytics.threshold,
-        avgDaysToPay: orderBlockFromAnalytics.avgDaysToPay,
+    && (
+      canSaveBlockedCustomerQuotation({
+        blockStatus: orderBlockFromAnalytics,
+        outstandingTotal: outstandingTotalReady
+          ? parseOutstandingNumber(displayOutstanding.customer?.total_outstanding)
+          : null,
       })
-      : cashOrderAllowedDespiteBlockMessage({
-        threshold: orderBlockFromAnalytics.threshold,
-        avgDaysToPay: orderBlockFromAnalytics.avgDaysToPay,
-      }))
+      || canSaveLateCashQuotation({ lateCashStatus: lateCashOrderBlock, paymentType })
+    );
+  const lateCashMessage = cashLateWriteBlocked
+    ? (lateCashHistoryReady
+      ? lateCashOrderBlockMessage(lateCashOrderBlock, language)
+      : lateCashHistoryPendingMessage(language))
     : "";
+  const orderBlockedMessage = [
+    orderBlockFromAnalytics.blocked
+      ? (isSalesOrderSubmissionBlocked(orderBlockFromAnalytics, paymentType)
+        ? blockedByAvgDaysMessage({
+          threshold: orderBlockFromAnalytics.threshold,
+          avgDaysToPay: orderBlockFromAnalytics.avgDaysToPay,
+        })
+        : (cashLateWriteBlocked
+          ? ""
+          : cashOrderAllowedDespiteBlockMessage({
+            threshold: orderBlockFromAnalytics.threshold,
+            avgDaysToPay: orderBlockFromAnalytics.avgDaysToPay,
+          })))
+      : "",
+    lateCashMessage,
+  ].filter(Boolean).join(" · ");
 
   const buildOrderSnapshot = useCallback(
     (orderId, statusLabel, orderNumber = "", visitDistance = null, workingHours = null, dayActivity = null) => {
@@ -2664,9 +2702,11 @@ export default function NewOrderPage() {
                       {orderBlockedMessage ? ` · ${orderBlockedMessage}` : ""}
                       {canSaveQuotation ? (
                         <div style={{ color: "#0f766e", marginTop: "4px" }}>
-                          {language === "ar"
-                            ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
-                            : "Outstanding is zero, so you can save this as a quotation only. It will not create an order."}
+                          {canSaveLateCashQuotation({ lateCashStatus: lateCashOrderBlock, paymentType })
+                            ? lateCashQuotationHint(language)
+                            : (language === "ar"
+                              ? "لا يوجد رصيد مستحق على هذا العميل، يمكنك الحفظ كعرض سعر فقط بدون إنشاء طلب."
+                              : "Outstanding is zero, so you can save this as a quotation only. It will not create an order.")}
                         </div>
                       ) : null}
                     </div>

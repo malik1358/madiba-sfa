@@ -31,6 +31,11 @@ import { claimUnsavedEntry } from '../../../lib/unsavedEntryGuard';
 import { requestLoginFirstCustomerHintCheck } from '../../../lib/loginFirstCustomerHint';
 import { friendlyErrorMessage } from '../../../lib/abortError';
 import { blockedByAvgDaysMessage, isSalesOrderSubmissionBlocked } from '../../../lib/customerOrderBlock';
+import {
+  isCashOrderBlockedByLatePayment,
+  lateCashHistoryPendingMessage,
+  lateCashOrderBlockMessage,
+} from '../../../lib/lateCashOrderBlock';
 import { formatStaleCustomerBlockError } from '../../../lib/staleOrderSubmitBlock';
 import { buildQuotationOnlyMeta, quotationPdfSnapshotFields } from '../../../lib/orderQuotation';
 import {
@@ -151,6 +156,8 @@ export function useOrder({
   setPricingType = null,
   creditApprovalRequired = false,
   orderBlock = null,
+  lateCashOrderBlock = null,
+  lateCashHistoryReady = true,
   staleOrderSubmitBlock = null,
 }) {
   const [draftOrderId, setDraftOrderId] = useState(null);
@@ -401,6 +408,12 @@ export function useOrder({
           avgDaysToPay: orderBlock.avgDaysToPay,
         }));
       }
+      if (!asQuotation && String(paymentType || '').trim().toLowerCase() === 'cash' && !lateCashHistoryReady) {
+        throw new Error(lateCashHistoryPendingMessage(language));
+      }
+      if (!asQuotation && isCashOrderBlockedByLatePayment(lateCashOrderBlock, paymentType)) {
+        throw new Error(lateCashOrderBlockMessage(lateCashOrderBlock, language));
+      }
 
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please login again.');
@@ -606,7 +619,7 @@ export function useOrder({
       setSavingOrder(false);
       setSavingQuotation(false);
     }
-  }, [accessScope, cashDiscountMap, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, userRole, valueDiscountMap]);
+  }, [accessScope, cashDiscountMap, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, lateCashHistoryReady, lateCashOrderBlock, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, userRole, valueDiscountMap]);
 
   const submitOrder = useCallback(async (options = {}) => {
     if (submitInFlight.current) return null;
@@ -640,6 +653,12 @@ export function useOrder({
           threshold: orderBlock.threshold,
           avgDaysToPay: orderBlock.avgDaysToPay,
         }));
+      }
+      if (String(paymentType || '').trim().toLowerCase() === 'cash' && !lateCashHistoryReady) {
+        throw new Error(lateCashHistoryPendingMessage(language));
+      }
+      if (isCashOrderBlockedByLatePayment(lateCashOrderBlock, paymentType)) {
+        throw new Error(lateCashOrderBlockMessage(lateCashOrderBlock, language));
       }
 
       if (staleOrderSubmitBlock?.blocked) {
@@ -869,7 +888,7 @@ export function useOrder({
       submitInFlight.current = false;
       setSubmittingOrder(false);
     }
-  }, [accessScope, cashDiscountMap, clearSubmittedOrder, creditApprovalRequired, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, staleOrderSubmitBlock, userRole, valueDiscountMap]);
+  }, [accessScope, cashDiscountMap, clearSubmittedOrder, creditApprovalRequired, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, lateCashHistoryReady, lateCashOrderBlock, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, staleOrderSubmitBlock, userRole, valueDiscountMap]);
 
   const deleteDraft = useCallback(async (options = {}) => {
     const requestContextKey = orderContextKey(selectedCustomer, editOrderId);

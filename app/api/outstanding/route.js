@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import {
   OUTSTANDING_DATASET_KEY,
+  applyTransferredOutstandingSalesmanMap,
   buildOutstandingRow,
   buildOutstandingSummaryCustomer,
   findOutstandingForCustomer,
@@ -276,9 +277,10 @@ export async function POST(request) {
       throw new Error(`Unable to detect header row. Found: ${preview || "no readable cells"}`);
     }
 
-    const parsed = parsedSheets.length === 1
+    const mergedParsed = parsedSheets.length === 1
       ? parsedSheets[0]
       : mergeParsedOutstandingSheets(parsedSheets);
+    const parsed = applyTransferredOutstandingSalesmanMap(mergedParsed);
 
     const previousDataset = await readDataset(admin);
     const rejectReason = shouldRejectOutstandingUpload(previousDataset, parsed);

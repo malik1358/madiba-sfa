@@ -1582,6 +1582,49 @@ export function summarizeOutstandingBucketsForVisitStatus(buckets) {
   return summary;
 }
 
+/**
+ * Permanent salesman handovers applied when a Tally outstanding workbook is uploaded.
+ * George (`ST106 Mr George` / `GEORGE`) and Promoter (`Promoter` / `PROMOTER` / `PP001`)
+ * books were handed over to Mohomed Sabry (`SM003`).
+ */
+const TRANSFERRED_OUTSTANDING_SALESMAN_RE = /^(?:(?:ST\d+\s*)?(?:MR\.?\s*)?GEORGE|ST106(?:\s+MR\.?)?\s+GEORGE|PROMOTER|PP001)$/i;
+
+export const TRANSFERRED_OUTSTANDING_TARGET_SABRY = "mohomed sabry";
+
+export function remapTransferredOutstandingSalesman(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const compact = raw.replace(/\s+/g, " ");
+  if (TRANSFERRED_OUTSTANDING_SALESMAN_RE.test(compact)) {
+    return TRANSFERRED_OUTSTANDING_TARGET_SABRY;
+  }
+  return raw;
+}
+
+export function applyTransferredOutstandingSalesmanMap(parsed = {}) {
+  const rows = Array.isArray(parsed.rows)
+    ? parsed.rows.map((row) => {
+      if (!row || typeof row !== "object") return row;
+      const mapped = remapTransferredOutstandingSalesman(row.salesman);
+      if (mapped === String(row.salesman || "").trim()) return row;
+      return { ...row, salesman: mapped };
+    })
+    : [];
+  const invoices = Array.isArray(parsed.invoices)
+    ? parsed.invoices.map((invoice) => {
+      if (!invoice || typeof invoice !== "object") return invoice;
+      const mapped = remapTransferredOutstandingSalesman(invoice.salesman);
+      if (mapped === String(invoice.salesman || "").trim()) return invoice;
+      return { ...invoice, salesman: mapped };
+    })
+    : [];
+  return {
+    ...parsed,
+    rows,
+    invoices,
+  };
+}
+
 export function buildOutstandingRow(raw) {
   const row = raw && typeof raw === "object" ? raw : {};
   const buckets = row.buckets && typeof row.buckets === "object" ? row.buckets : {};

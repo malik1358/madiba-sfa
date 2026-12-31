@@ -31,6 +31,7 @@ import { claimUnsavedEntry } from '../../../lib/unsavedEntryGuard';
 import { requestLoginFirstCustomerHintCheck } from '../../../lib/loginFirstCustomerHint';
 import { friendlyErrorMessage } from '../../../lib/abortError';
 import { blockedByAvgDaysMessage, isSalesOrderSubmissionBlocked } from '../../../lib/customerOrderBlock';
+import { formatStaleCustomerBlockError } from '../../../lib/staleOrderSubmitBlock';
 import { buildQuotationOnlyMeta, quotationPdfSnapshotFields } from '../../../lib/orderQuotation';
 import {
   assertLocalOrderQuantityControls,
@@ -150,6 +151,7 @@ export function useOrder({
   setPricingType = null,
   creditApprovalRequired = false,
   orderBlock = null,
+  staleOrderSubmitBlock = null,
 }) {
   const [draftOrderId, setDraftOrderId] = useState(null);
   const [draftOrderNumber, setDraftOrderNumber] = useState('');
@@ -640,6 +642,14 @@ export function useOrder({
         }));
       }
 
+      if (staleOrderSubmitBlock?.blocked) {
+        throw new Error(formatStaleCustomerBlockError({
+          remainingCount: staleOrderSubmitBlock.remainingCount,
+          staleCustomers: staleOrderSubmitBlock.staleCustomers,
+          language,
+        }));
+      }
+
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please login again.');
 
@@ -859,7 +869,7 @@ export function useOrder({
       submitInFlight.current = false;
       setSubmittingOrder(false);
     }
-  }, [accessScope, cashDiscountMap, clearSubmittedOrder, creditApprovalRequired, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, userRole, valueDiscountMap]);
+  }, [accessScope, cashDiscountMap, clearSubmittedOrder, creditApprovalRequired, draftContextKey, draftOrderId, draftOrderNumber, editOrderId, enforceEodStockCap, eodStock, language, loadedOrderStatus, orderBlock, orderItems, paymentType, priceList, pricingRegion, pricingType, quantityControls, schemes, selectedCustomer, selectedQuantityCount, setError, setMessage, staleOrderSubmitBlock, userRole, valueDiscountMap]);
 
   const deleteDraft = useCallback(async (options = {}) => {
     const requestContextKey = orderContextKey(selectedCustomer, editOrderId);

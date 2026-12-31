@@ -240,7 +240,7 @@ Hierarchy is not a table. Each auth user’s `user_metadata` / `app_metadata` ma
 - The caller has all-access (admin/manager paths inside the scope builder).
 - `current_salesman_code` or `previous_salesman_code` matches the scope (assignment helpers).
 - The customer code is in the caller’s selective `customer_shares` list (`sharedCustomerCodes`).
-- The customer appears on `active_sales` for a visible salesman.
+- The customer appears on `active_sales` for a visible salesman **only when** `customers.current_salesman_code` is blank or a placeholder (once a real current owner is assigned, old invoices do not keep the customer in a prior salesman’s book).
 - The customer appears on the outstanding dataset for a visible salesman.
 - The code is a prospect owned by a visible salesman.
 

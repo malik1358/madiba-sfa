@@ -32,6 +32,7 @@ import {
 import {
   buildLatestCustomerMapFromRows,
   laterTransactionDate,
+  normalizeBookSalesman,
   resolveImportedBookOwner,
 } from "../../lib/customerBookOwner.js";
 import { clearAllCustomerHistoryCaches } from "../../lib/customerHistoryCache.js";
@@ -216,6 +217,20 @@ async function upsertCustomersFromLatestMap(admin, latestCustomer) {
   ) {
     const existing = existingByCode.get(String(customerCode || "").trim().toUpperCase());
     const transferred = String(existing?.previous_salesman_code || "").trim();
+    const hasOwnerRow = Boolean(row.owner_salesman_code);
+    const nextSalesman = resolveImportedBookOwner({
+      existingSalesman: existing?.current_salesman_code,
+      existingDate: existing?.latest_transaction_date,
+      invoiceSalesman: hasOwnerRow ? row.owner_salesman_code : row.salesman_code,
+      invoiceDate: hasOwnerRow ? row.owner_transaction_date : row.transaction_date,
+      voucherType: hasOwnerRow ? row.owner_voucher_type : row.voucher_type,
+      lockedSalesman: transferred ? existing?.current_salesman_code : "",
+    });
+    const clearTransfer = Boolean(
+      transferred
+      && nextSalesman
+      && nextSalesman !== normalizeBookSalesman(existing?.current_salesman_code),
+    );
     customerUpserts.push({
       customer_code:
         existing?.customer_code ||
@@ -226,11 +241,12 @@ async function upsertCustomersFromLatestMap(admin, latestCustomer) {
         customerCode,
 
       current_salesman_code:
-        resolveImportedBookOwner({
-          existingSalesman: existing?.current_salesman_code,
-          invoiceSalesman: row.salesman_code,
-          lockedSalesman: transferred ? existing?.current_salesman_code : "",
-        }),
+        nextSalesman,
+
+      previous_salesman_code:
+        clearTransfer
+          ? null
+          : (existing?.previous_salesman_code || null),
 
       latest_transaction_date:
         laterTransactionDate(

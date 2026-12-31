@@ -34,6 +34,7 @@ import {
 import { customerSalesmanAssignmentMatchesScope } from "./salesHierarchy.js";
 import { assignedSalesmanCodes } from "./customerSalesmanAssignment.js";
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
+import { hasRealBookSalesman } from "./customerBookOwner.js";
 
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -234,8 +235,9 @@ export async function ensureCustomerVisibleToScope(admin, customerCode, scope) {
     normalizedCode,
   ].filter(Boolean))];
 
+  const hasRealMasterOwner = hasRealBookSalesman(customer.current_salesman_code);
   for (const lookupCode of lookupCodes) {
-    if (await customerHasHistoricalSalesAccess(admin, lookupCode, matchedScope)) {
+    if (!hasRealMasterOwner && await customerHasHistoricalSalesAccess(admin, lookupCode, matchedScope)) {
       return customer;
     }
     if (await customerHasOutstandingAccess(admin, lookupCode, matchedScope)) {

@@ -38,6 +38,7 @@ import {
   customerMatchesSharedCodeSet,
   loadSharedCustomerCodesForViewer,
 } from "../../../lib/customerShares.js";
+import { hasRealBookSalesman } from "../../../lib/customerBookOwner.js";
 import { dedupeCustomerMasterRows } from "../../../lib/customerMasterQuery.js";
 import { applyCustomerSalesmanScopeFilter } from "../../../lib/customerSalesmanAssignment.js";
 import { buildSalesMixByCustomer, excludeBuildingMaterialCustomers } from "../../../lib/buildingMaterialCustomerFilter.js";
@@ -390,7 +391,10 @@ async function fetchVisibleCustomers(admin, scope) {
         return true;
       }
 
-      // Fallback: include customers that have sales history under visible salesman codes.
+      // Fallback: only use historical active_sales when the customer has no real
+      // current book owner assigned. Once a newer salesman owns the customer,
+      // older invoices do not keep it in the prior salesman's book.
+      if (hasRealBookSalesman(row.current_salesman_code)) return false;
       return codeCandidates.some((code) => historyVisibleCustomerCodes.has(code));
     });
     rows.push(...chunk);

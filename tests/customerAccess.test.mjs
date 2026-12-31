@@ -162,3 +162,54 @@ test("customerVisibilityScope includes the direct boss book and leaves sales cod
   assert.deepEqual(scope.visibleSalesmanCodes, ["SM004", "FATIMA", "OSAMA"]);
   assert.equal(scope.scopeMatchers.codes.has("OSAMA"), true);
 });
+
+test("previous salesman from older active_sales cannot access a customer now owned by another real salesman", async () => {
+  const customerOwnedByThamer = {
+    customer_code: "1121",
+    customer_name: "FALAH BIN ABDULLAH AL-QAHTANI EST..",
+    current_salesman_code: "THAMER MOHAMMAD AHMED QASEM",
+    previous_salesman_code: null,
+    is_active: true,
+  };
+  let queriedActiveSales = false;
+  const admin = {
+    from(table) {
+      const api = {
+        select() { return api; },
+        or() { return api; },
+        ilike() { return api; },
+        in() { return api; },
+        order() { return api; },
+        eq() { return api; },
+        limit() { return api; },
+        maybeSingle() {
+          if (table === "customers") {
+            return Promise.resolve({ data: customerOwnedByThamer, error: null });
+          }
+          if (table === "active_sales") {
+            queriedActiveSales = true;
+            return Promise.resolve({ data: { id: 614269 }, error: null });
+          }
+          if (table === "system_settings") {
+            return Promise.resolve({ data: { setting_value: JSON.stringify({ rows: [], invoices: [] }) }, error: null });
+          }
+          return Promise.resolve({ data: null, error: null });
+        },
+      };
+      return api;
+    },
+  };
+
+  const moinudinScope = {
+    hasAllAccess: false,
+    visibleSalesmanCodes: ["MOINUDIN KHAJA"],
+    visibleMembers: [{ salesman_code: "MOINUDIN KHAJA", salesman_name: "MOINUDIN KHAJA" }],
+    sharedCustomerCodes: [],
+  };
+
+  await assert.rejects(
+    () => ensureCustomerVisibleToScope(admin, "1121", moinudinScope),
+    /You do not have access to this customer/,
+  );
+  assert.equal(queriedActiveSales, false);
+});

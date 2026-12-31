@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 
 import {
   buildLatestCustomerMapFromRows,
+  hasRealBookSalesman,
+  isOwnershipSalesVoucherType,
+  isPlaceholderBookSalesman,
   laterTransactionDate,
   pickLatestCustomerRow,
   resolveImportedBookOwner,
@@ -14,19 +17,96 @@ test("a new customer takes the invoice salesman", () => {
   }), "JUNAID");
 });
 
-test("an existing book owner is not replaced by a later invoice salesman", () => {
+test("a newer real sales voucher updates the book owner to the last salesman", () => {
   assert.equal(resolveImportedBookOwner({
-    existingSalesman: "PARVEZ",
-    invoiceSalesman: "OSAMA",
+    existingSalesman: "MOINUDIN KHAJA",
+    existingDate: "2025-11-09",
+    invoiceSalesman: "THAMER MOHAMMAD AHMED QASEM",
+    invoiceDate: "2026-12-01",
+    voucherType: "RIYADH W/S CREDIT",
+  }), "THAMER MOHAMMAD AHMED QASEM");
+});
+
+test("same-day real sales voucher updates the book owner when not transfer-locked", () => {
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "JUNAID",
+    existingDate: "2026-12-30",
+    invoiceSalesman: "PARVEZ",
+    invoiceDate: "2026-12-30",
+    voucherType: "RIYADH CASH SALES",
   }), "PARVEZ");
 });
 
-test("an explicit transfer lock wins over both the stored owner and the invoice", () => {
+test("an older re-uploaded invoice never rolls ownership backward", () => {
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "THAMER MOHAMMAD AHMED QASEM",
+    existingDate: "2026-12-01",
+    invoiceSalesman: "MOINUDIN KHAJA",
+    invoiceDate: "2025-11-09",
+    voucherType: "Sales",
+  }), "THAMER MOHAMMAD AHMED QASEM");
+});
+
+test("credit notes, debit notes, and placeholder salesmen do not overwrite a real owner", () => {
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "MOHOMED SABRY",
+    existingDate: "2026-11-17",
+    invoiceSalesman: "BELAL",
+    invoiceDate: "2026-12-24",
+    voucherType: "Credit Note",
+  }), "MOHOMED SABRY");
+
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "MOINUDIN KHAJA",
+    existingDate: "2026-11-01",
+    invoiceSalesman: "NOT IN VOUCHER",
+    invoiceDate: "2026-12-22",
+    voucherType: "Debit Note",
+  }), "MOINUDIN KHAJA");
+
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "PARVEZ",
+    existingDate: "2026-12-01",
+    invoiceSalesman: "NOT ADDED IN VOUCHER",
+    invoiceDate: "2026-12-17",
+    voucherType: "RIYADH W/S CREDIT",
+  }), "PARVEZ");
+});
+
+test("a placeholder existing owner is replaced by any real incoming salesman", () => {
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "NOT IN VOUCHER",
+    existingDate: "2026-12-27",
+    invoiceSalesman: "AMAZON",
+    invoiceDate: "2026-12-20",
+    voucherType: "SALES-NON FOOD DIVISION",
+  }), "AMAZON");
+});
+
+test("an explicit transfer lock holds for same/older dates, while a strictly newer sale takes ownership", () => {
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "AHMED NABIL",
+    existingDate: "2026-11-18",
+    invoiceSalesman: "ABADALLA ANTHANATH",
+    invoiceDate: "2026-11-18",
+    voucherType: "RIYADH W/S CREDIT",
+    lockedSalesman: "AHMED NABIL",
+  }), "AHMED NABIL");
+
   assert.equal(resolveImportedBookOwner({
     existingSalesman: "OSAMA",
     invoiceSalesman: "JUNAID",
     lockedSalesman: "PARVEZ",
   }), "PARVEZ");
+
+  assert.equal(resolveImportedBookOwner({
+    existingSalesman: "AHMED NABIL",
+    existingDate: "2026-11-18",
+    invoiceSalesman: "THAMER MOHAMMAD AHMED QASEM",
+    invoiceDate: "2026-12-15",
+    voucherType: "RIYADH W/S CREDIT",
+    lockedSalesman: "AHMED NABIL",
+  }), "THAMER MOHAMMAD AHMED QASEM");
 });
 
 test("a blank existing owner still accepts the invoice salesman", () => {
@@ -34,6 +114,43 @@ test("a blank existing owner still accepts the invoice salesman", () => {
     existingSalesman: "  ",
     invoiceSalesman: "parvez",
   }), "PARVEZ");
+});
+
+test("placeholder and voucher-type helpers classify non-sales and placeholders", () => {
+  assert.equal(isPlaceholderBookSalesman("NOT IN VOUCHER"), true);
+  assert.equal(isPlaceholderBookSalesman("NOT ADDED IN VOUCHER"), true);
+  assert.equal(isPlaceholderBookSalesman(" "), true);
+  assert.equal(hasRealBookSalesman("SM002"), true);
+  assert.equal(isOwnershipSalesVoucherType("Credit Note"), false);
+  assert.equal(isOwnershipSalesVoucherType("Debit Note"), false);
+  assert.equal(isOwnershipSalesVoucherType("RIYADH W/S CREDIT"), true);
+  assert.equal(isOwnershipSalesVoucherType(""), true);
+});
+
+test("buildLatestCustomerMapFromRows prefers the latest real sales row for owner metadata when a later Credit Note exists", () => {
+  const map = buildLatestCustomerMapFromRows([
+    {
+      customer_code: "1042",
+      customer_name: "Al-Khamsa",
+      salesman_code: "MOHOMED SABRY",
+      transaction_date: "2026-11-17",
+      voucher_type: "RIYADH W/S CREDIT",
+      source_row_number: 1,
+    },
+    {
+      customer_code: "1042",
+      customer_name: "Al-Khamsa",
+      salesman_code: "BELAL",
+      transaction_date: "2026-12-24",
+      voucher_type: "Credit Note",
+      source_row_number: 2,
+    },
+  ]);
+
+  const entry = map.get("1042");
+  assert.equal(entry.transaction_date, "2026-12-24");
+  assert.equal(entry.owner_salesman_code, "MOHOMED SABRY");
+  assert.equal(entry.owner_transaction_date, "2026-11-17");
 });
 
 test("latest transaction date never moves backward", () => {

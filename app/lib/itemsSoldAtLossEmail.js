@@ -6,7 +6,7 @@ import {
 } from "./itemsSoldAtLoss.js";
 
 export const ITEMS_SOLD_AT_LOSS_EMAIL_KEY_PREFIX = "items_sold_at_loss_email:";
-export const DEFAULT_ITEMS_SOLD_AT_LOSS_EMAIL_TO = "malik@pinasz.com";
+export const DEFAULT_ITEMS_SOLD_AT_LOSS_EMAIL_TO = "malik@pinasz.com,swami@pinasz.com";
 export const ITEMS_SOLD_AT_LOSS_EMAIL_ROW_LIMIT = 400;
 
 function escapeHtml(value) {

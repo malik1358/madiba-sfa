@@ -132,8 +132,8 @@ test("builds city and Jeddah digests with excel attachments", () => {
   assert.equal(messages[1].groupKey, "jeddahCities");
   assert.match(messages[0].subject, /Dammam ↔ Riyadh/);
   assert.match(messages[1].subject, /Jeddah ↔ Riyadh \/ Dammam/);
-  assert.match(messages[0].html, /In Dammam, not in Riyadh/);
-  assert.match(messages[1].html, /In Riyadh, not in Jeddah/);
+  assert.match(messages[0].html, /Dammam → Riyadh/);
+  assert.match(messages[1].html, /Riyadh → Jeddah/);
   assert.equal(messages[0].attachments.length, 1);
   assert.equal(messages[1].attachments.length, 1);
   assert.match(messages[0].attachments[0].filename, /dammamRiyadh/);

@@ -15,8 +15,8 @@ import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHea
 const TEXT = {
   title: { en: "Inter-city Stock Transfer", ar: "نقل المخزون بين المدن" },
   subtitle: {
-    en: "Catalogue items stocked in one warehouse city but not another among Riyadh, Dammam, and Jeddah. City-to-city Riyadh qty is warehouse + store. Quantities show in cartons (master units) when a conversion exists. Peak weekly sales use the last 5 weeks (Store has no voucher sales — Store peak stays 0, not Riyadh’s peak). When the item sold every month across all cities for more than 6 months up to its latest sale, Peak weekly (dest) uses the 2nd-highest week. Items with Total CBM above 10 always use the 2nd-highest week. Suggested transfer covers ≥15 days at the destination (≥30 days for Jeddah, which has a bigger warehouse), but the source keeps ≥30 days of its own peak weekly sales when it has pace; never-sold destinations get a minimum of 5. Jeddah is filled from Riyadh first; Dammam sends only the Jeddah need Riyadh cannot cover, so the same item is not stocked twice. Blocked / under-30 source-cover zeros are hidden; blank source cover (no sales pace) with a positive suggestion stays listed. If Jeddah end-of-day stock is not uploaded yet, Riyadh → Jeddah and Dammam → Jeddah still list transfers and treat Jeddah qty as 0; Jeddah → Riyadh and Jeddah → Dammam stay empty until that file is uploaded. Transfers out of Riyadh always leave at least 5 at Riyadh. Every listed transfer leaves at least 30 days at the origin warehouse when that warehouse has sales pace. CBM = cartons × CBM/Ctn (costing sheet column F). Building materials excluded.",
-    ar: "أصناف الكتالوج المتوفرة في مدينة مستودع وغير المتوفرة في مدينة أخرى بين الرياض والدمام وجدة. كمية الرياض بين المدن = المستودع + المتجر. الكميات بالكراتين عند توفر التحويل. أعلى مبيعات أسبوعية خلال آخر 5 أسابيع (المتجر بلا قسائم — ذروة المتجر 0، وليست ذروة الرياض). إذا بيع الصنف في جميع المدن مجتمعة كل شهر لأكثر من 6 أشهر حتى آخر بيع، يُستخدم ثاني أعلى أسبوع في أعلى أسبوعي (وجهة). الأصناف التي يتجاوز إجمالي حجمها 10 CBM تستخدم دائماً ثاني أعلى أسبوع. النقل المقترح يغطي 15 يوماً في الوجهة (30 يوماً لجدة لأن مستودعها أكبر) مع إبقاء 30 يوماً في المصدر عند وجود وتيرة؛ الوجهات غير المباعة حد أدنى 5. تُملأ جدة من الرياض أولاً؛ الدمام يرسل فقط احتياج جدة الذي لا يغطيه الرياض، حتى لا يُخزَّن الصنف مرتين. تُخفى أصفار التغطية الممنوعة/تحت 30؛ التغطية الفارغة مع اقتراح موجب تبقى. إذا لم يُرفع مخزون نهاية اليوم لجدة بعد، تبقى قوائم الرياض ← جدة والدمام ← جدة وتعامل كمية جدة كصفر؛ قوائم جدة ← الرياض وجدة ← الدمام تبقى فارغة حتى رفع ذلك الملف. النقل من الرياض يُبقي دائماً 5 على الأقل في الرياض. كل نقل مدرج يُبقي 30 يوماً على الأقل في مستودع المصدر عند وجود وتيرة مبيعات. الحجم (CBM) = الكراتين × CBM/كرتون (عمود F). مواد البناء مستثناة.",
+    en: "Catalogue items where a destination warehouse among Riyadh, Dammam, and Jeddah is out of stock or below its target (max of 15-day cover — 30 days for Jeddah — and a 5-carton minimum). City-to-city Riyadh qty is warehouse + store. Quantities show in cartons (master units) when a conversion exists. Peak weekly sales use the last 5 weeks (Store has no voucher sales — Store peak stays 0, not Riyadh’s peak). When the item sold every month across all cities for more than 6 months up to its latest sale, Peak weekly (dest) uses the 2nd-highest week. Items with Total CBM above 10 always use the 2nd-highest week. Suggested transfer tops the destination up to its target, while the origin warehouse keeps ≥30 days of its own peak weekly sales when it has pace and at least 5 cartons. Jeddah is filled from Riyadh first; Dammam sends only the Jeddah need Riyadh cannot cover, so the same item is not stocked twice. Blocked / under-30 source-cover zeros and already-covered destinations are hidden; blank source cover (no sales pace) with a positive suggestion stays listed. If Jeddah end-of-day stock is not uploaded yet, Riyadh → Jeddah and Dammam → Jeddah still list transfers and treat Jeddah qty as 0; Jeddah → Riyadh and Jeddah → Dammam stay empty until that file is uploaded. CBM = cartons × CBM/Ctn (costing sheet column F). Building materials excluded.",
+    ar: "أصناف الكتالوج التي يكون فيها مستودع الوجهة بين الرياض والدمام وجدة نافداً أو أقل من الهدف (الحد الأكبر بين تغطية 15 يوماً — 30 يوماً لجدة — وحد أدنى 5 كراتين). كمية الرياض بين المدن = المستودع + المتجر. الكميات بالكراتين عند توفر التحويل. أعلى مبيعات أسبوعية خلال آخر 5 أسابيع (المتجر بلا قسائم — ذروة المتجر 0، وليست ذروة الرياض). إذا بيع الصنف في جميع المدن مجتمعة كل شهر لأكثر من 6 أشهر حتى آخر بيع، يُستخدم ثاني أعلى أسبوع في أعلى أسبوعي (وجهة). الأصناف التي يتجاوز إجمالي حجمها 10 CBM تستخدم دائماً ثاني أعلى أسبوع. النقل المقترح يكمل الوجهة حتى الهدف، بينما يحتفظ مستودع المصدر بـ 30 يوماً على الأقل من وتيرة مبيعاته الأسبوعية القصوى عند وجود وتيرة و5 كراتين على الأقل. تُملأ جدة من الرياض أولاً؛ الدمام يرسل فقط احتياج جدة الذي لا يغطيه الرياض، حتى لا يُخزَّن الصنف مرتين. تُخفى الأصفار الممنوعة/تحت 30 والوجهات المغطاة بالفعل؛ التغطية الفارغة مع اقتراح موجب تبقى. إذا لم يُرفع مخزون نهاية اليوم لجدة بعد، تبقى قوائم الرياض ← جدة والدمام ← جدة وتعامل كمية جدة كصفر؛ قوائم جدة ← الرياض وجدة ← الدمام تبقى فارغة حتى رفع ذلك الملف. الحجم (CBM) = الكراتين × CBM/كرتون (عمود F). مواد البناء مستثناة.",
   },
   back: { en: "← Management", ar: "← الإدارة" },
   loading: { en: "Loading report...", ar: "جاري تحميل التقرير..." },
@@ -55,8 +55,8 @@ const TEXT = {
   items: { en: "Items", ar: "الأصناف" },
   suggestedTotal: { en: "Suggested qty", ar: "الكمية المقترحة" },
   noRows: {
-    en: "No catalogue items are stocked in the source location only on the latest end-of-day file.",
-    ar: "لا توجد أصناف كتالوج متوفرة في موقع المصدر فقط في آخر ملف مخزون.",
+    en: "No catalogue items need transfer in this direction on the latest end-of-day file.",
+    ar: "لا توجد أصناف كتالوج تحتاج إلى نقل في هذا الاتجاه في آخر ملف مخزون.",
   },
   thinSource: {
     en: "EOD catalogue stock in {city} is almost empty ({count} items). Re-upload that location’s end-of-day stock file (Imports → End-of-day Stock). A one-city upload does not restore the other cities. For Store, upload a Store/Dukan godown file or a Location Summary that names the store. For Jeddah, upload the Jeddah warehouse file.",
@@ -86,8 +86,10 @@ const TEXT = {
   cbmPerCtn: { en: "CBM / Ctn", ar: "CBM / كرتون" },
   totalCbm: { en: "Total CBM", ar: "إجمالي CBM" },
   unsoldMin: { en: "Min 5 (not sold yet)", ar: "حد أدنى 5 (لم يُبع بعد)" },
+  destMin: { en: "Min 5 at destination", ar: "حد أدنى 5 في الوجهة" },
   remainderAfterRiyadh: { en: "Remainder after Riyadh", ar: "المتبقي بعد الرياض" },
   riyadhMinimum: { en: "Capped: Riyadh keeps 5", ar: "محدود: الرياض يحتفظ بـ 5" },
+  sourceMinimum: { en: "Capped: {city} keeps 5", ar: "محدود: {city} يحتفظ بـ 5" },
   accessDenied: {
     en: "Only admin, manager, or invoice maker can open this report.",
     ar: "هذا التقرير للمدير أو الأدمن أو معد الفواتير.",
@@ -269,8 +271,9 @@ function DirectionTable({
                   {!row.blockedBySourceReserve && row.cappedBySourceReserve ? <em>{t("reserveCapped")}</em> : null}
                   {!row.blockedBySourceReserve && !row.cappedBySourceReserve && row.cappedBySource ? <em>{t("capped")}</em> : null}
                   {!row.blockedBySourceReserve && !row.cappedBySourceReserve && !row.cappedBySource && row.usedUnsoldMinimum ? <em>{t("unsoldMin")}</em> : null}
-                  {!row.blockedBySourceReserve && !row.cappedBySourceReserve && !row.cappedBySource && !row.usedUnsoldMinimum && row.remainderAfterRiyadh ? <em>{t("remainderAfterRiyadh")}</em> : null}
-                  {row.cappedByRiyadhMinimum ? <em>{t("riyadhMinimum")}</em> : null}
+                  {!row.blockedBySourceReserve && !row.cappedBySourceReserve && !row.cappedBySource && !row.usedUnsoldMinimum && row.usedDestinationMinimum ? <em>{t("destMin")}</em> : null}
+                  {!row.blockedBySourceReserve && !row.cappedBySourceReserve && !row.cappedBySource && !row.usedUnsoldMinimum && !row.usedDestinationMinimum && row.remainderAfterRiyadh ? <em>{t("remainderAfterRiyadh")}</em> : null}
+                  {row.cappedBySourceMinimum ? <em>{withCity(t("sourceMinimum"), sourceCityName)}</em> : null}
                 </div>
               </td>
               <td className="moduleBiMonthCell--up">{formatQty(row.afterAtDestination)}</td>

@@ -48,7 +48,7 @@ test("Tally section titles are not treated as stock items", () => {
   assert.equal(isInterCityExcludedItem({ itemCode: "RIYADH W/H 1", itemName: "RIYADH W/H 1" }), true);
 });
 
-test("finds stock available in one city and not the other", () => {
+test("finds city transfer candidates whenever source has stock (including low destination stock)", () => {
   const { riyadhToDammam, dammamToRiyadh, storeToRiyadh, riyadhToStore } = findInterCityStockImbalances([
     {
       itemCode: "A004101",
@@ -83,17 +83,19 @@ test("finds stock available in one city and not the other", () => {
     },
   ]);
 
-  assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004101", "A004105"]);
-  assert.deepEqual(dammamToRiyadh.map((row) => row.itemCode), ["A004102"]);
+  assert.deepEqual(riyadhToDammam.map((row) => row.itemCode), ["A004101", "A004103", "A004104", "A004105"]);
+  assert.deepEqual(dammamToRiyadh.map((row) => row.itemCode), ["A004102", "A004103", "A004104"]);
   assert.equal(riyadhToStore, undefined);
   assert.deepEqual(storeToRiyadh.map((row) => row.itemCode), ["A004105"]);
   assert.equal(riyadhToDammam[0].sourceQty, 40);
   assert.equal(riyadhToDammam[0].destinationQty, 0);
+  assert.equal(riyadhToDammam[1].sourceQty, 10);
+  assert.equal(riyadhToDammam[1].destinationQty, 3);
   assert.equal(storeToRiyadh[0].sourceQty, 22);
   assert.equal(storeToRiyadh[0].destinationQty, 0);
 });
 
-test("finds Jeddah gaps against Riyadh and Dammam", () => {
+test("finds Jeddah candidates against Riyadh and Dammam", () => {
   const gaps = findInterCityStockImbalances([
     {
       itemCode: "A004101",
@@ -112,18 +114,19 @@ test("finds Jeddah gaps against Riyadh and Dammam", () => {
     },
     {
       itemCode: "A004107",
-      itemName: "Riyadh only",
+      itemName: "Riyadh and Dammam",
       cities: { riyadh: { qty: 9 }, dammam: { qty: 2 }, jeddah: { qty: 0 }, store: { qty: 0 } },
     },
   ]);
 
-  assert.deepEqual(gaps.riyadhToJeddah.map((row) => row.itemCode), ["A004107"]);
-  assert.equal(gaps.riyadhToJeddah[0].sourceQty, 9);
-  assert.equal(gaps.riyadhToJeddah[0].destinationQty, 0);
+  assert.deepEqual(gaps.riyadhToJeddah.map((row) => row.itemCode), ["A004101", "A004107"]);
+  assert.equal(gaps.riyadhToJeddah[0].sourceQty, 40);
+  assert.equal(gaps.riyadhToJeddah[0].destinationQty, 5);
+  assert.equal(gaps.riyadhToJeddah[1].sourceQty, 9);
+  assert.equal(gaps.riyadhToJeddah[1].destinationQty, 0);
   assert.deepEqual(gaps.dammamToJeddah.map((row) => row.itemCode), ["A004102", "A004107"]);
-  assert.deepEqual(gaps.jeddahToRiyadh.map((row) => row.itemCode), ["A004106"]);
+  assert.deepEqual(gaps.jeddahToRiyadh.map((row) => row.itemCode), ["A004101", "A004106"]);
   assert.deepEqual(gaps.jeddahToDammam.map((row) => row.itemCode), ["A004101", "A004106"]);
-  assert.equal(gaps.riyadhToJeddah.some((row) => row.itemCode === "A004101"), false);
 });
 
 test("missing Jeddah upload still lists transfers into Jeddah and keeps 30 days at origin", () => {
@@ -1135,4 +1138,192 @@ test("only transfers into Jeddah cover 30 days; other cities stay at 15", () => 
   assert.equal(directions.riyadhToJeddah.rows[0].daysCoverAfterAtDestination, 30);
   assert.equal(directions.riyadhToDammam.rows[0].suggestedQty, 30);
   assert.equal(directions.jeddahToRiyadh.rows[0].suggestedQty, 30);
+});
+
+test("low-stock destinations top up to max(cover target, 5) while source keeps 30-day reserve and min 5", () => {
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-31",
+    citiesPresent: ["riyadh", "dammam"],
+    now: new Date("2026-12-31T12:00:00+03:00"),
+    stockRows: [
+      // A003454 live case: Riyadh 28,189 pcs (392 CTN), Dammam 45 pcs (1 CTN), conv 72.
+      // Dammam peak 144 pcs (2 CTN) → 15d target 5 CTN → shortfall 4 CTN.
+      {
+        itemCode: "A003454",
+        itemName: "Madiba Pure Petrolium Jelly 100gm x 72 (Regular)",
+        unit: "",
+        unitIsMaster: false,
+        cities: { riyadh: { qty: 28189 }, dammam: { qty: 45 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Slow-selling dest (peak 1 CTN/wk → 15d demand = 3 CTN < 5 floor): Dammam has 1 CTN → top up 4 CTN to 5.
+      {
+        itemCode: "A007101",
+        itemName: "Slow seller min 5 floor",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 50 }, dammam: { qty: 1 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Unsold dest with partial stock (2 CTN): top up 3 CTN to 5.
+      {
+        itemCode: "A007102",
+        itemName: "Unsold partial stock",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 20 }, dammam: { qty: 2 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Dest has ≥ 5 CTN (10 CTN) but below 15-day cover (peak 14/wk → target 30): top up 20 CTN.
+      {
+        itemCode: "A007103",
+        itemName: "Below 15d cover with 10 CTN",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 200 }, dammam: { qty: 10 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Dest already covered (30 CTN >= target 30): omitted.
+      {
+        itemCode: "A007104",
+        itemName: "Already covered",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 200 }, dammam: { qty: 30 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Source 30-day reserve blocks low-stock top-up: Riyadh 40 < reserve 60 (peak 14/wk).
+      {
+        itemCode: "A007105",
+        itemName: "Blocked by Riyadh 30d reserve",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 40 }, dammam: { qty: 1 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Source 30-day reserve caps low-stock top-up: Riyadh 62, reserve 60 → sends at most 2 (not 4).
+      {
+        itemCode: "A007106",
+        itemName: "Capped by Riyadh 30d reserve",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 62 }, dammam: { qty: 1 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Non-Riyadh source (Dammam) also keeps at least 5 CTN so it does not empty itself into Riyadh.
+      {
+        itemCode: "A007107",
+        itemName: "Both under 5",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 4 }, dammam: { qty: 1 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+      // Dammam has 10 CTN (no pace), Riyadh has 1 CTN (no pace) → Dammam sends 4, leaving 6 (>= 5).
+      {
+        itemCode: "A007108",
+        itemName: "Dammam tops up Riyadh to 5",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 1 }, dammam: { qty: 10 }, jeddah: { qty: 0 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [
+      sale("A003454", "2026-12-19", 144, "DAMMAM"),
+      sale("A003454", "2026-12-01", 444, "RIYADH"),
+      sale("A007101", "2026-12-19", 1, "DAMMAM"),
+      sale("A007103", "2026-12-19", 14, "DAMMAM"),
+      sale("A007103", "2026-12-19", 7, "RIYADH"),
+      sale("A007104", "2026-12-19", 14, "DAMMAM"),
+      sale("A007105", "2026-12-19", 14, "RIYADH"),
+      sale("A007106", "2026-12-19", 14, "RIYADH"),
+    ],
+    masterUnits: {
+      A003454: { masterUom: "CTN", baseUom: "PC", conv: 72 },
+    },
+  });
+
+  const r2d = Object.fromEntries(report.directions.riyadhToDammam.rows.map((row) => [row.itemCode, row]));
+  const d2r = Object.fromEntries(report.directions.dammamToRiyadh.rows.map((row) => [row.itemCode, row]));
+
+  // A003454: 1 CTN in Dammam, 5 CTN target → send 4 CTN, leave 388 CTN at Riyadh (>> 30d reserve).
+  assert.equal(r2d.A003454.sourceQty, 392);
+  assert.equal(r2d.A003454.destinationQty, 1);
+  assert.equal(r2d.A003454.targetCoverQty, 5);
+  assert.equal(r2d.A003454.suggestedQty, 4);
+  assert.equal(r2d.A003454.afterAtDestination, 5);
+  assert.equal(r2d.A003454.remainingAtSource, 388);
+  assert.ok(r2d.A003454.daysCoverAfterAtSource >= 30);
+
+  // Slow seller floored at 5 CTN.
+  assert.equal(r2d.A007101.targetCoverQty, 5);
+  assert.equal(r2d.A007101.suggestedQty, 4);
+  assert.equal(r2d.A007101.usedDestinationMinimum, true);
+  assert.equal(r2d.A007101.usedUnsoldMinimum, false);
+
+  // Unsold partial stock topped up from 2 to 5.
+  assert.equal(r2d.A007102.targetCoverQty, 5);
+  assert.equal(r2d.A007102.suggestedQty, 3);
+  assert.equal(r2d.A007102.usedUnsoldMinimum, true);
+
+  // Below 15d cover with 10 CTN already on hand → send 20.
+  assert.equal(r2d.A007103.targetCoverQty, 30);
+  assert.equal(r2d.A007103.suggestedQty, 20);
+  assert.equal(r2d.A007103.afterAtDestination, 30);
+  assert.ok(r2d.A007103.daysCoverAfterAtSource >= 30);
+
+  // Already covered → omitted.
+  assert.equal(r2d.A007104, undefined);
+
+  // Blocked by Riyadh 30d reserve → omitted.
+  assert.equal(r2d.A007105, undefined);
+
+  // Capped by Riyadh 30d reserve → sends 2, leaves 60 (30d cover).
+  assert.equal(r2d.A007106.suggestedQty, 2);
+  assert.equal(r2d.A007106.remainingAtSource, 60);
+  assert.equal(r2d.A007106.cappedBySourceReserve, true);
+  assert.ok(r2d.A007106.daysCoverAfterAtSource >= 30);
+
+  // Both cities under 5 → neither sends.
+  assert.equal(r2d.A007107, undefined);
+  assert.equal(d2r.A007107, undefined);
+
+  // Dammam tops up Riyadh from 1 to 5, keeping 6 (>= 5).
+  assert.equal(d2r.A007108.suggestedQty, 4);
+  assert.equal(d2r.A007108.afterAtDestination, 5);
+  assert.equal(d2r.A007108.remainingAtSource, 6);
+
+  // Never suggest contradictory two-way transfers for the same item.
+  const r2dCodes = new Set(Object.keys(r2d));
+  Object.keys(d2r).forEach((code) => {
+    assert.equal(r2dCodes.has(code), false, `${code} must not appear in both directions`);
+  });
+});
+
+test("Jeddah low-stock top-up splits Riyadh-first then Dammam remainder", () => {
+  const report = buildInterCityStockTransferReport({
+    stockDate: "2026-12-31",
+    citiesPresent: ["riyadh", "dammam", "jeddah"],
+    now: new Date("2026-12-31T12:00:00+03:00"),
+    stockRows: [
+      {
+        itemCode: "A007120",
+        itemName: "Jeddah low stock",
+        unit: "CTN",
+        unitIsMaster: true,
+        cities: { riyadh: { qty: 100 }, dammam: { qty: 80 }, jeddah: { qty: 10 }, store: { qty: 0 } },
+      },
+    ],
+    saleRows: [
+      // Jeddah peak 14/wk → 30-day target 60; Jeddah has 10 → need 50.
+      sale("A007120", "2026-12-19", 14, "JEDDAH"),
+      // Riyadh peak 21/wk → 30d reserve 90; stock 100 → Riyadh can spare 10.
+      sale("A007120", "2026-12-19", 21, "RIYADH"),
+      // Dammam peak 14/wk → 30d reserve 60; stock 80 → Dammam can spare 20.
+      sale("A007120", "2026-12-19", 14, "DAMMAM"),
+    ],
+    masterUnits: {},
+  });
+
+  const allocated = allocateJeddahInboundFromRiyadhFirst(report);
+  const fromRiyadh = allocated.directions.riyadhToJeddah.rows.find((row) => row.itemCode === "A007120");
+  const fromDammam = allocated.directions.dammamToJeddah.rows.find((row) => row.itemCode === "A007120");
+  assert.equal(fromRiyadh.suggestedQty, 10);
+  assert.equal(fromDammam.suggestedQty, 20);
+  assert.equal(fromRiyadh.afterAtDestination, 40);
+  assert.equal(fromDammam.afterAtDestination, 40);
+  assert.ok(fromRiyadh.daysCoverAfterAtSource >= 30);
+  assert.ok(fromDammam.daysCoverAfterAtSource >= 30);
 });

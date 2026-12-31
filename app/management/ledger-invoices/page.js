@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import ExportableTable from "../../components/ExportableTable";
+import SkeletonHandoff, { TableSkeleton } from "../../components/SkeletonHandoff";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
@@ -447,7 +448,11 @@ export default function LedgerInvoicesPage() {
 
             <p className="moduleHint" style={{ marginTop: "12px" }}>{t("hint")}</p>
             {error ? <p className="moduleError">{error}</p> : null}
-            {loading ? <p className="moduleHint">{t("loading")}</p> : null}
+            {loading ? (
+              <SkeletonHandoff loading skeleton={<TableSkeleton rows={8} columns={6} />} label={t("loading")}>
+                <p className="moduleHint">{t("loading")}</p>
+              </SkeletonHandoff>
+            ) : null}
 
             {!loading && viewMode === "date" && days.length === 0 && invoices.length === 0 ? (
               <p className="moduleHint">{t("noRows")}</p>

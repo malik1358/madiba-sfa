@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
+import ExpandableSearch from "../../components/ExpandableSearch";
+import HoldToConfirmButton from "../../components/HoldToConfirmButton";
+import ProgressSubmitButton from "../../components/ProgressSubmitButton";
+import SkeletonHandoff, { CardListSkeleton } from "../../components/SkeletonHandoff";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { multiSelectMatches } from "../../lib/multiSelect";
@@ -681,6 +685,7 @@ export default function NewOrderPage() {
   const [auditExpandedCategories, setAuditExpandedCategories] = useState({});
   const [showTransactions, setShowTransactions] = useState(false);
   const [loadingCustomerHistory, setLoadingCustomerHistory] = useState(false);
+  const [orderSubmitPhase, setOrderSubmitPhase] = useState("idle");
   const [historyCustomerCode, setHistoryCustomerCode] = useState("");
   const [transactions, setTransactions] = useState([]);
   const [peerTransactions, setPeerTransactions] = useState([]);
@@ -1529,11 +1534,15 @@ export default function NewOrderPage() {
   }, [buildOrderSnapshot, language, presentOrderWhatsappShare, saveDraft]);
 
   const handleSubmitOrder = useCallback(async () => {
+    setOrderSubmitPhase("pending");
     const saved = await submitOrder({
       silent: true,
       creditApprovalRequired: Boolean(creditApproval?.required),
     });
-    if (!saved?.orderId) return;
+    if (!saved?.orderId) {
+      setOrderSubmitPhase("idle");
+      return;
+    }
 
     const snapshot = buildOrderSnapshot(
       saved.orderId,
@@ -1546,6 +1555,7 @@ export default function NewOrderPage() {
     if (!snapshot) return;
 
     const queued = isQueuedPendingOrderId(saved.orderId);
+    setOrderSubmitPhase(queued ? "queued" : "success");
     const orderNumber = formatSalesOrderNumberForDisplay(
       { id: saved.orderId, orderNumber: saved.orderNumber },
     ) || "—";
@@ -2302,13 +2312,14 @@ export default function NewOrderPage() {
           />
           <div className="moduleFilterRow">
             <div className="moduleCustomerSearch">
-              <input
-                className="moduleInput"
+              <ExpandableSearch
+                inputClassName="moduleInput"
                 type="text"
                 placeholder="Search customer by code or name"
                 value={customerSearch}
                 onChange={(event) => setCustomerSearch(event.target.value)}
                 autoComplete="off"
+                language={language}
               />
               {customerNameSuggestions.length > 0 && (
                 <div className="moduleCustomerSuggestions">
@@ -2358,7 +2369,9 @@ export default function NewOrderPage() {
           <>
             {loadingCustomerHistory && (
               <section className="moduleSection">
-                <div className="moduleLoading">Loading customer details sections...</div>
+                <SkeletonHandoff loading skeleton={<CardListSkeleton cards={4} />} label="Loading customer details sections...">
+                  <div className="moduleLoading">Loading customer details sections...</div>
+                </SkeletonHandoff>
               </section>
             )}
 
@@ -2461,12 +2474,13 @@ export default function NewOrderPage() {
               </div>
 
               <div className="moduleFilterRow">
-                <input
-                  className="moduleInput"
+                <ExpandableSearch
+                  inputClassName="moduleInput"
                   type="text"
                   placeholder="Search item code, name, or category"
                   value={itemSearch}
                   onChange={(event) => setItemSearch(event.target.value)}
+                  language={language}
                 />
                 <MultiSelectDropdown
                   label={language === "ar" ? "الفئة" : "Category"}
@@ -2661,24 +2675,28 @@ export default function NewOrderPage() {
                         </button>
                       ) : null}
                       {canDeleteDraft ? (
-                        <button
-                          type="button"
+                        <HoldToConfirmButton
                           className="moduleDangerButton"
-                          onClick={handleDeleteDraft}
+                          onConfirm={handleDeleteDraft}
                           disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf}
+                          language={language}
                         >
                           {deletingDraft
                             ? (language === "ar" ? "جارٍ الحذف..." : "Deleting...")
                             : (language === "ar" ? "حذف المسودة" : "Delete Draft")}
-                        </button>
+                        </HoldToConfirmButton>
                       ) : null}
-                      <button
-                        type="button"
+                      <ProgressSubmitButton
                         onClick={handleSubmitOrder}
                         disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf || orderSubmissionBlocked || Boolean(staleOrderBlock?.blocked)}
-                      >
-                        {submittingOrder ? "Submitting..." : "Submit Order"}
-                      </button>
+                        pending={submittingOrder || orderSubmitPhase === "pending"}
+                        success={orderSubmitPhase === "success"}
+                        queued={orderSubmitPhase === "queued"}
+                        idleLabel={language === "ar" ? "إرسال الطلب" : "Submit Order"}
+                        successLabel={language === "ar" ? "تم تقديم الطلب ✓" : "Order placed ✓"}
+                        queuedLabel={language === "ar" ? "تم الحفظ، ستتم المزامنة" : "Saved, will sync"}
+                        language={language}
+                      />
                     </div>
                   </div>
                 )}

@@ -3,6 +3,7 @@ import { customerMasterDedupeKey } from '../../../lib/customerMasterQuery';
 import { resolveCustomerMasterExportFields } from '../../../lib/customerCode';
 import { resolveCustomerAuditSalesmanFilter } from '../lib/helpers';
 import MultiSelectDropdown from '../../../components/MultiSelectDropdown';
+import ExpandableSearch from '../../../components/ExpandableSearch';
 
 export default function CustomerList({ customers, selectedSalesman, setSelectedSalesman, search, setSearch, salesmen, openCustomer, searching = false }) {
   const salesmanValue = resolveCustomerAuditSalesmanFilter(selectedSalesman, salesmen);
@@ -22,7 +23,13 @@ export default function CustomerList({ customers, selectedSalesman, setSelectedS
         </div>
         <div className="auditFilterField auditSearchField">
           <label>Search Customer</label>
-          <input type="search" value={search} placeholder="Code or customer name..." onChange={(e) => setSearch(e.target.value)} />
+          <ExpandableSearch
+            inputClassName=""
+            type="search"
+            value={search}
+            placeholder="Code or customer name..."
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
       </div>
 

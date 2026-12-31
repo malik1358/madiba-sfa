@@ -1,4 +1,5 @@
 import { qtyFormat } from '../lib/format';
+import HoldToConfirmButton from '../../../components/HoldToConfirmButton';
 
 export default function OrderBar({
   orderItems,
@@ -44,14 +45,14 @@ export default function OrderBar({
           </button>
         ) : null}
         {canDeleteDraft ? (
-          <button
-            type="button"
+          <HoldToConfirmButton
             className="auditDeleteDraftButton"
             disabled={savingOrder || submittingOrder || deletingDraft}
-            onClick={deleteDraft}
+            onConfirm={deleteDraft}
+            language={language}
           >
             {deletingDraft ? 'Deleting...' : 'Delete Draft'}
-          </button>
+          </HoldToConfirmButton>
         ) : null}
         <button type="button" className="auditViewOrderButton" onClick={() => setShowOrderReview(true)}>
           View Order

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppPopup } from "./AppPopupProvider";
 import GenerateOrderLinkButton from "./GenerateOrderLinkButton";
+import ExpandableSearch from "./ExpandableSearch";
+import SkeletonHandoff, { CardListSkeleton } from "./SkeletonHandoff";
 import { friendlyErrorMessage } from "../lib/abortError";
 import { fetchJsonWithTimeout, getSessionWithTimeout } from "../lib/authSession";
 import { buildCatalogueShareFiles } from "../lib/catalogueShareCanvas";
@@ -866,9 +868,9 @@ export default function ProductCatalogue({
               setCustomerSearchOpen(false);
             }
           }}>
-          <input id="catalogue-order-customer" className="moduleInput" type="search"
+          <ExpandableSearch id="catalogue-order-customer" inputClassName="moduleInput" type="search"
             placeholder={ar ? "ابحث عن العميل بالرمز أو الاسم" : "Search customer by code or name"}
-            value={customerSearch} autoComplete="off"
+            value={customerSearch} autoComplete="off" language={language}
             onChange={(event) => {
               onCustomerSearch(event.target.value);
               setCustomerSearchOpen(true);
@@ -944,7 +946,7 @@ export default function ProductCatalogue({
           </select>
         </label>
         <label>{ar ? "البحث" : "Search"}
-          <input className="moduleInput" placeholder={ar ? "رمز الصنف أو الاسم أو الفئة" : "Item code, name, or category"} value={search} onChange={(event) => onSearch(event.target.value)} />
+          <ExpandableSearch inputClassName="moduleInput" placeholder={ar ? "رمز الصنف أو الاسم أو الفئة" : "Item code, name, or category"} value={search} onChange={(event) => onSearch(event.target.value)} language={language} />
         </label>
         <label>{ar ? "الفئة" : "Category"}
           <MultiSelectDropdown
@@ -972,7 +974,11 @@ export default function ProductCatalogue({
       {canManagePhotos && <p className="moduleHint">{ar ? "ارفع صور JPEG أو PNG أو WebP، بحد أقصى 3 ميجابايت للصورة. يمكن إضافة أكثر من صورة للصنف. تحديث من درايف يجلب الصور الجديدة كل 8 ساعات أيضاً." : "Upload JPEG, PNG, or WebP photos, up to 3 MB each. Add more than one photo per item for the carousel. Update from Drive also runs automatically every 8 hours."}</p>}
       {driveNotice && <p className="moduleHint" role="status">{driveNotice}</p>}
       {canManagePhotos && !photosReady && <p className={styles.notice}>{ar ? "تخزين الصور غير جاهز بعد. طبّق ترحيل الصور في Supabase." : "Photo storage is not ready yet. Apply the product catalogue photos migration in Supabase."}</p>}
-      {loading && !offlineSaved && <p role="status">{ar ? "جاري تحميل التعبئة..." : "Loading packing..."}</p>}
+      {loading && !offlineSaved && (
+        <SkeletonHandoff loading skeleton={<CardListSkeleton cards={6} />} label={ar ? "جاري تحميل التعبئة..." : "Loading packing..."}>
+          <p role="status">{ar ? "جاري تحميل التعبئة..." : "Loading packing..."}</p>
+        </SkeletonHandoff>
+      )}
       {offlineSaved && typeof navigator !== "undefined" && navigator.onLine === false && <p className="moduleHint">{ar ? "الصور والتعبئة محفوظة على هذا الجهاز." : "Photos and packing are saved on this device."}</p>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {warnings.map((warning) => <p key={warning} className={styles.notice}>{warning}</p>)}

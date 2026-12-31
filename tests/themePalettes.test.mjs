@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  ACTIVE_PALETTE,
+  PALETTE_OPTIONS,
+  THEME_PALETTES,
+  contrastRatio,
+  paletteContrastReport,
+  resolvePaletteId,
+} from "../app/lib/themePalettes.js";
+
+test("live palette stays on the current teal scheme", () => {
+  assert.equal(ACTIVE_PALETTE, "current");
+  assert.equal(resolvePaletteId("unknown"), "current");
+  assert.equal(THEME_PALETTES.current.colors.tableHeader, "#0f4c5c");
+});
+
+test("three named palette options are available but inactive", () => {
+  assert.deepEqual(PALETTE_OPTIONS, ["desert-ink", "oasis-green", "riyadh-slate"]);
+  assert.equal(THEME_PALETTES["desert-ink"].option, "A");
+  assert.equal(THEME_PALETTES["oasis-green"].option, "B");
+  assert.equal(THEME_PALETTES["riyadh-slate"].option, "C");
+});
+
+test("each palette meets WCAG AA contrast for text, headers, and status colours", () => {
+  for (const id of ["current", ...PALETTE_OPTIONS]) {
+    const report = paletteContrastReport(id);
+    assert.ok(report.textOnBg >= 4.5, `${id} text on bg ${report.textOnBg}`);
+    assert.ok(report.textOnSurface >= 4.5, `${id} text on surface ${report.textOnSurface}`);
+    assert.ok(report.headerText >= 4.5, `${id} header ${report.headerText}`);
+    assert.ok(report.successOnBg >= 4.5, `${id} success ${report.successOnBg}`);
+    assert.ok(report.warningOnBg >= 4.5, `${id} warning ${report.warningOnBg}`);
+    assert.ok(report.dangerOnBg >= 4.5, `${id} danger ${report.dangerOnBg}`);
+  }
+  assert.ok(contrastRatio("#ffffff", "#0f4c5c") >= 4.5);
+});

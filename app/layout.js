@@ -1,4 +1,6 @@
 import "./globals.css";
+import { ACTIVE_PALETTE } from "./lib/themePalettes";
+import ThemePaletteBoot from "./components/ThemePaletteBoot";
 import BuildUpdateWatcher from "./components/BuildUpdateWatcher";
 import GlobalAppStatus from "./components/GlobalAppStatus";
 import WorkdayTimesBar from "./components/WorkdayTimesBar";
@@ -54,10 +56,11 @@ export default function RootLayout({ children }) {
   const buildTime = formatBuildDateTime(resolveBuildTime());
 
   return (
-    <html lang="en" translate="no" className="notranslate">
+    <html lang="en" translate="no" className="notranslate" data-palette={ACTIVE_PALETTE} data-theme="light">
       <body data-build-id={buildId} data-build-time={buildTime}>
         <AppLanguageProvider>
           <AppPopupProvider>
+            <ThemePaletteBoot />
             {isLocal && (
               <div className="environmentBanner" role="status">
                 LOCAL / DEV - TEST DATA ONLY

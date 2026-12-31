@@ -53,11 +53,13 @@ import StaleCustomerBlockPanel from "../../components/StaleCustomerBlockPanel";
 import TransactionHistory from "./components/TransactionHistory";
 import VisitHistory from "./components/VisitHistory";
 import LoadingScreen from "./components/LoadingScreen";
+import SkeletonHandoff, { CardListSkeleton, TableSkeleton } from "../../components/SkeletonHandoff";
 import EmptyState from "./components/EmptyState";
 import { useCustomerData } from "./hooks/useCustomerData";
 import { useAnalytics } from "./hooks/useAnalytics";
 import { useQuickOrder } from "./hooks/useQuickOrder";
 import { useOrder } from "./hooks/useOrder";
+import { isQueuedPendingOrderId } from "../../lib/queuedSalesOrders";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
 import { buildOrderCatalog } from "./lib/orderHelpers";
 import { resolveCustomerAuditSalesmanFilter } from "./lib/helpers";
@@ -116,6 +118,7 @@ function CustomerAuditPageContent() {
   const [priceSheetItems, setPriceSheetItems] = useState([]);
   const [requestedCustomerCode, setRequestedCustomerCode] = useState("");
   const [outstandingLoading, setOutstandingLoading] = useState(false);
+  const [auditSubmitPhase, setAuditSubmitPhase] = useState("idle");
   const [outstandingLoadFailed, setOutstandingLoadFailed] = useState(false);
   const [outstandingRefreshToken, setOutstandingRefreshToken] = useState(0);
   const [outstandingInfo, setOutstandingInfo] = useState({
@@ -632,6 +635,14 @@ function CustomerAuditPageContent() {
             <div className="moduleHeaderMeta"><AppLanguageSwitch language={language} setLanguage={setLanguage} /><a href="/management" className="auditHomeButton">{t("home")}</a></div>
           </div>
           <button type="button" className="auditBackButton" onClick={handleCloseCustomer}>{t("customers")}</button>
+          <SkeletonHandoff loading skeleton={(
+            <>
+              <CardListSkeleton cards={3} />
+              <TableSkeleton rows={7} columns={5} />
+            </>
+          )} label={t("loadingCustomer")}>
+            <p className="auditSubtitle">{t("loadingCustomer")}</p>
+          </SkeletonHandoff>
         </div>
       </main>
     );
@@ -687,7 +698,11 @@ function CustomerAuditPageContent() {
             </div>
           </div>
 
-          {outstandingLoading && <div className="auditEmpty">Loading outstanding buckets...</div>}
+          {outstandingLoading && (
+            <SkeletonHandoff loading skeleton={<TableSkeleton rows={4} columns={4} />} label="Loading outstanding buckets...">
+              <div className="auditEmpty">Loading outstanding buckets...</div>
+            </SkeletonHandoff>
+          )}
 
           {!outstandingLoading && receiptsPending ? (
             <div className="auditSectionNote" style={{ marginTop: "8px" }}>
@@ -1023,7 +1038,18 @@ function CustomerAuditPageContent() {
               savingQuotation={savingQuotation}
               language={language}
               deleteDraft={deleteDraft}
-              submitOrder={submitOrder}
+              submitOrder={async () => {
+                setAuditSubmitPhase("pending");
+                const saved = await submitOrder();
+                if (!saved?.orderId) {
+                  setAuditSubmitPhase("idle");
+                  return saved;
+                }
+                setAuditSubmitPhase(isQueuedPendingOrderId(saved.orderId) ? "queued" : "success");
+                return saved;
+              }}
+              submitQueued={auditSubmitPhase === "queued"}
+              submitSuccess={auditSubmitPhase === "success"}
               setShowOrderReview={setShowOrderReview}
               draftOrderId={draftOrderId}
               loadedOrderStatus={loadedOrderStatus}

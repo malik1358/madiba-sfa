@@ -15,6 +15,9 @@ import {
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
+import ExpandableSearch from "../../components/ExpandableSearch";
+import HoldToConfirmButton from "../../components/HoldToConfirmButton";
+import SkeletonHandoff, { TableSkeleton } from "../../components/SkeletonHandoff";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import GenerateOrderLinkButton from "../../components/GenerateOrderLinkButton";
 import ExportableTable from "../../components/ExportableTable";
@@ -2452,7 +2455,9 @@ export default function MyDayPage({ mode = "default" } = {}) {
     return (
       <main className="modulePage" dir={dir}>
         <div className="moduleShell">
-          <div className="moduleLoading">{t("loading")}</div>
+          <SkeletonHandoff loading skeleton={<TableSkeleton rows={8} columns={5} />} label={t("loading")}>
+            <div className="moduleLoading">{t("loading")}</div>
+          </SkeletonHandoff>
         </div>
       </main>
     );
@@ -2518,9 +2523,14 @@ export default function MyDayPage({ mode = "default" } = {}) {
             >
               {attendanceBusy === "LUNCH_BREAK_IN" ? t("saving") : lunchInComplete ? t("lunchBreakInDone") : t("lunchBreakIn")}
             </button>
-            <button type="button" className="modulePrimaryButton" onClick={() => handleAttendanceAction("END_OF_DAY")} disabled={!workdayUnlocked || !logsEnabled || Boolean(attendanceBusy)}>
+            <HoldToConfirmButton
+              className="modulePrimaryButton"
+              onConfirm={() => handleAttendanceAction("END_OF_DAY")}
+              disabled={!workdayUnlocked || !logsEnabled || Boolean(attendanceBusy)}
+              language={language}
+            >
               {attendanceBusy === "END_OF_DAY" ? t("saving") : t("endOfDay")}
-            </button>
+            </HoldToConfirmButton>
           </div>
           {workdayUnlocked ? (
             <>
@@ -2768,13 +2778,15 @@ export default function MyDayPage({ mode = "default" } = {}) {
             <h2>{t("visitStatus")}</h2>
             <span>{rankedVisitStatusRows.length} {t("customersCount")}</span>
           </div>
-          <input
+          <ExpandableSearch
             className="moduleInput"
+            inputClassName="moduleInput"
             style={{ marginBottom: "10px" }}
             type="search"
             value={visitStatusSearch}
             onChange={(event) => setVisitStatusSearch(event.target.value)}
             placeholder={t("searchCustomer")}
+            language={language}
           />
           <details style={{ marginBottom: "10px" }}>
             <summary className="moduleInlineButton" style={{ width: "fit-content", cursor: "pointer" }}>

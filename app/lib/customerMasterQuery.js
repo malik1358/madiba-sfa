@@ -5,7 +5,12 @@ import {
   CUSTOMER_MASTER_GPS_SELECT_FALLBACK,
   isMissingGpsAuditError,
 } from "./customerGpsHistory.js";
-import { laterTransactionDate, resolveImportedBookOwner } from "./customerBookOwner.js";
+import {
+  hasRealBookSalesman,
+  isOwnershipSalesVoucherType,
+  laterTransactionDate,
+  resolveImportedBookOwner,
+} from "./customerBookOwner.js";
 
 export function normalizeCustomerMasterSearch(value) {
   const trimmed = String(value || "").trim();
@@ -88,24 +93,31 @@ export async function backfillCustomersFromSalesRaw(admin, search) {
   const code = normalizeCustomerMasterSearch(search);
   if (!looksLikeCustomerCodeSearch(code)) return [];
 
-  const select = "customer_code,customer_name,salesman_code,transaction_date";
+  const select = "customer_code,customer_name,salesman_code,transaction_date,voucher_type";
   const [exact, prefixCode, prefixName] = await Promise.all([
-    admin.from("sales_raw").select(select).eq("customer_code", code).order("transaction_date", { ascending: false }).limit(5),
-    admin.from("sales_raw").select(select).ilike("customer_code", `${code} %`).order("transaction_date", { ascending: false }).limit(5),
-    admin.from("sales_raw").select(select).ilike("customer_name", `${code} %`).order("transaction_date", { ascending: false }).limit(5),
+    admin.from("sales_raw").select(select).eq("customer_code", code).order("transaction_date", { ascending: false }).limit(20),
+    admin.from("sales_raw").select(select).ilike("customer_code", `${code} %`).order("transaction_date", { ascending: false }).limit(20),
+    admin.from("sales_raw").select(select).ilike("customer_name", `${code} %`).order("transaction_date", { ascending: false }).limit(20),
   ]);
 
   if (exact.error) throw exact.error;
   if (prefixCode.error) throw prefixCode.error;
   if (prefixName.error) throw prefixName.error;
 
-  const latest = [...(exact.data || []), ...(prefixCode.data || []), ...(prefixName.data || [])]
-    .sort((left, right) => String(right.transaction_date || "").localeCompare(String(left.transaction_date || "")))[0];
+  const sortedRows = [...(exact.data || []), ...(prefixCode.data || []), ...(prefixName.data || [])]
+    .sort((left, right) => String(right.transaction_date || "").localeCompare(String(left.transaction_date || "")));
+  const latest = sortedRows[0];
+  const latestOwnerRow = sortedRows.find((row) => (
+    isOwnershipSalesVoucherType(row?.voucher_type) && hasRealBookSalesman(row?.salesman_code)
+  )) || latest;
 
   if (!latest) return [];
 
   const payload = customerRowFromSalesRaw(latest);
   if (!payload.customer_code) return [];
+  if (latestOwnerRow?.salesman_code) {
+    payload.current_salesman_code = latestOwnerRow.salesman_code;
+  }
 
   const { data: existing, error: existingError } = await admin
     .from("customers")
@@ -119,7 +131,10 @@ export async function backfillCustomersFromSalesRaw(admin, search) {
     payload.customer_code = existing.customer_code || payload.customer_code;
     payload.current_salesman_code = resolveImportedBookOwner({
       existingSalesman: existing.current_salesman_code,
-      invoiceSalesman: payload.current_salesman_code,
+      existingDate: existing.latest_transaction_date,
+      invoiceSalesman: latestOwnerRow?.salesman_code || payload.current_salesman_code,
+      invoiceDate: latestOwnerRow?.transaction_date || payload.latest_transaction_date,
+      voucherType: latestOwnerRow?.voucher_type || "",
       lockedSalesman: transferred ? existing.current_salesman_code : "",
     }) || null;
     payload.latest_transaction_date = laterTransactionDate(

@@ -8,6 +8,7 @@ import {
   cataloguePackingUnits,
   formatItemQtyMasterDisplay,
   formatMasterStockQty,
+  isRetiredTallyItemName,
   itemQtyMasterNumber,
   mergePackingMasterUnitConvMap,
   orderQtyInUnit,
@@ -100,6 +101,99 @@ test("buildMasterUnitConvMap canonicalizes inverted paper RIM/Ctn rows", () => {
   assert.equal(map.A003234.masterUom, "Ctn");
   assert.equal(map.A003234.baseUom, "RIM");
   assert.equal(map.A003234.conv, 5);
+});
+
+test("isRetiredTallyItemName catches Do Not Use variants and backtick prefixes", () => {
+  assert.equal(isRetiredTallyItemName("A004416_WET BABY WIPES, FRAGRANCE: JOHNSON, 60 PIECES / PACKET X Do Not Usee"), true);
+  assert.equal(isRetiredTallyItemName("A004090_MADIBA A5 SC NOTE BOOK 80SHEET 4do Not Ise"), true);
+  assert.equal(isRetiredTallyItemName("`A003600_MADIBA BEAUTY CREAM ALOEVERA"), true);
+  assert.equal(isRetiredTallyItemName("A004416_WET BABY WIPES FRAGRANCED 60 PIECES / PACKET X 24 PACKET / WHITE CARTON (BW-60-MD)"), false);
+});
+
+test("buildMasterUnitConvMap ignores retired Do Not Use / backtick rows when an active row exists", () => {
+  const map = buildMasterUnitConvMap([
+    {
+      tally_item_code: "A004416",
+      google_article_no: "A004416",
+      tally_item_name: "A004416_WET BABY WIPES, FRAGRANCE: JOHNSON, 60 PIECES / PACKET X Do Not Usee",
+      tally_base_uom: "Pcs",
+      tally_alt_uom: "Ctn",
+      tally_master_unit_conv: 1440,
+    },
+    {
+      tally_item_code: "A004416",
+      google_article_no: "A004416",
+      tally_item_name: "A004416_WET BABY WIPES FRAGRANCED 60 PIECES / PACKET X 24 PACKET / WHITE CARTON (BW-60-MD)",
+      tally_base_uom: "PKT",
+      tally_alt_uom: "Ctn",
+      tally_master_unit_conv: 24,
+    },
+    {
+      tally_item_code: "A003600",
+      tally_item_name: "`A003600_MADIBA BEAUTY CREAM ALOEVERA - Do Not Use",
+      tally_base_uom: "Ctn",
+      tally_alt_uom: "Pckt of 6 Pcs",
+      tally_master_unit_conv: 288,
+    },
+    {
+      tally_item_code: "A003600",
+      tally_item_name: "A003600_MADIBA BEAUTY CREAM ALOEVERA - 200 ML 6PCS X 8PACK",
+      tally_base_uom: "PC",
+      tally_alt_uom: "Ctn of 8 PACK",
+      tally_master_unit_conv: 48,
+    },
+    {
+      tally_item_code: "A009999",
+      tally_item_name: "A009999_SINGLE UNIT ACTIVE ITEM",
+      tally_base_uom: "Ctn",
+      tally_alt_uom: null,
+      tally_master_unit_conv: 1,
+    },
+    {
+      tally_item_code: "A009999",
+      tally_item_name: "A009999_OLD DUPLICATE DO NOT USE",
+      tally_base_uom: "Pcs",
+      tally_alt_uom: "Ctn",
+      tally_master_unit_conv: 24,
+    },
+    {
+      tally_item_code: "A009998",
+      tally_item_name: "A009998_ONLY RETIRED ROW DO NOT USE",
+      tally_base_uom: "Pcs",
+      tally_alt_uom: "Ctn",
+      tally_master_unit_conv: 12,
+    },
+  ]);
+
+  assert.equal(map.A004416.conv, 24);
+  assert.equal(map.A004416.masterUom, "Ctn");
+  assert.equal(map.A004416.baseUom, "PKT");
+  assert.equal(map.A003600.conv, 48);
+  assert.equal(map.A003600.masterUom, "Ctn of 8 PACK");
+  assert.equal(map.A009999, undefined);
+  assert.equal(map.A009998.conv, 12);
+
+  const availability = buildEodStockAvailability({
+    stockDate: "2026-12-31",
+    uploadedAt: "2026-12-31T09:00:00.000Z",
+    rows: [{
+      itemCode: "A004416",
+      itemName: "WET BABY WIPES",
+      unit: "",
+      cities: {
+        riyadh: { qty: 19903, value: 0 },
+        store: { qty: 40, value: 0 },
+        dammam: { qty: 0, value: 0 },
+        jeddah: { qty: 0, value: 0 },
+      },
+    }],
+  }, { masterUnits: map });
+
+  assert.equal(countryEodStockDisplayQty(availability, "A004416"), 831);
+  assert.equal(
+    formatEodStockAvailableLabel(19943, "en", null, availability, "A004416", Date.parse("2026-12-31T10:00:00.000Z")),
+    "Available: 831 Ctn · R:831 D:0 J:0",
+  );
 });
 
 test("parsePackingMasterConv reads CTN OF N Pack OF M PC", () => {

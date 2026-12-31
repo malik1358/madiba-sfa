@@ -103,15 +103,46 @@ function considerMasterUnitEntry(byCode, code, row) {
 }
 
 /**
+ * Tally retired/duplicate stock items are marked "Do Not Use" (including typos
+ * like "Do Not Usee" / "do Not Ise") or prefixed with a backtick (`A004416_...).
+ * Their old unit conversions must not override the active item's Master UOM.
+ */
+export function isRetiredTallyItemName(name) {
+  const text = String(name ?? "").trim();
+  if (!text) return false;
+  return /^\s*`/.test(text) || /do\s*not\s*[ui]se+/i.test(text);
+}
+
+/**
  * Build compact itemCode → { masterUom, baseUom, conv } from item_master_analysis rows.
- * Prefers rows with a Master UOM (tally_alt_uom) and conv > 1.
+ * Prefers active rows over retired ("Do Not Use" / backtick) duplicates, and
+ * rows with a Master UOM (tally_alt_uom) and conv > 1.
  */
 export function buildMasterUnitConvMap(rows = []) {
   const byCode = new Map();
+  const activeCodes = new Set();
+  const retiredRows = [];
 
   for (const row of Array.isArray(rows) ? rows : []) {
+    const name = row?.tally_item_name ?? row?.itemName ?? "";
+    if (isRetiredTallyItemName(name)) {
+      retiredRows.push(row);
+      continue;
+    }
+    for (const rawCode of [row?.tally_item_code || row?.itemCode, row?.google_article_no || row?.articleNo]) {
+      const key = String(rawCode || "").trim().toUpperCase();
+      if (key) activeCodes.add(key);
+    }
     considerMasterUnitEntry(byCode, row?.tally_item_code || row?.itemCode, row);
     considerMasterUnitEntry(byCode, row?.google_article_no || row?.articleNo, row);
+  }
+
+  for (const row of retiredRows) {
+    for (const rawCode of [row?.tally_item_code || row?.itemCode, row?.google_article_no || row?.articleNo]) {
+      const key = String(rawCode || "").trim().toUpperCase();
+      if (!key || activeCodes.has(key)) continue;
+      considerMasterUnitEntry(byCode, key, row);
+    }
   }
 
   return Object.fromEntries(byCode);

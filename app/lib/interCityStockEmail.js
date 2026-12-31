@@ -39,7 +39,7 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const SECTIONS = [
   {
     key: "dammamToRiyadh",
-    title: "In Dammam, not in Riyadh",
+    title: "Dammam → Riyadh (out of stock or low in Riyadh)",
     sheetName: "Dammam to Riyadh",
     sourceLabel: "Dammam qty",
     destLabel: "Riyadh qty",
@@ -51,7 +51,7 @@ const SECTIONS = [
   },
   {
     key: "riyadhToDammam",
-    title: "In Riyadh, not in Dammam",
+    title: "Riyadh → Dammam (out of stock or low in Dammam)",
     sheetName: "Riyadh to Dammam",
     sourceLabel: "Riyadh qty",
     destLabel: "Dammam qty",
@@ -63,7 +63,7 @@ const SECTIONS = [
   },
   {
     key: "riyadhToJeddah",
-    title: "In Riyadh, not in Jeddah",
+    title: "Riyadh → Jeddah (out of stock or low in Jeddah)",
     sheetName: "Riyadh to Jeddah",
     sourceLabel: "Riyadh qty",
     destLabel: "Jeddah qty",
@@ -75,7 +75,7 @@ const SECTIONS = [
   },
   {
     key: "jeddahToRiyadh",
-    title: "In Jeddah, not in Riyadh",
+    title: "Jeddah → Riyadh (out of stock or low in Riyadh)",
     sheetName: "Jeddah to Riyadh",
     sourceLabel: "Jeddah qty",
     destLabel: "Riyadh qty",
@@ -87,7 +87,7 @@ const SECTIONS = [
   },
   {
     key: "dammamToJeddah",
-    title: "In Dammam, not in Jeddah",
+    title: "Dammam → Jeddah (out of stock or low in Jeddah)",
     sheetName: "Dammam to Jeddah",
     sourceLabel: "Dammam qty",
     destLabel: "Jeddah qty",
@@ -99,7 +99,7 @@ const SECTIONS = [
   },
   {
     key: "jeddahToDammam",
-    title: "In Jeddah, not in Dammam",
+    title: "Jeddah → Dammam (out of stock or low in Dammam)",
     sheetName: "Jeddah to Dammam",
     sourceLabel: "Jeddah qty",
     destLabel: "Dammam qty",
@@ -236,7 +236,9 @@ function suggestedNote(row) {
   if (row?.cappedBySource) return "Capped by source stock";
   if (row?.remainderAfterRiyadh) return "Remainder after Riyadh";
   if (row?.usedUnsoldMinimum) return "Min 5 (not sold yet)";
+  if (row?.usedDestinationMinimum) return "Min 5 at destination";
   if (row?.cappedByRiyadhMinimum) return "Capped: Riyadh keeps 5";
+  if (row?.cappedBySourceMinimum) return "Capped: source keeps 5";
   return "";
 }
 

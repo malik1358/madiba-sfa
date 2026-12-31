@@ -19,10 +19,14 @@ export const INTER_CITY_TRANSFER_HIGH_CBM_LIMIT = 10;
 export const INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS = 30;
 /** @deprecated Use INTER_CITY_TRANSFER_SALES_DAYS. Kept so older imports do not break. */
 export const INTER_CITY_TRANSFER_SALES_MONTHS = 1;
-/** Minimum destination stock (cartons/units) when the destination has no sales in the sales window. */
-export const INTER_CITY_TRANSFER_UNSOLD_MIN_QTY = 5;
-/** Transfers out of Riyadh always leave at least this many master units at Riyadh. */
-export const INTER_CITY_TRANSFER_RIYADH_MIN_QTY = 5;
+/** Minimum destination stock (cartons/units) every destination warehouse should hold. */
+export const INTER_CITY_TRANSFER_DEST_MIN_QTY = 5;
+/** @deprecated Alias kept for older callers; minimum 5 applies to every destination. */
+export const INTER_CITY_TRANSFER_UNSOLD_MIN_QTY = INTER_CITY_TRANSFER_DEST_MIN_QTY;
+/** Transfers out of any warehouse city (Riyadh, Dammam, Jeddah) always leave at least this many master units at the source. */
+export const INTER_CITY_TRANSFER_SOURCE_MIN_QTY = 5;
+/** @deprecated Alias kept for older callers; every warehouse city keeps at least 5. */
+export const INTER_CITY_TRANSFER_RIYADH_MIN_QTY = INTER_CITY_TRANSFER_SOURCE_MIN_QTY;
 export const INTER_CITY_TRANSFER_DIRECTIONS = {
   riyadhToDammam: { key: "riyadhToDammam", source: "riyadh", destination: "dammam", label: "Riyadh → Dammam" },
   dammamToRiyadh: { key: "dammamToRiyadh", source: "dammam", destination: "riyadh", label: "Dammam → Riyadh" },
@@ -224,8 +228,11 @@ function emptyInterCityImbalanceBuckets() {
 }
 
 /**
- * Items with stock in one place and none in the other:
- * Riyadh ↔ Dammam ↔ Jeddah and Store → Riyadh warehouse (one-way return from Store).
+ * Candidate transfer rows:
+ * - City↔city (Riyadh ↔ Dammam ↔ Jeddah): every eligible catalogue item stocked at the
+ *   source city, whether the destination has 0 stock or partial low stock. Later cover
+ *   and min-5 math drops rows whose destination is already at or above max(cover target, 5).
+ * - Store → Riyadh warehouse: one-way return when Store has stock and warehouse has none.
  * Local/non-A0 item codes and building-material items (category or name pattern) are omitted.
  * City↔city Riyadh qty is warehouse + store. Jeddah inbound is filled from
  * Riyadh first; Dammam sends only the Jeddah need Riyadh cannot cover.
@@ -270,7 +277,7 @@ export function findInterCityStockImbalances(stockRows = [], { categoryByCode = 
       if (direction.source === "store") return;
       const sourceQty = qtyByCity[direction.source];
       const destinationQty = qtyByCity[direction.destination];
-      if (!stockQtyPositive(sourceQty) || stockQtyPositive(destinationQty)) return;
+      if (!stockQtyPositive(sourceQty)) return;
       buckets[key].push({
         ...base,
         sourceCity: direction.source,
@@ -361,13 +368,34 @@ export function interCityAvailabilityHistoryStart(window = {}) {
   return subtractCalendarMonths(window.fromDate, INTER_CITY_TRANSFER_STEADY_STOCK_MONTHS + 1);
 }
 
-/** Item codes whose destination has at least two selling weeks in the sales window. */
-export function interCitySecondPeakCandidateCodes(imbalances = {}, peakMap = new Map()) {
+/**
+ * Item codes whose destination has at least two selling weeks in the sales window.
+ * When `masterUnits` is supplied and stock rows are already in master units, skip
+ * rows whose destination already covers even the 1st-highest week (2nd-highest is ≤ 1st).
+ */
+export function interCitySecondPeakCandidateCodes(imbalances = {}, peakMap = new Map(), {
+  masterUnits = null,
+} = {}) {
   const codes = new Set();
+  const hasMasterUnits = Boolean(masterUnits && typeof masterUnits === "object");
   INTER_CITY_TRANSFER_DIRECTION_KEYS.forEach((key) => {
     (imbalances[key] || []).forEach((row) => {
       const peak = peakMap.get(`${row.itemCode}|${row.destinationCity}`);
-      if (Number(peak?.secondPeakWeeklyQty || 0) > 0) codes.add(row.itemCode);
+      if (!(Number(peak?.secondPeakWeeklyQty || 0) > 0)) return;
+      if (hasMasterUnits && row.qtyInMasterUnits && Number(row.destinationQty) > 0) {
+        const master = lookupMasterUnitConv(masterUnits, row.itemCode);
+        const highestPeak = master
+          ? convertInterCityQty(peak.peakWeeklyQty, master.baseUom || "", master)
+          : roundEodQty(peak.peakWeeklyQty);
+        const coverDays = interCityCoverDays(row.destinationCity);
+        const daily = roundEodQty(highestPeak / 7);
+        const maxTarget = Math.max(
+          daily > 0 ? Math.ceil(daily * coverDays - 1e-9) : 0,
+          INTER_CITY_TRANSFER_DEST_MIN_QTY,
+        );
+        if (roundEodQty(row.destinationQty) >= maxTarget) return;
+      }
+      codes.add(row.itemCode);
     });
   });
   return [...codes];
@@ -446,11 +474,9 @@ export function suggestTransferQty({
   const dailyDemand = roundEodQty(peakWeekly / 7);
   const sourceDailyDemand = roundEodQty(sourcePeak / 7);
   // Ceil to whole units when demand is fractional so cover is at least the requested days.
-  // Never-sold at destination still gets a starter stock of unsoldMinQty (default 5 CTN).
-  let targetCoverQty = dailyDemand > 0 ? Math.ceil(dailyDemand * days - 1e-9) : 0;
-  if (peakWeekly <= 0 && minUnsold > 0) {
-    targetCoverQty = Math.max(targetCoverQty, minUnsold);
-  }
+  // Every destination also gets a minimum floor of minUnsold (default 5 CTN).
+  const demandCoverQty = dailyDemand > 0 ? Math.ceil(dailyDemand * days - 1e-9) : 0;
+  const targetCoverQty = minUnsold > 0 ? Math.max(demandCoverQty, minUnsold) : demandCoverQty;
   const shortfall = Math.max(0, roundEodQty(targetCoverQty - destination));
 
   // Source must keep ≥ reserveDays (30) of its own peak-week pace — never leave
@@ -508,6 +534,7 @@ export function suggestTransferQty({
     cappedBySourceReserve,
     blockedBySourceReserve,
     usedUnsoldMinimum: peakWeekly <= 0 && minUnsold > 0 && suggestedQty > 0,
+    usedDestinationMinimum: peakWeekly > 0 && minUnsold > 0 && demandCoverQty < minUnsold && targetCoverQty === minUnsold && suggestedQty > 0,
   };
 }
 
@@ -527,13 +554,15 @@ export function isReportableInterCityTransferRow(row = {}) {
 }
 
 /**
- * Riyadh transfers keep at least 5 master units at Riyadh. The 30-day reserve only
- * protects a source with sales pace, so without this a no-pace item could empty Riyadh.
+ * Warehouse transfers (Riyadh, Dammam, Jeddah) keep at least 5 master units at the
+ * source city. The 30-day reserve only protects a source with sales pace, so without
+ * this a no-pace item could empty a warehouse or raid a city below its own 5-unit floor.
+ * Store → Riyadh is exempt (store is closed and returning leftover stock).
  */
-export function applyRiyadhMinimumLeft(row = {}) {
-  if (row.sourceCity !== "riyadh" || !(Number(row.suggestedQty) > 0)) return row;
+export function applySourceMinimumLeft(row = {}) {
+  if (!INTER_CITY_TRANSFER_CITIES.includes(row.sourceCity) || !(Number(row.suggestedQty) > 0)) return row;
   const source = Math.max(0, roundEodQty(row.sourceQty));
-  const maxSend = Math.max(0, roundEodQty(source - INTER_CITY_TRANSFER_RIYADH_MIN_QTY));
+  const maxSend = Math.max(0, roundEodQty(source - INTER_CITY_TRANSFER_SOURCE_MIN_QTY));
   const before = Math.max(0, roundEodQty(row.suggestedQty));
   if (before <= maxSend) return row;
   const suggestedQty = maxSend;
@@ -545,6 +574,8 @@ export function applyRiyadhMinimumLeft(row = {}) {
   const daysCoverAfterAtDestination = destDaily > 0
     ? roundEodQty(afterAtDestination / destDaily)
     : (afterAtDestination > 0 ? null : 0);
+  const capped = suggestedQty > 0;
+  const blocked = !(suggestedQty > 0);
   return {
     ...row,
     suggestedQty,
@@ -555,10 +586,16 @@ export function applyRiyadhMinimumLeft(row = {}) {
     daysCoverAfterAtSource: sourceDaily > 0 ? roundEodQty(remainingAtSource / sourceDaily) : null,
     cappedBySource: false,
     usedUnsoldMinimum: false,
-    cappedByRiyadhMinimum: suggestedQty > 0,
-    blockedByRiyadhMinimum: !(suggestedQty > 0),
+    usedDestinationMinimum: false,
+    cappedBySourceMinimum: capped,
+    blockedBySourceMinimum: blocked,
+    cappedByRiyadhMinimum: row.sourceCity === "riyadh" && capped,
+    blockedByRiyadhMinimum: row.sourceCity === "riyadh" && blocked,
   };
 }
+
+/** @deprecated Alias kept for callers; applies to every warehouse city. */
+export const applyRiyadhMinimumLeft = applySourceMinimumLeft;
 
 export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new Map(), {
   filter = true,
@@ -612,9 +649,10 @@ export function decorateInterCityTransferRows(imbalanceRows = [], peakMap = new 
       cappedBySourceReserve: suggestion.cappedBySourceReserve,
       blockedBySourceReserve: suggestion.blockedBySourceReserve,
       usedUnsoldMinimum: suggestion.usedUnsoldMinimum,
+      usedDestinationMinimum: suggestion.usedDestinationMinimum,
     };
   })
-    .map(applyRiyadhMinimumLeft)
+    .map(applySourceMinimumLeft)
     .map((row) => ({
       ...row,
       sourceLabel: interCityTransferCityLabel(row.sourceCity),
@@ -823,12 +861,17 @@ function finalizeInterCityDisplayRow(row = {}) {
 
   // Rebuild the cover target from the peak already converted to master units.
   // Leaving the pre-conversion target made A004092 show peak 2 CTN with target 412.
+  // Every destination keeps a minimum floor of 5 cartons (even when sold slowly or unsold).
   const coverDays = Math.max(1, Number(row.coverDays) || interCityCoverDays(row.destinationCity));
-  let targetCoverQty = destDaily > 0 ? Math.ceil(destDaily * coverDays - 1e-9) : 0;
-  const usedUnsoldMinimum = peakWeekly <= 0 && INTER_CITY_TRANSFER_UNSOLD_MIN_QTY > 0;
-  if (usedUnsoldMinimum) {
-    targetCoverQty = Math.max(targetCoverQty, INTER_CITY_TRANSFER_UNSOLD_MIN_QTY);
-  }
+  const demandCoverQty = destDaily > 0 ? Math.ceil(destDaily * coverDays - 1e-9) : 0;
+  const targetCoverQty = INTER_CITY_TRANSFER_DEST_MIN_QTY > 0
+    ? Math.max(demandCoverQty, INTER_CITY_TRANSFER_DEST_MIN_QTY)
+    : demandCoverQty;
+  const usedUnsoldMinimum = peakWeekly <= 0 && INTER_CITY_TRANSFER_DEST_MIN_QTY > 0;
+  const usedDestinationMinimum = peakWeekly > 0
+    && INTER_CITY_TRANSFER_DEST_MIN_QTY > 0
+    && demandCoverQty < INTER_CITY_TRANSFER_DEST_MIN_QTY
+    && targetCoverQty === INTER_CITY_TRANSFER_DEST_MIN_QTY;
 
   const shortfall = Math.max(0, roundEodQty(targetCoverQty - destinationForCalc));
   let suggestedQty = roundEodQty(Math.min(shortfall, maxTransferable, source));
@@ -870,11 +913,12 @@ function finalizeInterCityDisplayRow(row = {}) {
     cappedBySourceReserve: sourceMonthReserveQty > 0 && shortfall > maxTransferable && maxTransferable > 0 && suggestedQty > 0,
     blockedBySourceReserve: sourceMonthReserveQty > 0 && shortfall > 0 && maxTransferable <= 0,
     usedUnsoldMinimum: usedUnsoldMinimum && suggestedQty > 0,
+    usedDestinationMinimum: usedDestinationMinimum && suggestedQty > 0,
   };
 }
 
 function finalizeWithRiyadhMinimum(row) {
-  return applyRiyadhMinimumLeft(finalizeInterCityDisplayRow(row));
+  return applySourceMinimumLeft(finalizeInterCityDisplayRow(row));
 }
 
 function applyMasterUnitsToInterCityRows(rows = [], masterUnits = {}) {
@@ -1042,6 +1086,7 @@ function withJeddahInboundSuggestion(row = {}, suggestedQty, jeddahAfterQty) {
     cappedBySource: reduced ? false : row.cappedBySource,
     cappedBySourceReserve: reduced ? false : row.cappedBySourceReserve,
     usedUnsoldMinimum: Boolean(row.usedUnsoldMinimum) && suggested > 0 && !reduced,
+    usedDestinationMinimum: Boolean(row.usedDestinationMinimum) && suggested > 0 && !reduced,
   };
 }
 

@@ -85,6 +85,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 62, ar: 88 },
   },
   {
+    id: "pending-orders",
+    version: 1,
+    moduleKeys: ["pendingOrders"],
+    title: { en: "Use Old Pending Orders", ar: "استخدام طلبات معلقة قديمة" },
+    description: {
+      en: "Open the queue, check draft and submitted status, open the items, finish a draft, make a quotation, and send pending sync.",
+      ar: "افتح القائمة، راجع حالة المسودة والمرسل، افتح الأصناف، أكمل المسودة، أنشئ عرض سعر، وأرسل المزامنة المعلقة.",
+    },
+    seconds: { en: 73, ar: 100 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

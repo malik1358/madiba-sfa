@@ -35,6 +35,11 @@ import {
   resolveOrderSubmissionBlockStatus,
 } from "../../lib/customerOrderBlock.js";
 import { resolveTrustedAvgDaysToPayForCustomer } from "../../lib/customerOrderBlockServer.js";
+import {
+  isCashOrderBlockedByLatePayment,
+  lateCashOrderBlockMessage,
+} from "../../lib/lateCashOrderBlock.js";
+import { loadLateCashOrderBlockForCustomer } from "../../lib/lateCashOrderBlockServer.js";
 import { isCronAuthorized } from "../../lib/cronAuth.js";
 import {
   clearFailedSalesOrderSync,
@@ -1307,7 +1312,19 @@ export async function POST(request) {
         paymentType: isQuotation ? "credit" : requestedPaymentType,
       });
       if (isQuotation) {
+        let lateCashQuotation = false;
         if (blockStatus.blocked && !isZeroOutstandingTotal(avgDays.outstandingTotal)) {
+          try {
+            const lateCash = await loadLateCashOrderBlockForCustomer(admin, {
+              customerCode,
+              customerName,
+            });
+            lateCashQuotation = lateCash?.blocked === true;
+          } catch {
+            lateCashQuotation = false;
+          }
+        }
+        if (blockStatus.blocked && !isZeroOutstandingTotal(avgDays.outstandingTotal) && !lateCashQuotation) {
           return NextResponse.json({
             success: false,
             error: quotationBlockedByOutstandingMessage(avgDays.outstandingTotal),
@@ -1320,6 +1337,29 @@ export async function POST(request) {
             threshold: blockStatus.threshold,
             avgDaysToPay: blockStatus.avgDaysToPay,
           }),
+        }, { status: 400 });
+      }
+    }
+
+    if ((action === "submit" || action === "save_draft") && requestedPaymentType === "cash") {
+      let lateCash;
+      try {
+        lateCash = await loadLateCashOrderBlockForCustomer(admin, {
+          customerCode,
+          customerName,
+        });
+      } catch (error) {
+        return NextResponse.json({
+          success: false,
+          error: error?.message || "Unable to check this customer's cash payment history.",
+        }, { status: 400 });
+      }
+      if (isCashOrderBlockedByLatePayment(lateCash, requestedPaymentType)) {
+        return NextResponse.json({
+          success: false,
+          code: "LATE_CASH_ORDER_BLOCKED",
+          error: lateCashOrderBlockMessage(lateCash, "en"),
+          lateCash,
         }, { status: 400 });
       }
     }

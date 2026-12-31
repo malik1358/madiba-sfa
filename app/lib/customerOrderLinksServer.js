@@ -16,6 +16,11 @@ import { isProspectCustomerCode } from "./customerCode.js";
 import { resolveOrderMakerFromProfile } from "./orderSalesman.js";
 import { loadCachedPricingCatalog, priceOrderLines, resolveCatalogForOrder } from "./orderPricing.js";
 import { normalizePaymentType, normalizePricingRegion, normalizePricingType } from "./regionalPricing.js";
+import {
+  isCashOrderBlockedByLatePayment,
+  lateCashOrderBlockMessage,
+} from "./lateCashOrderBlock.js";
+import { loadLateCashOrderBlockForCustomer } from "./lateCashOrderBlockServer.js";
 import { loadRetailPriceMaps } from "./retailPricingServer.js";
 import { loadCatalogueDetails, readCataloguePhoto } from "./productCatalogueServer.js";
 import { normalizeCatalogueCode } from "./productCatalogue.js";
@@ -256,6 +261,15 @@ export async function createCustomerOrderLink(admin, {
     || code,
   ).trim();
   const isProspect = isProspectCustomerCode(code) || Boolean(customer?.is_prospect);
+  if (!isProspect && normalizePaymentType(paymentType) === "cash") {
+    const lateCash = await loadLateCashOrderBlockForCustomer(admin, {
+      customerCode: code,
+      customerName: displayName,
+    });
+    if (isCashOrderBlockedByLatePayment(lateCash, "cash")) {
+      fail(lateCashOrderBlockMessage(lateCash, "en"));
+    }
+  }
   const prospectId = Number(
     customer?.id
     || customer?.prospect_id
@@ -492,6 +506,16 @@ export async function submitCustomerOrderLinkOrder(admin, token, {
         : "This link already has a submitted order. Ask your salesman for a new link to change it.",
       409,
     );
+  }
+
+  if (!link.is_prospect && normalizePaymentType(link.payment_type) === "cash") {
+    const lateCash = await loadLateCashOrderBlockForCustomer(admin, {
+      customerCode: link.customer_code,
+      customerName: link.customer_name,
+    });
+    if (isCashOrderBlockedByLatePayment(lateCash, "cash")) {
+      fail("Cash orders are not available for this customer. Ask your salesman for a quotation and pay first.");
+    }
   }
 
   const requestedLines = (Array.isArray(lines) ? lines : [])

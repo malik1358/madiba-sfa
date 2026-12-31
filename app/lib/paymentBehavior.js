@@ -3029,6 +3029,8 @@ export function buildPaymentSettlementLedger({
     return {
       invoice_date: invoice.invoice_date,
       voucher_number: invoice.voucher_number,
+      voucher_type: invoice.voucher_type || "",
+      is_cash: Boolean(invoice.is_cash),
       amount_excl_vat: amountExclVat,
       amount_incl_vat: amountInclVat,
       gross_amount_excl_vat: grossExclVat,

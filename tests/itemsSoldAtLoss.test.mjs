@@ -108,8 +108,11 @@ test("report keeps only negative GP positive-qty sales and totals loss", () => {
   ]);
 });
 
-test("email defaults to malik@pinasz.com and lists salesman item qty price customer", () => {
-  assert.deepEqual(itemsSoldAtLossEmailRecipients({}), ["malik@pinasz.com"]);
+test("email defaults to Malik and Swami and lists salesman item qty price customer", () => {
+  assert.deepEqual(itemsSoldAtLossEmailRecipients({}), ["malik@pinasz.com", "swami@pinasz.com"]);
+  assert.deepEqual(itemsSoldAtLossEmailRecipients({
+    ITEMS_SOLD_AT_LOSS_EMAIL_TO: "override@example.com",
+  }), ["override@example.com"]);
   assert.deepEqual(itemsSoldAtLossEmailRecipients({
     ITEMS_SOLD_AT_LOSS_EMAIL_TEST_TO: "checker@example.com",
   }), ["checker@example.com"]);
@@ -182,7 +185,7 @@ test("email cycle claims once and sends loss digests", async () => {
   assert.equal(result.lineCount, 1);
   assert.equal(sent.length, 1);
   assert.match(sent[0].subject, /\[TEST\]|Items sold at loss/);
-  assert.deepEqual(sent[0].to, ["malik@pinasz.com"]);
+  assert.deepEqual(sent[0].to, ["malik@pinasz.com", "swami@pinasz.com"]);
 });
 
 test("email cycle skips send when there are no loss lines", async () => {

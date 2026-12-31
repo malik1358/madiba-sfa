@@ -64,10 +64,16 @@ test("customer history loads current and full history from the active sales snap
     assert.doesNotMatch(source, /\.from\("sales_raw"\)/);
   }
 
-  assert.match(customerHistoryRoute, /const CACHE_VERSION = 23;/);
+  assert.match(customerHistoryRoute, /const CACHE_VERSION = 24;/);
   assert.match(customerHistoryRoute, /function shouldIncludePeerTransactions/);
   assert.match(customerHistoryRoute, /writeCachedInBackground/);
   assert.match(customerHistoryRoute, /loadReceiptDatasetCached/);
+});
+
+test("customer history shares isSalesTeamRole (with product-promoter) and salesmanScopeSearchIdentities", () => {
+  assert.match(customerHistoryRoute, /import\s*\{[^}]*\bisSalesTeamRole\b[^}]*\}\s*from\s*"\.\.\/\.\.\/lib\/salesScopeAccess\.js"/);
+  assert.doesNotMatch(customerHistoryRoute, /function isSalesTeamRole\s*\(/);
+  assert.match(customerHistoryRoute, /return salesmanScopeSearchIdentities\(profile\);/);
 });
 
 test("the audit receipt follow-up waits for the register instead of painting sales alone", () => {

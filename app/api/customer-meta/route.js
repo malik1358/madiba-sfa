@@ -17,6 +17,7 @@ import {
 import { assignedSalesmanCodes } from "../../lib/customerSalesmanAssignment.js";
 import { loadShareRowsForScope } from "../../lib/customerBookShares.js";
 import { customerHasMatchingSalesman } from "../../lib/salesmanIdentityMatch.js";
+import { isSalesTeamRole } from "../../lib/salesScopeAccess.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -35,11 +36,6 @@ function normalizeRole(value) {
 function isProductPromoterRole(role) {
   const normalized = normalizeRole(role);
   return normalized === "product-promoter" || normalized === "product_promoter";
-}
-
-function isSalesTeamRole(role) {
-  const normalized = normalizeRole(role);
-  return ["salesman", "manager", "admin", "report-user", "report_user", "invoice_maker", "invoice-maker", "product-promoter", "product_promoter"].includes(normalized);
 }
 
 function profileCodeCandidates(profile) {

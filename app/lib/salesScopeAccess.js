@@ -22,3 +22,21 @@ export function profileHasCompanyWideSalesScope({
   if (isInvoiceMakerRole(normalized)) return true;
   return isCollectionOnlyAccess({ role, salesmanCode, collectionOnlyMetadata });
 }
+
+const SALES_TEAM_ROLES = new Set([
+  "salesman",
+  "manager",
+  "admin",
+  "report-user",
+  "invoice-maker",
+  "product-promoter",
+]);
+
+/**
+ * Profiles included in sales-team scope lookups (sales-scope, visible customers,
+ * customer-history, customer-meta). Keeps `product-promoter` in sync so field
+ * bosses and promoters keep access to promoter-assigned customers.
+ */
+export function isSalesTeamRole(role) {
+  return SALES_TEAM_ROLES.has(normalizeAccessRole(role));
+}

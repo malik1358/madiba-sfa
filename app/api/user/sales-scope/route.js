@@ -17,7 +17,7 @@ import {
 import { loadShareRowsForScope } from "../../../lib/customerBookShares.js";
 import { loadSharedCustomerCodesForViewer } from "../../../lib/customerShares.js";
 import { pricingRegionsFromMetadata } from "../../../lib/regionalPricing.js";
-import { profileHasCompanyWideSalesScope } from "../../../lib/salesScopeAccess.js";
+import { isSalesTeamRole, profileHasCompanyWideSalesScope } from "../../../lib/salesScopeAccess.js";
 import { withSalesScopeResolveCache } from "../../../lib/salesScopeResolveCache.js";
 
 export const runtime = "nodejs";
@@ -37,11 +37,6 @@ function normalizeRole(value) {
 function isProductPromoterRole(role) {
   const normalized = normalizeRole(role);
   return normalized === "product-promoter" || normalized === "product_promoter";
-}
-
-function isSalesTeamRole(role) {
-  const normalized = normalizeRole(role);
-  return ["salesman", "manager", "admin", "report-user", "report_user", "invoice_maker", "invoice-maker", "product-promoter", "product_promoter"].includes(normalized);
 }
 
 function profileCodeCandidates(profile) {

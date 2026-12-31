@@ -52,6 +52,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 121, ar: 148 },
   },
   {
+    id: "customer-audit",
+    version: 1,
+    moduleKeys: ["customerAudit"],
+    title: { en: "Check a customer before you sell", ar: "مراجعة العميل قبل البيع" },
+    description: {
+      en: "Open My Customers, find the customer, check unpaid bills and days to pay, then use Quick Order.",
+      ar: "افتح عملائي، ابحث عن العميل، راجع الفواتير غير المدفوعة وأيام السداد، ثم استخدم الطلب السريع.",
+    },
+    seconds: { en: 75, ar: 108 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

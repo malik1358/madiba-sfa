@@ -74,6 +74,17 @@ export const TRAINING_VIDEOS = [
     seconds: { en: 53, ar: 79 },
   },
   {
+    id: "visit-without-order",
+    version: 1,
+    moduleKeys: ["visitWithoutOrder"],
+    title: { en: "Record a visit without an order", ar: "تسجيل زيارة بدون طلب" },
+    description: {
+      en: "Open Visit Without Order, choose the outcome, set the next visit date, mark the items, save, and share on WhatsApp.",
+      ar: "افتح زيارة بدون طلب، اختر النتيجة، حدد تاريخ الزيارة القادمة، حدد حالة الأصناف، ثم احفظ وشارك على واتساب.",
+    },
+    seconds: { en: 62, ar: 88 },
+  },
+  {
     id: "payment-collection",
     version: 1,
     moduleKeys: ["paymentCollections"],

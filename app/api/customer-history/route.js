@@ -22,6 +22,7 @@ import {
   expandMutualGroupScopeIdentities,
   fuzzyMatchedProfileCodes,
   mergeMutualGroupProfiles,
+  salesmanScopeSearchIdentities,
 } from "../../lib/mutualSalesmanGroups.js";
 import {
   ensureCustomerVisibleToScope,
@@ -53,7 +54,7 @@ import {
   findReceiptsForCustomer,
   normalizeReceiptDataset,
 } from "../../lib/receiptRegister.js";
-import { profileHasCompanyWideSalesScope } from "../../lib/salesScopeAccess.js";
+import { isSalesTeamRole, profileHasCompanyWideSalesScope } from "../../lib/salesScopeAccess.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -113,13 +114,8 @@ function normalizeRole(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-function isSalesTeamRole(role) {
-  const normalized = normalizeRole(role);
-  return ["salesman", "manager", "admin", "report-user", "report_user", "invoice_maker", "invoice-maker"].includes(normalized);
-}
-
 function profileCodeCandidates(profile) {
-  return [normalizeCode(profile?.salesman_code), normalizeCode(profile?.salesman_name)].filter(Boolean);
+  return salesmanScopeSearchIdentities(profile);
 }
 
 function authCodeCandidates(authUser) {

@@ -97,9 +97,11 @@ async function loadCitySalesForItems(admin, { fromDate, toDate }, itemCodes = []
 }
 
 /** Older sales from every city, used only to judge whether an item had steady stock. */
-async function loadAvailabilitySales(admin, window, stockRows, saleRows, onlyCodes = null) {
+async function loadAvailabilitySales(admin, window, stockRows, saleRows, onlyCodes = null, masterUnits = null) {
   const imbalances = findInterCityStockImbalances(stockRows);
-  let candidates = interCitySecondPeakCandidateCodes(imbalances, buildPeakWeeklySalesByItemCity(saleRows));
+  let candidates = interCitySecondPeakCandidateCodes(imbalances, buildPeakWeeklySalesByItemCity(saleRows), {
+    masterUnits,
+  });
   if (onlyCodes) {
     const allowed = new Set(onlyCodes.map(normalizeInterCityItemCode));
     candidates = candidates.filter((code) => allowed.has(code));
@@ -223,7 +225,7 @@ export async function loadInterCityStockTransferReport(admin, { now = new Date()
     categoryByItemCodeFromSales(saleRows),
     categoryByItemCodeFromMaster(masterCategoryRows),
   );
-  const availabilitySaleRows = await loadAvailabilitySales(admin, window, stockRows, saleRows);
+  const availabilitySaleRows = await loadAvailabilitySales(admin, window, stockRows, saleRows, null, masterUnits);
   const report = buildInterCityStockTransferReport({
     stockRows,
     saleRows,
@@ -278,7 +280,7 @@ export async function probeInterCityStockItems(admin, {
     categoryByItemCodeFromSales(saleRows),
     categoryByItemCodeFromMaster(masterCategoryRows),
   );
-  const availabilitySaleRows = await loadAvailabilitySales(admin, window, stockRows, saleRows, wanted);
+  const availabilitySaleRows = await loadAvailabilitySales(admin, window, stockRows, saleRows, wanted, masterUnits);
   const report = buildInterCityStockTransferReport({
     stockRows,
     saleRows,
@@ -311,6 +313,7 @@ export async function probeInterCityStockItems(admin, {
       availabilitySaleRows,
       report: decoratedReport,
       categoryByCode,
+      masterUnits,
     }),
   };
 }

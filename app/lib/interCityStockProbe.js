@@ -1,9 +1,10 @@
 import {
   INTER_CITY_TRANSFER_COVER_DAYS,
+  INTER_CITY_TRANSFER_DEST_MIN_QTY,
   INTER_CITY_TRANSFER_DIRECTION_KEYS,
+  INTER_CITY_TRANSFER_SOURCE_MIN_QTY,
   INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
-  INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
-  applyRiyadhMinimumLeft,
+  applySourceMinimumLeft,
   buildPeakWeeklySalesByItemCity,
   buildSteadyStockAvailability,
   resolveInterCityDestinationPeak,
@@ -19,6 +20,7 @@ import {
   suggestTransferQty,
 } from "./interCityStockTransfer.js";
 import { roundEodQty } from "./eodStock.js";
+import { lookupMasterUnitConv, toMasterStockQty } from "./masterUnitQty.js";
 
 export function parseInterCityProbeCodes(value) {
   const raw = Array.isArray(value) ? value.join(",") : String(value || "");
@@ -60,6 +62,8 @@ function compactTransferRow(row) {
     blockedBySourceReserve: Boolean(row.blockedBySourceReserve),
     cappedBySourceReserve: Boolean(row.cappedBySourceReserve),
     usedUnsoldMinimum: Boolean(row.usedUnsoldMinimum),
+    usedDestinationMinimum: Boolean(row.usedDestinationMinimum),
+    cappedBySourceMinimum: Boolean(row.cappedBySourceMinimum),
     onReport: isReportableInterCityTransferRow(row),
   };
 }
@@ -75,10 +79,18 @@ function explainMissing({
   if (!stockRow) return "not_in_eod_stock";
   if (excluded) return "excluded_item";
   if (stockQtyZero(riyadhQty) && stockQtyZero(dammamQty)) return "no_stock_either_city";
-  if (!stockQtyZero(riyadhQty) && !stockQtyZero(dammamQty)) return "both_cities_have_stock";
   if (stockQtyZero(riyadhQty) && !stockQtyZero(dammamQty)) return "gap_is_dammam_to_riyadh";
   if (reportRow) return "on_report";
   if (suggestion?.blockedBySourceReserve) return "blocked_by_source_30day_reserve";
+  if (
+    Number(suggestion?.targetCoverQty || 0) > 0
+    && roundEodQty(dammamQty) >= roundEodQty(suggestion.targetCoverQty)
+  ) {
+    return "destination_already_covered";
+  }
+  if (roundEodQty(riyadhQty) <= INTER_CITY_TRANSFER_SOURCE_MIN_QTY) {
+    return "blocked_by_source_min_5";
+  }
   if (!(Number(suggestion?.suggestedQty) > 0)) return "suggested_qty_zero";
   if (
     suggestion?.daysCoverAfterAtSource != null
@@ -87,6 +99,18 @@ function explainMissing({
     return "source_cover_under_30_days";
   }
   return "filtered_from_report";
+}
+
+function convertProbePeak(qty, itemCode, stockRow, masterUnits) {
+  if (!stockRow?.qtyInMasterUnits || !masterUnits) return roundEodQty(qty);
+  const master = lookupMasterUnitConv(masterUnits, itemCode);
+  if (!master) return roundEodQty(qty);
+  return toMasterStockQty(qty, {
+    stockUnit: master.baseUom || "",
+    masterUom: master.masterUom,
+    baseUom: master.baseUom,
+    conv: master.conv,
+  }).qty;
 }
 
 function stockQtyZero(value) {
@@ -104,6 +128,7 @@ export function buildInterCityItemProbe({
   availabilitySaleRows = [],
   report = null,
   categoryByCode = null,
+  masterUnits = null,
 } = {}) {
   const wanted = parseInterCityProbeCodes(codes);
   if (!wanted.length) return [];
@@ -157,23 +182,36 @@ export function buildInterCityItemProbe({
     const peakDammam = peaks.get(`${itemCode}|dammam`) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
     const peakRiyadh = peaks.get(`${itemCode}|riyadh`) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
     const peakJeddah = peaks.get(`${itemCode}|jeddah`) || { peakWeeklyQty: 0, peakWeekKey: "", totalQty: 0 };
+    const dammamDestPeak = convertProbePeak(
+      resolveInterCityDestinationPeak(peakDammam, steadyStock.has(itemCode)).peakWeeklyQty,
+      itemCode,
+      stockRow,
+      masterUnits,
+    );
+    const jeddahDestPeak = convertProbePeak(
+      resolveInterCityDestinationPeak(peakJeddah, steadyStock.has(itemCode)).peakWeeklyQty,
+      itemCode,
+      stockRow,
+      masterUnits,
+    );
+    const riyadhSourcePeak = convertProbePeak(peakRiyadh.peakWeeklyQty, itemCode, stockRow, masterUnits);
     const riyadhToDammamSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: dammamQty,
-      peakWeeklyQty: resolveInterCityDestinationPeak(peakDammam, steadyStock.has(itemCode)).peakWeeklyQty,
-      sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
+      peakWeeklyQty: dammamDestPeak,
+      sourcePeakWeeklyQty: riyadhSourcePeak,
       coverDays: INTER_CITY_TRANSFER_COVER_DAYS,
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
-      unsoldMinQty: INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
+      unsoldMinQty: INTER_CITY_TRANSFER_DEST_MIN_QTY,
     });
     const riyadhToJeddahSuggestion = suggestTransferQty({
       sourceQty: riyadhQty,
       destinationQty: jeddahQty,
-      peakWeeklyQty: resolveInterCityDestinationPeak(peakJeddah, steadyStock.has(itemCode)).peakWeeklyQty,
-      sourcePeakWeeklyQty: peakRiyadh.peakWeeklyQty,
+      peakWeeklyQty: jeddahDestPeak,
+      sourcePeakWeeklyQty: riyadhSourcePeak,
       coverDays: interCityCoverDays("jeddah"),
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
-      unsoldMinQty: INTER_CITY_TRANSFER_UNSOLD_MIN_QTY,
+      unsoldMinQty: INTER_CITY_TRANSFER_DEST_MIN_QTY,
     });
 
     return {
@@ -265,7 +303,7 @@ function decorateAll(imbalanceRows = [], peakMap = new Map(), steadyStock = new 
       coverDays: interCityCoverDays(row.destinationCity),
       sourceReserveDays: INTER_CITY_TRANSFER_SOURCE_RESERVE_DAYS,
     });
-    return applyRiyadhMinimumLeft({
+    return applySourceMinimumLeft({
       ...row,
       peakWeeklyQty: suggestion.peakWeeklyQty,
       peakWeekKey: destPeak.peakWeekKey,

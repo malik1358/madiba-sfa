@@ -65,7 +65,7 @@ test("probe reports Omnia A4 suggested qty when Dammam is empty", () => {
   assert.equal(item.riyadhToJeddah.onEmailReport, false);
 });
 
-test("probe explains both-cities stock and reserve block", () => {
+test("probe explains covered destination, low-stock top-up, and reserve block", () => {
   const stockRows = [
     {
       itemCode: "A004555",
@@ -78,6 +78,12 @@ test("probe explains both-cities stock and reserve block", () => {
       itemName: "PAPERLINE A4 80 GSM",
       category: "Office supplies",
       cities: { riyadh: { qty: 40 }, dammam: { qty: 0 }, store: { qty: 0 } },
+    },
+    {
+      itemCode: "A003454",
+      itemName: "Madiba Pure Petrolium Jelly 100gm x 72 (Regular)",
+      category: "Personal Care",
+      cities: { riyadh: { qty: 392 }, dammam: { qty: 1 }, store: { qty: 0 } },
     },
   ];
   const saleRows = [
@@ -95,6 +101,13 @@ test("probe explains both-cities stock and reserve block", () => {
       transaction_date: "2026-12-03",
       voucher_type: "DAMMAM CASH SALES",
     },
+    {
+      item_code: "A003454",
+      quantity: 2,
+      sales_amount: 234,
+      transaction_date: "2026-12-10",
+      voucher_type: "DAMMAM W/S CREDIT",
+    },
   ];
   const report = buildInterCityStockTransferReport({
     stockRows,
@@ -102,14 +115,17 @@ test("probe explains both-cities stock and reserve block", () => {
     now: new Date("2026-12-15T08:00:00+03:00"),
   });
   const items = buildInterCityItemProbe({
-    codes: ["A004555", "A000057"],
+    codes: ["A004555", "A000057", "A003454"],
     stockRows,
     saleRows,
     report,
   });
-  assert.equal(items[0].riyadhToDammam.reason, "both_cities_have_stock");
+  assert.equal(items[0].riyadhToDammam.reason, "destination_already_covered");
   assert.equal(items[0].riyadhToDammam.onEmailReport, false);
   assert.equal(items[1].riyadhToDammam.reason, "blocked_by_source_30day_reserve");
   assert.equal(items[1].riyadhToDammam.onEmailReport, false);
   assert.equal(items[1].riyadhToDammam.suggestion.blockedBySourceReserve, true);
+  assert.equal(items[2].riyadhToDammam.reason, "on_report");
+  assert.equal(items[2].riyadhToDammam.onEmailReport, true);
+  assert.equal(items[2].riyadhToDammam.reportRow.suggestedQty, 4);
 });

@@ -128,7 +128,7 @@ export default function CustomerHeader({
         </div>
         <div className="auditSummaryCard">
           <span>Order block (Avg ≥ 120)</span>
-          <strong style={{ color: orderBlock?.blocked ? "#b42318" : "#0f766e" }}>
+          <strong style={{ color: orderBlock?.blocked ? "#b42318" : "var(--sfa-success)" }}>
             {orderBlock?.blocked ? "Blocked" : "Allowed"}
           </strong>
           {orderBlock?.isAdminUnblocked ? (

@@ -68,7 +68,7 @@ export default function AndroidApkUpdateBanner() {
         gap: 8,
         padding: "10px 12px",
         borderRadius: 10,
-        background: "#0f4c5c",
+        background: "var(--sfa-table-header)",
         color: "#fff",
         boxShadow: "0 4px 14px rgba(0,0,0,0.25)",
         fontSize: 14,
@@ -83,7 +83,7 @@ export default function AndroidApkUpdateBanner() {
           padding: "8px 12px",
           borderRadius: 8,
           background: "#fff",
-          color: "#0f4c5c",
+          color: "var(--sfa-table-header)",
           fontWeight: 700,
           textDecoration: "none",
         }}

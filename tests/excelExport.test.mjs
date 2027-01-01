@@ -61,11 +61,11 @@ test("report cell styles follow header / up / down / total classes", () => {
   );
   assert.equal(
     excelStyleForReportCell({ className: "moduleBiTotalCol" }, { role: "footer", columnIndex: 2 }).fill.fgColor.rgb,
-    "0F4C5C",
+    "142016",
   );
 });
 
-test("styled AOA from HTML keeps teal headers and skips filter rows", () => {
+test("styled AOA from HTML keeps Palm Gold headers and skips filter rows", () => {
   const header = {
     dataset: { columnFilterLabel: "Customer" },
     className: "",
@@ -107,15 +107,15 @@ test("styled AOA from HTML keeps teal headers and skips filter rows", () => {
   const aoa = styledAoaFromHtmlTable(table);
   assert.equal(aoa.length, 2);
   assert.equal(aoa[0][0].v, "Customer");
-  assert.equal(aoa[0][0].s.fill.fgColor.rgb, "0F4C5C");
+  assert.equal(aoa[0][0].s.fill.fgColor.rgb, "142016");
   assert.equal(aoa[0][0].s.font.color.rgb, "FFFFFF");
   assert.equal(aoa[1][1].v, "1,200");
   assert.equal(aoa[1][1].s.fill.fgColor.rgb, "DCFCE7");
 });
 
-test("object-row exports still get a teal header row", () => {
+test("object-row exports still get a Palm Gold header row", () => {
   const aoa = styledAoaFromObjectRows([{ Customer: "A", Sales: 10 }]);
-  assert.equal(aoa[0][0].s.fill.fgColor.rgb, "0F4C5C");
+  assert.equal(aoa[0][0].s.fill.fgColor.rgb, "142016");
   assert.equal(aoa[1][0], "A");
 });
 

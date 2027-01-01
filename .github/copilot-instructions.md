@@ -51,5 +51,5 @@ After any important change to business logic, database structure, reports, authe
 - Business dates and workdays use `Asia/Riyadh` (`app/lib/workdayActivity.js`).
 - Customer visibility uses hierarchy, mutual groups, book shares, historical sales, and outstanding ownership — not a single salesman-code filter.
 - Settlement Paid/Open follow cash FIFO in `app/lib/paymentBehavior.js`. Do not force them to the outstanding upload. Tally Open is separate.
-- Tabular reports stay colorful (`moduleTable`, `moduleBiTable`, up/down/current month cells, Total column/footer). Header teal `#0f4c5c` on white text.
+- Tabular reports stay colorful (`moduleTable`, `moduleBiTable`, up/down/current month cells, Total column/footer). Header uses the active palette table header (`var(--sfa-table-header)`, Palm Gold `#142016`) on white text.
 - Do not change application functionality in a documentation-only task.

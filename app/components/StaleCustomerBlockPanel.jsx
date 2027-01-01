@@ -102,7 +102,7 @@ export default function StaleCustomerBlockPanel({
                 }}
               >
                 <div style={{ minWidth: "180px", flex: "1 1 200px" }}>
-                  <div style={{ fontWeight: 700, fontSize: "13px", color: "#0f4c5c" }}>
+                  <div style={{ fontWeight: 700, fontSize: "13px", color: "var(--sfa-table-header)" }}>
                     {code ? `${code} — ` : ""}{name}
                   </div>
                   <div style={{ fontSize: "12px", color: "#475569", marginTop: "2px" }}>
@@ -120,7 +120,7 @@ export default function StaleCustomerBlockPanel({
                       style={{
                         padding: "5px 10px",
                         borderRadius: "6px",
-                        background: "#0f4c5c",
+                        background: "var(--sfa-table-header)",
                         color: "#ffffff",
                         textDecoration: "none",
                         fontSize: "12px",
@@ -135,8 +135,8 @@ export default function StaleCustomerBlockPanel({
                         padding: "5px 10px",
                         borderRadius: "6px",
                         background: "#f0fdfa",
-                        border: "1px solid #0f766e",
-                        color: "#0f4c5c",
+                        border: "1px solid var(--sfa-brand)",
+                        color: "var(--sfa-table-header)",
                         textDecoration: "none",
                         fontSize: "12px",
                         fontWeight: 700,

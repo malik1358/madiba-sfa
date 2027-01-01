@@ -2719,7 +2719,7 @@ export default function NewOrderPage() {
                       {creditApproval.remark}
                       {orderBlockedMessage ? ` · ${orderBlockedMessage}` : ""}
                       {canSaveQuotation ? (
-                        <div style={{ color: "#0f766e", marginTop: "4px" }}>
+                        <div style={{ color: "var(--sfa-success)", marginTop: "4px" }}>
                           {canSaveLateCashQuotation({ lateCashStatus: lateCashOrderBlock, paymentType })
                             ? lateCashQuotationHint(language)
                             : (language === "ar"

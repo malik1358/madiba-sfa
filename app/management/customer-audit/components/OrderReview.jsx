@@ -65,7 +65,7 @@ export default function OrderReview({
               </div>
               <div className="auditOrderReviewRate">
                 <span>Rate</span>
-                <strong style={{ color: priceList[String(item.item_code).trim().toUpperCase()] ? '#0f766e' : 'red' }}>
+                <strong style={{ color: priceList[String(item.item_code).trim().toUpperCase()] ? 'var(--sfa-success)' : 'red' }}>
                   {priceList[String(item.item_code).trim().toUpperCase()] ? Number(priceList[String(item.item_code).trim().toUpperCase()]).toLocaleString('en-US', { maximumFractionDigits: 0 }) : 'PRICE NOT FOUND'}
                 </strong>
               </div>

@@ -143,13 +143,13 @@ function solidFill(rgb, fontRgb = "062F3A", bold = false) {
 
 /** Report palette used when computed styles are unavailable (Node tests / plain objects). */
 export const REPORT_EXCEL_STYLE = {
-  header: solidFill("0F4C5C", "FFFFFF", true),
-  zebra: solidFill("F3FBFB", "062F3A", false),
+  header: solidFill("142016", "FFFFFF", true),
+  zebra: solidFill("F7F3E6", "142016", false),
   up: solidFill("DCFCE7", "166534", true),
   down: solidFill("FEE2E2", "B91C1C", true),
-  current: solidFill("DBEAFE", "1D4ED8", false),
-  total: solidFill("0F4C5C", "FFFFFF", true),
-  totalMuted: solidFill("ECFEFF", "0F4C5C", true),
+  current: solidFill("FFF1CC", "8A4B08", false),
+  total: solidFill("142016", "FFFFFF", true),
+  totalMuted: solidFill("FFF1CC", "142016", true),
 };
 
 function styleFromClassNames(className, { role = "body", columnIndex = 0, bodyRowIndex = 0 } = {}) {

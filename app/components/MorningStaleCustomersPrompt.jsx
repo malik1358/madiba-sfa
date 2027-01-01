@@ -149,7 +149,7 @@ export default function MorningStaleCustomersPrompt() {
                       }}
                     >
                       <div style={{ minWidth: "180px", flex: "1 1 220px" }}>
-                        <div style={{ fontWeight: 800, fontSize: "13px", color: "#0f4c5c" }}>
+                        <div style={{ fontWeight: 800, fontSize: "13px", color: "var(--sfa-table-header)" }}>
                           {code ? `${code} — ` : ""}{name}
                         </div>
                         <div style={{ fontSize: "12px", color: "#475569", marginTop: "2px" }}>
@@ -168,7 +168,7 @@ export default function MorningStaleCustomersPrompt() {
                             style={{
                               padding: "6px 10px",
                               borderRadius: "7px",
-                              background: "#0f4c5c",
+                              background: "var(--sfa-table-header)",
                               color: "#ffffff",
                               textDecoration: "none",
                               fontSize: "12px",
@@ -184,8 +184,8 @@ export default function MorningStaleCustomersPrompt() {
                               padding: "6px 10px",
                               borderRadius: "7px",
                               background: "#ffffff",
-                              border: "1px solid #0f766e",
-                              color: "#0f4c5c",
+                              border: "1px solid var(--sfa-brand)",
+                              color: "var(--sfa-table-header)",
                               textDecoration: "none",
                               fontSize: "12px",
                               fontWeight: 700,
@@ -222,7 +222,7 @@ export default function MorningStaleCustomersPrompt() {
                   borderRadius: "8px",
                   border: "1px solid #cbd5e1",
                   background: "#ffffff",
-                  color: "#0f4c5c",
+                  color: "var(--sfa-table-header)",
                   fontWeight: 700,
                   fontSize: "13px",
                   cursor: staleOrderBlockLoading ? "wait" : "pointer",
@@ -239,7 +239,7 @@ export default function MorningStaleCustomersPrompt() {
                   padding: "8px 18px",
                   borderRadius: "8px",
                   border: "none",
-                  background: "#0f4c5c",
+                  background: "var(--sfa-table-header)",
                   color: "#ffffff",
                   fontWeight: 700,
                   fontSize: "13px",

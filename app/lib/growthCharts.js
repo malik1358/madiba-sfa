@@ -7,7 +7,7 @@ import {
 import { getKsaDateString } from "./workdayActivity.js";
 
 export const GROWTH_CHART_PALETTE = [
-  "#0f4c5c",
+  "#142016",
   "#0ea5a4",
   "#2563eb",
   "#7c3aed",

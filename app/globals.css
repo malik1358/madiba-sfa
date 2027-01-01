@@ -1,12 +1,36 @@
 /* ==========================================================
    THEME TOKENS
-   Default palette is the current teal scheme.
+   Default palette is Option F Palm Gold.
    Switch ACTIVE_PALETTE in app/lib/themePalettes.js, or set
-   html[data-palette] to desert-ink | oasis-green | riyadh-slate |
+   html[data-palette] to current | desert-ink | oasis-green | riyadh-slate |
    saffron-indigo | red-sea | palm-gold | copper-dusk.
    ========================================================== */
 
 :root,
+html[data-palette="palm-gold"] {
+  --sfa-bg: #f7f3e6;
+  --sfa-bg-accent: #ece4cc;
+  --sfa-surface: #fffdf6;
+  --sfa-text: #142016;
+  --sfa-text-strong: #0c140e;
+  --sfa-muted: #5c5644;
+  --sfa-border: #ddd4b8;
+  --sfa-brand: #854d0e;
+  --sfa-brand-strong: #6b3d0b;
+  --sfa-shell: #142016;
+  --sfa-table-header: #142016;
+  --sfa-table-header-text: #ffffff;
+  --sfa-success: #166534;
+  --sfa-success-bg: #e7f6ec;
+  --sfa-warning: #8a4b08;
+  --sfa-warning-bg: #fff1cc;
+  --sfa-danger: #9f1239;
+  --sfa-danger-bg: #fde8ee;
+  --sfa-focus: #854d0e;
+  --sfa-motion-fast: 180ms;
+  --sfa-motion-handoff: 240ms;
+}
+
 html[data-palette="current"] {
   --sfa-bg: #f3f7f8;
   --sfa-bg-accent: #eaf2f4;
@@ -27,8 +51,6 @@ html[data-palette="current"] {
   --sfa-danger: #9b1c1c;
   --sfa-danger-bg: #fff1f1;
   --sfa-focus: #0f6172;
-  --sfa-motion-fast: 180ms;
-  --sfa-motion-handoff: 240ms;
 }
 
 html[data-palette="desert-ink"] {
@@ -139,28 +161,6 @@ html[data-palette="red-sea"] {
   --sfa-danger: #9f1239;
   --sfa-danger-bg: #fde8ee;
   --sfa-focus: #9f1239;
-}
-
-html[data-palette="palm-gold"] {
-  --sfa-bg: #f7f3e6;
-  --sfa-bg-accent: #ece4cc;
-  --sfa-surface: #fffdf6;
-  --sfa-text: #142016;
-  --sfa-text-strong: #0c140e;
-  --sfa-muted: #5c5644;
-  --sfa-border: #ddd4b8;
-  --sfa-brand: #854d0e;
-  --sfa-brand-strong: #6b3d0b;
-  --sfa-shell: #142016;
-  --sfa-table-header: #142016;
-  --sfa-table-header-text: #ffffff;
-  --sfa-success: #166534;
-  --sfa-success-bg: #e7f6ec;
-  --sfa-warning: #8a4b08;
-  --sfa-warning-bg: #fff1cc;
-  --sfa-danger: #9f1239;
-  --sfa-danger-bg: #fde8ee;
-  --sfa-focus: #854d0e;
 }
 
 html[data-palette="copper-dusk"] {
@@ -292,7 +292,7 @@ body {
   gap: 18px;
   padding: 7px 112px 7px 16px;
   background: var(--sfa-shell);
-  border-bottom: 1px solid #082a32;
+  border-bottom: 1px solid var(--sfa-text-strong);
   color: var(--sfa-surface);
   font-size: 12px;
   letter-spacing: 0;
@@ -390,9 +390,9 @@ body {
   flex-wrap: wrap;
   gap: 8px 18px;
   padding: 5px 112px 5px 16px;
-  background: #0d4f5c;
-  border-bottom: 1px solid #082a32;
-  color: #e8f4f6;
+  background: var(--sfa-shell);
+  border-bottom: 1px solid var(--sfa-text-strong);
+  color: var(--sfa-bg-accent);
   font-size: 12px;
   letter-spacing: 0;
 }
@@ -883,7 +883,7 @@ select {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: linear-gradient(135deg, var(--sfa-brand-strong) 0%, #0b6d7d 100%);
+  background: linear-gradient(135deg, var(--sfa-brand-strong) 0%, var(--sfa-shell) 100%);
 }
 
 .loginCard {
@@ -1240,7 +1240,7 @@ select {
    ========================================================== */
 
 .auditMonthRow th {
-  background: #edf3f5;
+  background: var(--sfa-bg-accent);
 
   color: #31545e;
 
@@ -1262,7 +1262,7 @@ select {
    ========================================================== */
 
 .auditPerformanceMatrix tbody th {
-  background: #f7fafb;
+  background: var(--sfa-bg);
 
   color: #123f4b;
 
@@ -1435,7 +1435,7 @@ select {
 .auditMatrixTotal {
   min-width: 88px;
 
-  background: #edf3f5 !important;
+  background: var(--sfa-bg-accent) !important;
 
   color: var(--sfa-text-strong) !important;
 
@@ -1898,7 +1898,7 @@ button {
 
   padding: 8px 10px;
 
-  background: #e9f3f5;
+  background: var(--sfa-bg-accent);
   color: #07566a;
 
   border-radius: 9px;
@@ -1927,7 +1927,7 @@ button {
 }
 
 .auditCustomerBody span {
-  color: #0b6072;
+  color: var(--sfa-brand);
 
   font-size: 11px;
   font-weight: 700;
@@ -2072,7 +2072,7 @@ button {
 }
 
 .auditQuickOrderTable thead {
-  background: #eef5f6;
+  background: var(--sfa-bg-accent);
 }
 
 .auditQuickOrderTable th {
@@ -2134,7 +2134,7 @@ button {
 }
 
 .auditQuickBadgeNew {
-  background: #e6f0f2;
+  background: var(--sfa-bg-accent);
   color: #42656e;
 }
 
@@ -2719,7 +2719,7 @@ table.auditMatrix .auditYearHeader {
 
 table.auditMatrix .auditMonthRow th {
   top: calc(var(--sticky-table-top) + 36px);
-  background: #eaf1f3 !important;
+  background: var(--sfa-bg-accent) !important;
   color: #254e59 !important;
   text-align: center !important;
   font-size: 11px !important;
@@ -2766,7 +2766,7 @@ table.auditMatrix .auditCategoryMetricHeader {
 }
 
 .auditCategoryMatrixV3 .auditMergedCategory {
-  background: #eef5f6 !important;
+  background: var(--sfa-bg-accent) !important;
   color: var(--sfa-text-strong) !important;
   font-weight: 800 !important;
   text-align: left !important;
@@ -2804,7 +2804,7 @@ table.auditMatrix .auditTotalHeader {
 }
 
 table.auditMatrix .auditMatrixTotal {
-  background: #eaf1f3 !important;
+  background: var(--sfa-bg-accent) !important;
   color: var(--sfa-text-strong) !important;
   font-weight: 800 !important;
   min-width: 90px !important;
@@ -2827,7 +2827,7 @@ table.auditMatrix td.auditTrendDown {
 }
 
 table.auditMatrix td.auditTrendSame {
-  color: #536b72 !important;
+  color: var(--sfa-muted) !important;
 }
 
 /* ================= STICKY CATEGORY + METRIC (body rows only) ================= */
@@ -2979,7 +2979,7 @@ table.auditMatrix td.auditTrendSame {
   justify-content: center;
   width: 15px;
   flex: 0 0 15px;
-  color: #0c6879;
+  color: var(--sfa-brand);
   font-size: 9px;
 }
 
@@ -3013,7 +3013,7 @@ table.auditMatrix td.auditTrendSame {
 
 .auditDrillItemCode {
   margin-bottom: 3px;
-  color: #0b6678;
+  color: var(--sfa-brand);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -3030,7 +3030,7 @@ table.auditMatrix td.auditTrendSame {
   display: inline-block;
   margin-top: 5px;
   padding: 2px 6px;
-  background: #e6f0f2;
+  background: var(--sfa-bg-accent);
   color: #42656e;
   border-radius: 999px;
   font-size: 8px;
@@ -3042,8 +3042,8 @@ table.auditMatrix td.auditTrendSame {
 
 .auditItemMetric {
   min-width: 82px !important;
-  background: #f7fafb !important;
-  color: #526b72 !important;
+  background: var(--sfa-bg) !important;
+  color: var(--sfa-muted) !important;
   text-align: left !important;
   font-size: 10px !important;
   font-weight: 700 !important;
@@ -3087,7 +3087,7 @@ table.auditMatrix td.auditTrendSame {
 
 .auditOrderQtyCell {
   min-width: 130px !important;
-  background: #f8fbfb !important;
+  background: var(--sfa-bg) !important;
   text-align: center !important;
   vertical-align: middle !important;
 }
@@ -3254,7 +3254,7 @@ table.auditMatrix td.auditTrendSame {
 }
 
 .auditSaveDraftButton:hover {
-  background: #edf5f6;
+  background: var(--sfa-bg-accent);
 }
 
 .auditViewOrderButton {
@@ -3408,7 +3408,7 @@ table.auditMatrix td.auditTrendSame {
 }
 
 .auditOrderReviewItem span {
-  color: #0b687a;
+  color: var(--sfa-brand);
   font-size: 9px;
   font-weight: 800;
 }
@@ -3439,7 +3439,7 @@ table.auditMatrix td.auditTrendSame {
 }
 
 .auditOrderReviewRate strong {
-  color: #536b72;
+  color: var(--sfa-muted);
   font-size: 12px;
 }
 
@@ -3554,7 +3554,7 @@ table.auditMatrix td.auditTrendSame {
   grid-template-columns: 1fr 1fr;
   gap: 9px;
   padding: 12px;
-  background: #eef3f4;
+  background: var(--sfa-bg-accent);
 }
 
 .auditOrderReviewActions button {
@@ -3796,7 +3796,7 @@ table.auditMatrix td.auditTrendSame {
   position: sticky;
   top: var(--sticky-table-top);
   z-index: 6;
-  background: #eaf1f3;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-text-strong);
 
   font-weight: 800;
@@ -3925,7 +3925,7 @@ table.auditMatrix td.auditTrendSame {
 }
 
 .auditTransactionToggle:hover {
-  background: #edf4f6;
+  background: var(--sfa-bg-accent);
 }
 
 .auditTransactionCount {
@@ -4236,15 +4236,15 @@ table.auditMatrix td.auditTrendSame {
 
 .moduleHint,
 .moduleLoading {
-  background: #f7fafb;
-  color: #5e747b;
-  border: 1px solid #dde8eb;
+  background: var(--sfa-bg);
+  color: var(--sfa-muted);
+  border: 1px solid var(--sfa-border);
 }
 
 .moduleDaySummary {
   margin-bottom: 16px;
   padding: 14px 16px;
-  background: #eef6fa;
+  background: var(--sfa-bg-accent);
   border: 1px solid #b8d4e0;
   border-radius: 12px;
   color: var(--sfa-text-strong);
@@ -4446,7 +4446,7 @@ table.auditMatrix td.auditTrendSame {
   font-weight: 700;
 }
 
-.orderInvoiceBoardCard--invoiced { border-top: 3px solid #0f766e; }
+.orderInvoiceBoardCard--invoiced { border-top: 3px solid var(--sfa-success); }
 .orderInvoiceBoardCard--pending { border-top: 3px solid #b45309; }
 .orderInvoiceBoardCard--late { border-top: 3px solid #be185d; }
 .orderInvoiceBoardCard--approval { border-top: 3px solid #7c3aed; }
@@ -4493,7 +4493,7 @@ table.auditMatrix td.auditTrendSame {
   right: 0;
   max-height: 260px;
   overflow-y: auto;
-  border: 1px solid #b8cdd2;
+  border: 1px solid var(--sfa-border);
   border-radius: 6px;
   background: var(--sfa-surface);
   box-shadow: 0 8px 18px rgba(6, 47, 58, 0.16);
@@ -4507,7 +4507,7 @@ table.auditMatrix td.auditTrendSame {
   gap: 12px;
   padding: 9px 10px;
   border: 0;
-  border-bottom: 1px solid #e2ecee;
+  border-bottom: 1px solid var(--sfa-border);
   background: var(--sfa-surface);
   color: var(--sfa-text-strong);
   text-align: left;
@@ -4520,12 +4520,12 @@ table.auditMatrix td.auditTrendSame {
 
 .moduleCustomerSuggestions button:hover,
 .moduleCustomerSuggestions button:focus-visible {
-  background: #edf6f7;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleCustomerSuggestions span {
   flex: 0 0 auto;
-  color: #607b82;
+  color: var(--sfa-muted);
   font-size: 12px;
 }
 
@@ -4546,7 +4546,7 @@ table.auditMatrix td.auditTrendSame {
   gap: 4px 12px;
   align-items: center;
   padding: 12px;
-  border: 1px solid #b8cdd2;
+  border: 1px solid var(--sfa-border);
   border-radius: 8px;
   background: var(--sfa-surface);
   color: var(--sfa-text-strong);
@@ -4556,8 +4556,8 @@ table.auditMatrix td.auditTrendSame {
 
 .moduleNearestCustomersCard:hover,
 .moduleNearestCustomersCard:focus-visible {
-  background: #edf6f7;
-  border-color: #7aa9b3;
+  background: var(--sfa-bg-accent);
+  border-color: var(--sfa-brand);
 }
 
 .moduleNearestCustomersCardHasActions {
@@ -4567,19 +4567,19 @@ table.auditMatrix td.auditTrendSame {
 .moduleNearestCustomersCardHasActions:hover,
 .moduleNearestCustomersCardHasActions:focus-visible {
   background: var(--sfa-surface);
-  border-color: #b8cdd2;
+  border-color: var(--sfa-border);
 }
 
 .moduleNearestCustomersDistance,
 .moduleNearestCustomersCard > span:first-of-type {
-  color: #1d6573;
+  color: var(--sfa-brand);
   font-size: 13px;
   font-weight: 600;
 }
 
 .moduleNearestCustomersAction {
   grid-column: 1 / -1;
-  color: #607b82;
+  color: var(--sfa-muted);
   font-size: 12px;
 }
 
@@ -4611,7 +4611,7 @@ table.auditMatrix td.auditTrendSame {
 .moduleNearestCustomersActionLink:hover,
 .moduleNearestCustomersActionLink:focus-visible {
   background: #dcecee;
-  border-color: #7aa9b3;
+  border-color: var(--sfa-brand);
 }
 
 .dashboardNearestCustomers {
@@ -4798,7 +4798,7 @@ table.auditMatrix td.auditTrendSame {
   padding: 4px 8px;
   border: 1px solid #b7d0d6;
   border-radius: 999px;
-  background: #eef7f8;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-brand);
   font-size: 11px;
   font-weight: 700;
@@ -4861,7 +4861,7 @@ th:has(.moduleTableColumnFilterInput) {
   font-weight: 800;
   letter-spacing: 0;
   text-transform: none;
-  color: #ecfeff;
+  color: var(--sfa-bg-accent);
   background: var(--sfa-shell);
   border-radius: 4px;
   padding: 4px 6px;
@@ -4911,7 +4911,7 @@ th:has(.moduleTableColumnFilterInput) {
 
 .moduleExcelColumnFilterButton.isActive {
   border-color: var(--sfa-brand);
-  background-color: #e8f4f6;
+  background-color: var(--sfa-bg-accent);
 }
 
 .moduleExcelColumnFilterPanel {
@@ -5011,7 +5011,7 @@ th:has(.moduleTableColumnFilterInput) {
   flex: 0 0 auto;
   border: 1px solid #b9cfd4;
   border-radius: 6px;
-  background: #edf5f7;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-table-header);
   font-size: 11px;
   font-weight: 700;
@@ -5056,7 +5056,7 @@ th:has(.moduleTableColumnFilterInput) {
 
 .moduleMultiPickButton.isActive {
   border-color: var(--sfa-brand);
-  background-color: #e8f4f6;
+  background-color: var(--sfa-bg-accent);
   font-weight: 700;
 }
 
@@ -5098,7 +5098,7 @@ th:has(.moduleTableColumnFilterInput) {
 .moduleTableColumnFilterRow th {
   padding-top: 4px;
   padding-bottom: 8px;
-  background: #f4fafb;
+  background: var(--sfa-bg);
   font-weight: 600;
   text-transform: none;
   vertical-align: top;
@@ -5171,11 +5171,11 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 }
 
 .moduleTable tbody tr:nth-child(even) td {
-  background: #f3fbfb;
+  background: var(--sfa-bg);
 }
 
 .moduleTable tbody tr:hover td {
-  background: #e5f4f4;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleTable .moduleBiMonthCell--up,
@@ -5240,7 +5240,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 }
 
 .moduleTable thead tr.moduleTableColumnFilterRow th {
-  background: #f4fafb;
+  background: var(--sfa-bg);
   font-weight: 600;
   text-transform: none;
   vertical-align: top;
@@ -5430,12 +5430,12 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 }
 
 .moduleKpiTargetsTable .moduleKpiTeamRow td {
-  background: #eef6f4;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleKpiTargetsTable .moduleKpiTeamRow .moduleKpiSalesmanCell,
 .moduleKpiTargetsTable .moduleKpiTeamRow .moduleKpiBossCell {
-  background: #eef6f4;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleKpiTargetsTable .moduleKpiTotalsRow td {
@@ -5772,7 +5772,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
 .moduleOrderTotalsExcl,
 .moduleOrderTotalsIncl {
-  background: #e8f4f2;
+  background: var(--sfa-bg-accent);
   border-color: #b9d8d3;
 }
 
@@ -5940,9 +5940,9 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
 .moduleCategoryBlock {
   padding: 12px;
-  border: 1px solid #d5e3e8;
+  border: 1px solid var(--sfa-border);
   border-radius: 12px;
-  background: linear-gradient(180deg, #f4fafb 0%, var(--sfa-surface) 48%);
+  background: linear-gradient(180deg, var(--sfa-bg) 0%, var(--sfa-surface) 48%);
 }
 
 .moduleCategoryHeader {
@@ -6074,7 +6074,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 }
 
 .moduleCollectorSectionRow td {
-  background: #eef6f8;
+  background: var(--sfa-bg-accent);
   border-top: 2px solid var(--sfa-brand-strong);
   padding: 12px 10px;
 }
@@ -6188,7 +6188,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
   padding: 0;
   border: 0;
   background: none;
-  color: #0d4f6c;
+  color: var(--sfa-brand);
   font: inherit;
   text-align: inherit;
   cursor: pointer;
@@ -6322,7 +6322,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
   margin: 0 0 14px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #eef6f4;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-table-header);
   font-size: 13px;
   font-weight: 700;
@@ -6496,7 +6496,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
     gap: 12px;
     padding: 7px 12px;
     border: 0;
-    border-bottom: 1px solid #eef4f5;
+    border-bottom: 1px solid var(--sfa-bg-accent);
     position: static;
     left: auto;
     box-shadow: none;
@@ -6672,7 +6672,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
     gap: 12px;
     padding: 7px 12px;
     border: 0;
-    border-bottom: 1px solid #eef4f5;
+    border-bottom: 1px solid var(--sfa-bg-accent);
     font-size: 13px;
     text-align: right;
   }
@@ -6828,7 +6828,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
     gap: 12px;
     padding: 7px 12px;
     border: 0;
-    border-bottom: 1px solid #eef4f5;
+    border-bottom: 1px solid var(--sfa-bg-accent);
     font-size: 13px;
     text-align: right;
   }
@@ -6900,7 +6900,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
     gap: 12px;
     padding: 7px 12px;
     border: 0;
-    border-bottom: 1px solid #eef4f5;
+    border-bottom: 1px solid var(--sfa-bg-accent);
     font-size: 13px;
     text-align: right;
   }
@@ -7424,7 +7424,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
   background: var(--sfa-surface);
 
-  color: #526b73;
+  color: var(--sfa-muted);
 
   font-size: 10px;
 }
@@ -7527,8 +7527,8 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 .spinner {
   width: 22px;
   height: 22px;
-  border: 2px solid #c8d8dc;
-  border-top-color: #0b6071;
+  border: 2px solid var(--sfa-border);
+  border-top-color: var(--sfa-brand);
   border-radius: 999px;
   animation: spin 0.8s linear infinite;
 }
@@ -7955,7 +7955,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
 .stockTakeItemBox {
   padding: 12px 14px;
-  background: #eef6f7;
+  background: var(--sfa-bg-accent);
   border: 1px solid #c5d6db;
   border-radius: 12px;
 }
@@ -7968,7 +7968,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
 .stockTakeConverted {
   padding: 12px 14px;
-  background: #eef6f7;
+  background: var(--sfa-bg-accent);
   border: 1px solid #c5d6db;
   border-radius: 12px;
 }
@@ -8008,7 +8008,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
 .stockTakeReportExpandBtn:hover,
 .stockTakeReportExpandBtn:focus-visible {
-  background: #eef6f7;
+  background: var(--sfa-bg-accent);
   outline: 2px solid var(--sfa-brand);
   outline-offset: 1px;
 }
@@ -8065,7 +8065,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 .moduleBiTable tbody tr.expectedCollectionCustomerRow td.moduleBiTotalCol,
 .moduleBiTable tbody tr.expectedCollectionCustomerRow:nth-child(even) td.moduleBiTotalCol,
 .moduleBiTable tbody tr.expectedCollectionCustomerRow:hover td.moduleBiTotalCol {
-  background: #1a6b7a;
+  background: var(--sfa-table-header);
   color: var(--sfa-surface);
   font-weight: 600;
 }
@@ -8115,7 +8115,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 
 .stockTakeLineActionBtn:hover,
 .stockTakeLineActionBtn:focus-visible {
-  background: #eef6f7;
+  background: var(--sfa-bg-accent);
   outline: 2px solid var(--sfa-brand);
   outline-offset: 1px;
 }
@@ -8143,7 +8143,7 @@ th .moduleTableColumnFilterExcel .moduleExcelColumnFilterButton {
 }
 
 .stockTakeReportHistoryRow td {
-  background: #eef4f6;
+  background: var(--sfa-bg-accent);
   font-size: 12px;
 }
 
@@ -8496,11 +8496,11 @@ button.moduleBiDashKpi:focus-visible {
 }
 
 .moduleBiTable tbody tr:nth-child(even) td:first-child {
-  background: #f3fbfb;
+  background: var(--sfa-bg);
 }
 
 .moduleBiTable tbody tr:hover td:first-child {
-  background: #e5f4f4;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleBiTable tfoot td:first-child {
@@ -8518,7 +8518,7 @@ button.moduleBiDashKpi:focus-visible {
 
 .moduleBiTable th.moduleBiTotalCol,
 .moduleBiTable td.moduleBiTotalCol {
-  background: #ecfeff;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-table-header);
   font-weight: 800;
   position: sticky;
@@ -8542,7 +8542,7 @@ button.moduleBiDashKpi:focus-visible {
   bottom: 0;
   font-weight: 800;
   z-index: 4;
-  background: #ecfeff;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-table-header);
 }
 
@@ -8573,7 +8573,7 @@ button.moduleBiDashKpi:focus-visible {
 
 .moduleBiTable.monthlyAttendanceTable tfoot tr.moduleBiAverageRow td:first-child,
 .moduleBiTable.monthlyAttendanceTable tfoot tr.moduleBiAverageRow td.moduleBiTotalCol {
-  background: #1b6b7c;
+  background: var(--sfa-table-header);
   color: var(--sfa-surface);
 }
 
@@ -8666,7 +8666,7 @@ button.moduleBiDashKpi:focus-visible {
 }
 
 .moduleBiChartGridLine {
-  stroke: #d5e3e8;
+  stroke: var(--sfa-border);
   stroke-width: 1;
 }
 
@@ -8881,7 +8881,7 @@ button.moduleBiDashKpi:focus-visible {
 }
 
 .moduleVisitPlanTable tfoot td {
-  background: #ecfeff;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-table-header);
   font-weight: 800;
 }
@@ -8932,19 +8932,19 @@ button.moduleBiDashKpi:focus-visible {
 
 .moduleVisitPlanTable tbody tr:nth-child(even) td:nth-child(1),
 .moduleVisitPlanTable tbody tr:nth-child(even) td:nth-child(2) {
-  background: #f3fbfb;
+  background: var(--sfa-bg);
 }
 
 .moduleVisitPlanTable tbody tr:hover td:nth-child(1),
 .moduleVisitPlanTable tbody tr:hover td:nth-child(2) {
-  background: #e5f4f4;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleVisitPlanTable tfoot td:nth-child(1),
 .moduleVisitPlanTable tfoot td:nth-child(2) {
   position: sticky;
   z-index: 5;
-  background: #ecfeff;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleVisitPlanTable tfoot td:nth-child(1) {
@@ -8985,7 +8985,7 @@ button.moduleBiDashKpi:focus-visible {
   min-height: 28px;
   padding: 4px 10px;
   margin-bottom: 8px;
-  background: #e9f3f5;
+  background: var(--sfa-bg-accent);
   color: #07566a;
   border-radius: 8px;
   font-size: 12px;
@@ -9103,7 +9103,7 @@ button.moduleBiDashKpi:focus-visible {
 }
 
 .paymentSettleCustomerButton:hover {
-  background: #eaf3f5;
+  background: var(--sfa-bg-accent);
 }
 
 .paymentSettleDetailCell {
@@ -9252,7 +9252,7 @@ body:has(.workdayTimesBar--punches) .paymentSettleTable.moduleStackedHeaderTable
 }
 
 .customerLedgerKind--invoice {
-  background: #e6f1f4;
+  background: var(--sfa-bg-accent);
   color: var(--sfa-table-header);
 }
 
@@ -9384,9 +9384,9 @@ tr.paymentSettleStatementLead td {
   gap: 8px;
   max-width: 100%;
   padding: 6px 8px 6px 10px;
-  border: 1px solid #c5d8dd;
+  border: 1px solid var(--sfa-border);
   border-radius: 999px;
-  background: #f3fbfb;
+  background: var(--sfa-bg);
   color: var(--sfa-text-strong);
 }
 
@@ -9437,7 +9437,7 @@ tr.paymentSettleStatementLead td {
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f3fbfb;
+  background: var(--sfa-bg);
   color: var(--sfa-text-strong);
   font-size: 13px;
   line-height: 1.4;
@@ -9490,7 +9490,7 @@ tr.paymentSettleStatementLead td {
 }
 
 .moduleQtyItemCategory {
-  color: #607b82;
+  color: var(--sfa-muted);
   font-size: 11px;
   font-weight: 600;
 }
@@ -9593,7 +9593,7 @@ tr.paymentSettleStatementLead td {
 }
 
 .moduleMultiSelectOption:hover {
-  background: #eef6f8;
+  background: var(--sfa-bg-accent);
 }
 
 .moduleMultiSelectOption--all {
@@ -9645,7 +9645,7 @@ tr.paymentSettleStatementLead td {
   min-height: min(70vh, 720px); display: flex; flex-direction: column;
 }
 .misSlide--cover {
-  background: linear-gradient(145deg, var(--sfa-text) 0%, var(--sfa-table-header) 55%, #163a4a 100%);
+  background: linear-gradient(145deg, var(--sfa-text) 0%, var(--sfa-table-header) 55%, var(--sfa-shell) 100%);
   color: var(--sfa-surface); border-color: var(--sfa-text);
 }
 .misSlide--cover .misEyebrow { color: #d4af37; }
@@ -9668,7 +9668,7 @@ tr.paymentSettleStatementLead td {
   margin: 0 0 12px;
   border: 1px solid #c5d6df;
   border-radius: 12px;
-  background: #eef5f8;
+  background: var(--sfa-bg-accent);
   overflow: hidden;
 }
 .misFilterDrawerToggle {
@@ -9718,7 +9718,7 @@ tr.paymentSettleStatementLead td {
 }
 .misFilterDrawerBody {
   padding: 0 12px 12px;
-  background: #f7fafb;
+  background: var(--sfa-bg);
   border-top: 1px solid var(--sfa-border);
 }
 .misFilterDrawerScope {
@@ -9895,12 +9895,12 @@ tr.paymentSettleStatementLead td {
 
 .misInventoryCoverTable tbody tr:nth-child(even) td.misInventoryStickyCol,
 .misInventoryCoverTable tbody tr:nth-child(even) td:first-child {
-  background: #f3fbfb;
+  background: var(--sfa-bg);
 }
 
 .misInventoryCoverTable tbody tr:hover td.misInventoryStickyCol,
 .misInventoryCoverTable tbody tr:hover td:first-child {
-  background: #e5f4f4;
+  background: var(--sfa-bg-accent);
 }
 
 .misInventoryCoverTable tfoot td.misInventoryStickyCol,
@@ -9926,7 +9926,7 @@ tr.paymentSettleStatementLead td {
   padding: 12px 14px;
   border: 1px solid var(--sfa-border);
   border-radius: 10px;
-  background: linear-gradient(180deg, #f7fbfb 0%, #eef6f6 100%);
+  background: linear-gradient(180deg, var(--sfa-bg) 0%, var(--sfa-bg-accent) 100%);
 }
 
 .customerMapSummary strong {
@@ -9950,7 +9950,7 @@ tr.paymentSettleStatementLead td {
   border: 1px solid #c5d6da;
   border-radius: 12px;
   overflow: hidden;
-  background: #e8f2f3;
+  background: var(--sfa-bg-accent);
   z-index: 0;
 }
 

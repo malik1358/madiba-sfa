@@ -53,7 +53,7 @@ const TEXT = {
 };
 
 const PAYMENT_SERIES = [
-  ["cash_sales_amount", "cash", "#0f766e"],
+  ["cash_sales_amount", "cash", "#166534"],
   ["credit_sales_amount", "credit", "#2563eb"],
 ];
 const ORIGIN_SERIES = [

@@ -34,7 +34,7 @@
 }
 
 .table tbody tr:nth-child(even) th {
-  background: #f3fbfb;
+  background: var(--sfa-bg);
 }
 
 .table tfoot th {

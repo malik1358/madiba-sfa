@@ -1,11 +1,11 @@
 /**
  * Theme palettes for MADIBA SFA.
  *
- * ACTIVE_PALETTE stays "current" until Malik picks an option.
- * Switch by changing ACTIVE_PALETTE to one of PALETTE_OPTIONS.
+ * ACTIVE_PALETTE is Option F Palm Gold, chosen by Malik.
+ * Switch by changing ACTIVE_PALETTE to "current" or one of PALETTE_OPTIONS.
  */
 
-export const ACTIVE_PALETTE = "current";
+export const ACTIVE_PALETTE = "palm-gold";
 
 export const PALETTE_TOKEN_KEYS = [
   "bg",
@@ -196,7 +196,7 @@ export const THEME_PALETTES = {
     id: "palm-gold",
     name: "Palm Gold",
     option: "F",
-    description: "Near-black palm green with gold actions for bright daylight.",
+    description: "Near-black palm green with gold actions for bright daylight. Live palette.",
     colors: {
       bg: "#f7f3e6",
       bgAccent: "#ece4cc",

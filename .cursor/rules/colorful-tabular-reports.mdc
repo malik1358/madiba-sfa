@@ -7,7 +7,7 @@ alwaysApply: true
 
 Whenever you add or change a tabular report (management tables, Business Intelligence, queues, Excel-style grids):
 
-- Color the header row (teal `#0f4c5c` on white text) and zebra the body rows.
+- Color the header row with the active palette table header (`var(--sfa-table-header)`, Palm Gold `#142016`) on white text and zebra the body rows.
 - Color value cells that compare to a previous period: green when up, red when down, a distinct tone for the current MTD/QTD/YTD period.
 - Add a Total column and/or Total footer wherever amounts can be cross-checked.
 - Always add Excel-style column filter options on every filterable column (`ExcelColumnFilter` / `BiExcelHead` + `useBiExcelFilters`, or `ExportableTable` column filters). Never ship a data table without column filters.

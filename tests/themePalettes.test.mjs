@@ -10,13 +10,15 @@ import {
   resolvePaletteId,
 } from "../app/lib/themePalettes.js";
 
-test("live palette stays on the current teal scheme", () => {
-  assert.equal(ACTIVE_PALETTE, "current");
-  assert.equal(resolvePaletteId("unknown"), "current");
+test("live palette is Option F Palm Gold", () => {
+  assert.equal(ACTIVE_PALETTE, "palm-gold");
+  assert.equal(resolvePaletteId("unknown"), "palm-gold");
+  assert.equal(THEME_PALETTES["palm-gold"].colors.tableHeader, "#142016");
+  assert.equal(THEME_PALETTES["palm-gold"].colors.brand, "#854d0e");
   assert.equal(THEME_PALETTES.current.colors.tableHeader, "#0f4c5c");
 });
 
-test("named palette options are available but inactive", () => {
+test("named palette options stay available", () => {
   assert.deepEqual(PALETTE_OPTIONS, [
     "desert-ink",
     "oasis-green",

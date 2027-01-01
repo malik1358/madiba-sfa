@@ -29,7 +29,7 @@
   font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #0f766e;
+  color: var(--sfa-brand);
   font-weight: 700;
 }
 
@@ -60,9 +60,9 @@
 }
 
 .bannerOk {
-  background: #e6f4f2;
-  color: #0f766e;
-  border: 1px solid #b7e0da;
+  background: var(--sfa-success-bg);
+  color: var(--sfa-success);
+  border: 1px solid var(--sfa-border);
 }
 
 .bannerError {
@@ -121,14 +121,14 @@
   border: 1px solid #dce6e9;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 4px 14px #0f4c5c0b;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--sfa-shell) 8%, transparent);
   display: flex;
   flex-direction: column;
 }
 
 .selected {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 2px #0f766e22;
+  border-color: var(--sfa-brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sfa-brand) 18%, transparent);
 }
 
 .gallery {
@@ -287,7 +287,7 @@
 }
 
 .category {
-  color: #0f766e;
+  color: var(--sfa-brand);
   font-size: 12px;
   font-weight: 700;
 }
@@ -408,7 +408,7 @@
   color: white;
   padding: 14px 16px;
   margin-top: 20px;
-  box-shadow: 0 10px 30px #0f4c5c33;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--sfa-shell) 20%, transparent);
 }
 
 .cart span {

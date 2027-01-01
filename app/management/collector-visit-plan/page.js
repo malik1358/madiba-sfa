@@ -718,7 +718,7 @@ export default function CollectorVisitPlanPage() {
                       )}
 
                       <div className="moduleSectionHeader" style={{ marginTop: "12px" }}>
-                        <h2 style={{ color: detail.status === "past" ? "#b91c1c" : "#0f4c5c" }}>
+                        <h2 style={{ color: detail.status === "past" ? "#b91c1c" : "var(--sfa-table-header)" }}>
                           {detail.status === "past" ? t("missed") : t("pending")}
                         </h2>
                         <span>{(detail.status === "past" ? missedFilters : pendingFilters).visibleRows.length}</span>

@@ -8,7 +8,7 @@ import ExpandableSearch from "../components/ExpandableSearch";
 import { PALETTE_OPTIONS, THEME_PALETTES, resolvePaletteId } from "../lib/themePalettes";
 
 export default function UiPreviewClient({ palette: paletteParam, screen = "home" }) {
-  const palette = resolvePaletteId(paletteParam || "current");
+  const palette = resolvePaletteId(paletteParam);
   const [search, setSearch] = useState("");
   const [submitState, setSubmitState] = useState("idle");
   const [held, setHeld] = useState("");
@@ -166,7 +166,7 @@ export default function UiPreviewClient({ palette: paletteParam, screen = "home"
         ) : null}
 
         <p className="moduleHint">
-          Preview palettes: current, {PALETTE_OPTIONS.join(", ")}. Live app stays on current until Malik chooses.
+          Live palette: Palm Gold. Other named palettes: current, {PALETTE_OPTIONS.filter((id) => id !== "palm-gold").join(", ")}.
         </p>
       </div>
     </main>

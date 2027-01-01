@@ -1,5 +1,5 @@
 import "./globals.css";
-import { ACTIVE_PALETTE } from "./lib/themePalettes";
+import { ACTIVE_PALETTE, paletteById } from "./lib/themePalettes";
 import ThemePaletteBoot from "./components/ThemePaletteBoot";
 import BuildUpdateWatcher from "./components/BuildUpdateWatcher";
 import GlobalAppStatus from "./components/GlobalAppStatus";
@@ -34,7 +34,7 @@ export const metadata = {
     title: "MADIBA SFA",
     statusBarStyle: "default",
   },
-  themeColor: "#073f4c",
+  themeColor: paletteById(ACTIVE_PALETTE).colors.shell,
   icons: {
     icon: "/icons/icon.svg",
     apple: "/icons/icon.svg",
@@ -46,7 +46,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#073f4c",
+  themeColor: paletteById(ACTIVE_PALETTE).colors.shell,
 };
 
 export default function RootLayout({ children }) {

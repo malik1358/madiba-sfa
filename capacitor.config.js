@@ -15,7 +15,7 @@ const config = {
     SplashScreen: {
       launchShowDuration: 1500,
       launchAutoHide: true,
-      backgroundColor: "#073f4c",
+      backgroundColor: "#142016",
       showSpinner: false,
     },
   },

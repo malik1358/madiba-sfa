@@ -18,6 +18,7 @@ import { MIS_PORTFOLIO_EXCLUDE } from "../../lib/misReport";
 import BiExcelHead, { useBiExcelFilters } from "../business-dashboard/BiExcelHead";
 import { GrowthTrendChart } from "../business-dashboard/GrowthCharts";
 import InventoryCoverPanel from "./InventoryCoverPanel";
+import KsaSalesPanel from "./KsaSalesPanel";
 import CategoryGrowthFilters from "../business-dashboard/CategoryGrowthFilters";
 import {
   emptyGrowthFilters,
@@ -1233,6 +1234,7 @@ export default function MisPage() {
   const [builtAt, setBuiltAt] = useState("");
   const [error, setError] = useState("");
   const [slideIndex, setSlideIndex] = useState(0);
+  const [misView, setMisView] = useState("month-end");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState(() => emptyGrowthFilters());
   const [filterApplied, setFilterApplied] = useState(() => emptyGrowthFilters());
@@ -1458,6 +1460,29 @@ export default function MisPage() {
             <div className="moduleCard"><p>{t("denied")}</p></div>
           ) : (
             <>
+              <div className="misDeckTabs" role="tablist" aria-label="MIS packs">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={misView === "month-end"}
+                  className={`misDeckTab${misView === "month-end" ? " misDeckTab--active" : ""}`}
+                  onClick={() => setMisView("month-end")}
+                >
+                  {language === "ar" ? "نهاية الشهر" : "Month-end"}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={misView === "ksa-sales"}
+                  className={`misDeckTab${misView === "ksa-sales" ? " misDeckTab--active" : ""}`}
+                  onClick={() => setMisView("ksa-sales")}
+                >
+                  {language === "ar" ? "مبيعات السعودية" : "KSA sales"}
+                </button>
+              </div>
+
+              {misView === "ksa-sales" ? <KsaSalesPanel language={language} /> : (
+              <>
               <div className="misToolbar">
                 <label>
                   {t("asOf")}
@@ -1578,6 +1603,8 @@ export default function MisPage() {
                     {active.node}
                   </div>
                 </div>
+              )}
+              </>
               )}
             </>
           )}

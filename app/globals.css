@@ -308,6 +308,46 @@ body {
   color: #ffd38a;
 }
 
+.globalAppStatusSync {
+  font-weight: 800;
+  color: #ffe08a;
+}
+
+.offlineSyncBadge {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10020;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--sfa-warning);
+  color: #fffdf6;
+  text-decoration: none;
+  box-shadow: 0 10px 28px rgba(20, 32, 22, 0.28);
+}
+
+.offlineSyncBadge strong {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.offlineSyncBadge span {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+body.hasOfflineSyncBadge {
+  padding-bottom: 84px;
+}
+
 .globalAppStatusMeter {
   display: inline-block;
   width: 72px;

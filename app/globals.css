@@ -4614,6 +4614,64 @@ table.auditMatrix td.auditTrendSame {
   border-color: var(--sfa-brand);
 }
 
+.nextVisitCard {
+  background: var(--sfa-surface);
+  border: 2px solid var(--sfa-brand);
+  border-radius: 20px;
+  padding: 18px 16px 16px;
+  margin-bottom: 12px;
+}
+
+.nextVisitEyebrow {
+  margin: 0 0 6px;
+  color: var(--sfa-brand);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nextVisitCard h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.nextVisitMeta {
+  margin: 6px 0 14px;
+  color: var(--sfa-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.nextVisitActions {
+  display: grid;
+  gap: 10px;
+}
+
+.nextVisitActions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.nextVisitPrimary {
+  border: 0;
+  background: var(--sfa-brand);
+  color: #fffdf6;
+}
+
+.nextVisitSecondary {
+  border: 1px solid var(--sfa-border);
+  background: var(--sfa-bg-accent);
+  color: var(--sfa-text-strong);
+}
+
 .dashboardNearestCustomers {
   background: var(--sfa-surface);
   border-radius: 20px;

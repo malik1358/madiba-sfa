@@ -87,14 +87,14 @@ export default function FullItemList({
     <section className="auditSection">
       <div className="auditQuickOrderHeading">
         <div>
-          <h3>Full Item List</h3>
-          <p>Search the full catalog and add any available item to this order.</p>
+          <h3>{language === "ar" ? "قائمة الأصناف كاملة" : "Full Item List"}</h3>
+          <p>{language === "ar" ? "ابحث في الكتالوج الكامل وأضف أي صنف متاح إلى هذا الطلب." : "Search the full catalog and add any available item to this order."}</p>
         </div>
         <span className="auditQuickOrderCount">{catalog.length} catalog items</span>
       </div>
 
       <div className="moduleFilterRow">
-        <ExpandableSearch inputClassName="moduleInput" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search item name, code, or category" aria-label="Search full item list" language={language} />
+        <ExpandableSearch inputClassName="moduleInput" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={language === "ar" ? "ابحث برمز الصنف أو الاسم أو الفئة" : "Search item name, code, or category"} aria-label="Search full item list" language={language} />
         <MultiSelectDropdown
           label={language === "ar" ? "الفئة" : "Category"}
           allLabel={language === "ar" ? "كل الفئات" : "All categories"}
@@ -109,14 +109,14 @@ export default function FullItemList({
         <table className="moduleTable moduleOrderTable auditFullItemListTable">
           <thead>
             <tr>
-              <th>Category</th>
-              <th>Item</th>
-              <th>Qty</th>
-              <th>Total</th>
-              <th>Price</th>
-              <th>Cash Discount</th>
-              <th>Value Discount</th>
-              <th>Scheme</th>
+              <th>{language === "ar" ? "الفئة" : "Category"}</th>
+              <th>{language === "ar" ? "الصنف" : "Item"}</th>
+              <th>{language === "ar" ? "الكمية" : "Qty"}</th>
+              <th>{language === "ar" ? "الإجمالي" : "Total"}</th>
+              <th>{language === "ar" ? "السعر" : "Price"}</th>
+              <th>{language === "ar" ? "خصم نقدي" : "Cash Discount"}</th>
+              <th>{language === "ar" ? "خصم القيمة" : "Value Discount"}</th>
+              <th>{language === "ar" ? "العرض" : "Scheme"}</th>
             </tr>
           </thead>
           <tbody>
@@ -187,7 +187,7 @@ export default function FullItemList({
               );
             })}
             {groups.length === 0 && (
-              <tr><td colSpan={8}>No catalog items match this search.</td></tr>
+              <tr><td colSpan={8}>{language === "ar" ? "لا توجد أصناف مطابقة لهذا البحث." : "No catalog items match this search."}</td></tr>
             )}
           </tbody>
         </table>

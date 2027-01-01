@@ -7,7 +7,7 @@ import { formatAppliedDiscount, getPricedOrderLine, lookupDiscountRate, lookupVa
 import { formatItemQtyMasterDisplay } from '../../../lib/masterUnitQty.js';
 import { countryEodStockDisplayQty } from '../../../lib/eodStock.js';
 
-export default function CategoryPerformance({ analytics, itemCatalog = [], expandedCategories, toggleCategory, orderQuantities, decreaseOrderQty, increaseOrderQty, changeOrderQty, priceList, cashDiscountMap = {}, valueDiscountMap = {}, paymentType = 'credit', schemeApplications = {}, eodStock = null, enforceEodStockCap = true }) {
+export default function CategoryPerformance({ analytics, itemCatalog = [], expandedCategories, toggleCategory, orderQuantities, decreaseOrderQty, increaseOrderQty, changeOrderQty, priceList, cashDiscountMap = {}, valueDiscountMap = {}, paymentType = 'credit', schemeApplications = {}, eodStock = null, enforceEodStockCap = true, language = "en" }) {
   const catalogByCode = new Map(
     itemCatalog.map((item) => [String(item.item_code || '').trim().toUpperCase(), item])
   );
@@ -15,15 +15,15 @@ export default function CategoryPerformance({ analytics, itemCatalog = [], expan
   return (
     <section className="auditSection">
       <div className="auditCategoryTitle">
-        <span>Category Performance by Month</span>
-        <small>Tap a category to view items and place an order.</small>
+        <span>{language === "ar" ? "أداء الفئات حسب الشهر" : "Category Performance by Month"}</span>
+        <small>{language === "ar" ? "اضغط فئة لعرض الأصناف وإنشاء طلب." : "Tap a category to view items and place an order."}</small>
       </div>
       <ExportableTable filename="customer-category-performance" sheetName="Categories" className="auditTableScroll">
         <table className="auditMatrix auditCategoryMatrixV3">
           <thead>
             <tr className="auditYearRow">
-              <th rowSpan="2" className="auditCategoryHeader">Category</th>
-              <th rowSpan="2" className="auditCategoryMetricHeader">Metric</th>
+              <th rowSpan="2" className="auditCategoryHeader">{language === "ar" ? "الفئة" : "Category"}</th>
+              <th rowSpan="2" className="auditCategoryMetricHeader">{language === "ar" ? "المؤشر" : "Metric"}</th>
               {analytics.yearGroups.map((group) => (
                 <th key={group.year} colSpan={group.months.length} className="auditYearHeader">{group.year}</th>
               ))}

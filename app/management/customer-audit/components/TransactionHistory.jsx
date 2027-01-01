@@ -1,29 +1,31 @@
 import { numberFormat, shortDate } from '../lib/format';
 import ExportableTable from '../../../components/ExportableTable';
 import { formatItemQtyMasterDisplay } from '../../../lib/masterUnitQty.js';
+import { orderAuditText } from '../../../lib/orderAuditCopy';
 
-export default function TransactionHistory({ transactions, analytics, eodStock = null }) {
+export default function TransactionHistory({ transactions, analytics, eodStock = null, language = "en" }) {
+  const t = (key) => orderAuditText(language, key);
   return (
     <section className="auditSection">
       <div className="auditTransactionHeader">
         <div>
-          <h3>Transaction History</h3>
-          <p className="auditSectionNote">Full source transaction history for this customer.</p>
+          <h3>{t("transactionHistory")}</h3>
+          <p className="auditSectionNote">{t("transactionHistoryHint")}</p>
         </div>
-        <span className="auditTransactionCount">{analytics.transactionCount} transactions</span>
+        <span className="auditTransactionCount">{analytics.transactionCount} {t("transactions")}</span>
       </div>
 
       <ExportableTable filename="customer-transaction-history" sheetName="Transactions" className="auditTableScroll">
         <table className="auditTransactionTable">
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Voucher</th>
-              <th>Item Code</th>
-              <th>Item</th>
-              <th>Category</th>
-              <th>Qty</th>
-              <th>Sales</th>
+              <th>{t("date")}</th>
+              <th>{t("voucher")}</th>
+              <th>{t("itemCode")}</th>
+              <th>{t("item")}</th>
+              <th>{t("category")}</th>
+              <th>{t("qty")}</th>
+              <th>{t("sales")}</th>
             </tr>
           </thead>
           <tbody>
@@ -40,7 +42,7 @@ export default function TransactionHistory({ transactions, analytics, eodStock =
             ))}
             {transactions.length === 0 && (
               <tr>
-                <td colSpan={7}>No transactions found for this customer.</td>
+                <td colSpan={7}>{t("noTransactions")}</td>
               </tr>
             )}
           </tbody>

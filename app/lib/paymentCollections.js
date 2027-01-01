@@ -344,6 +344,54 @@ export function assertCollectionVisitRemark({
   throw new Error(COLLECTION_VISIT_REMARK_REQUIRED_ERROR);
 }
 
+/** Amount field text for a queue row. Empty when the open balance is not positive. */
+export function defaultCollectionAmountReceived(row) {
+  const amount = resolveQueueReceivableAmount(row);
+  if (!Number.isFinite(amount) || amount <= 0) return "";
+  return String(Math.round(amount * 100) / 100);
+}
+
+/** Add calendar days to a YYYY-MM-DD key without using the phone timezone. */
+export function addCalendarDays(dateKey, days) {
+  const match = String(dateKey || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return "";
+  const utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + Number(days || 0));
+  return new Date(utc).toISOString().slice(0, 10);
+}
+
+export function defaultCollectionNextVisitDate(todayKey, days = 7) {
+  return addCalendarDays(todayKey, days);
+}
+
+/**
+ * Funds Received hides next visit and remark once the typed amount clears overdue.
+ * Other outcomes still need the follow-up fields. An empty funds amount waits
+ * until the collector types or the open balance is filled in.
+ */
+export function collectionVisitShowsFollowUp(visitOutcome, amountReceived, totalDueAmount) {
+  const outcome = String(visitOutcome || "").trim().toUpperCase();
+  if (!outcome || outcome === "TRANSFER_TO_LEGAL") return false;
+  if (outcome !== "FUNDS_RECEIVED") return true;
+  const amount = Number(amountReceived || 0);
+  if (!(amount > 0)) return false;
+  return amount < Number(totalDueAmount || 0);
+}
+
+export function applyFundsReceivedDefaults(form, row, todayKey) {
+  const next = { ...(form || {}) };
+  if (!next.receiptMode) next.receiptMode = "CASH";
+  if (!String(next.amountReceived || "").trim()) {
+    next.amountReceived = defaultCollectionAmountReceived(row);
+  }
+  if (
+    collectionVisitShowsFollowUp("FUNDS_RECEIVED", next.amountReceived, row?.total_due_amount)
+    && !String(next.nextVisitAt || "").trim()
+  ) {
+    next.nextVisitAt = defaultCollectionNextVisitDate(todayKey, 7);
+  }
+  return next;
+}
+
 /**
  * Funds Received requires a receipt copy on this save. Collectors often attach the
  * only photo under Payment Copy; promote that file to receipt so the save is not

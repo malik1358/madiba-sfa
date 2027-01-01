@@ -65,9 +65,12 @@ import { getDataRefreshStatus } from "../../lib/dataRefreshStatus";
 import { resolveAuthSession } from "../../lib/authSession";
 import { requestLoginFirstCustomerHintCheck } from "../../lib/loginFirstCustomerHint";
 import {
+  applyFundsReceivedDefaults,
   assertCollectionVisitRemark,
   buildCollectionSalesmanOptions,
   collectionVisitRequiresRemark,
+  collectionVisitShowsFollowUp,
+  defaultCollectionNextVisitDate,
   getCollectionSalesmanLabel,
   isCashOnlyQueueCustomer,
   isCashQueueCustomer,
@@ -236,6 +239,28 @@ const TEXT = {
   noDueAsPerCustomer: { en: "No due according to customer", ar: "لا توجد استحقاقات حسب العميل" },
   outcomeTransferLegal: { en: "Transfer to legal", ar: "تحويل إلى القانوني" },
   amountReceived: { en: "Amount Received", ar: "المبلغ المستلم" },
+  amountPrefillHint: {
+    en: "Filled from the open balance. Change it if the customer paid a different amount.",
+    ar: "معبأ من الرصيد المفتوح. غيّره إذا دفع العميل مبلغاً مختلفاً.",
+  },
+  paidFollowUpHidden: {
+    en: "Full overdue received. Next visit and remark stay hidden.",
+    ar: "تم استلام كامل المتأخر. الزيارة القادمة والملاحظة مخفيتان.",
+  },
+  partialFollowUpNeeded: {
+    en: "Partial payment. Next visit and one remark are still required.",
+    ar: "دفع جزئي. الزيارة القادمة وملاحظة واحدة ما زالتا مطلوبتين.",
+  },
+  nextVisitIn3: { en: "In 3 days", ar: "بعد 3 أيام" },
+  nextVisitIn7: { en: "In 7 days", ar: "بعد 7 أيام" },
+  nextVisitIn14: { en: "In 14 days", ar: "بعد 14 يوماً" },
+  remark: { en: "Remark", ar: "ملاحظة" },
+  remarkHint: {
+    en: "Arabic or English. The other language is filled on save.",
+    ar: "بالعربية أو الإنجليزية. تُملأ اللغة الأخرى عند الحفظ.",
+  },
+  takeReceiptPhoto: { en: "Take receipt photo", ar: "التقاط صورة الإيصال" },
+  addAnotherPhoto: { en: "Add another photo", ar: "إضافة صورة أخرى" },
   tallyPosted: { en: "Posted", ar: "مرحّل" },
   tallyPending: { en: "Pending", ar: "معلّق" },
   modeOfReceipt: { en: "Mode of Receipt", ar: "طريقة الاستلام" },
@@ -1177,6 +1202,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
   const [notDueCustomers, setNotDueCustomers] = useState([]);
   const [legalCustomers, setLegalCustomers] = useState([]);
   const [form, setForm] = useState(buildInitialForm());
+  const [showPaymentCopy, setShowPaymentCopy] = useState(false);
   const [savingCustomerCode, setSavingCustomerCode] = useState("");
   const [collectionSavePhase, setCollectionSavePhase] = useState("idle");
   const [legalBusyCode, setLegalBusyCode] = useState("");
@@ -1412,12 +1438,12 @@ export default function PaymentCollectionsView({ view = "due" }) {
   // Do not depend on `activeRow` — background queue refreshes replace that
   // object and were wiping in-progress Funds Received entry (looked like a reload loop).
   useEffect(() => {
+    setShowPaymentCopy(false);
     if (activeRow?.is_advance_entry) {
-      setForm({
+      setForm(applyFundsReceivedDefaults({
         ...buildInitialForm(),
         visitOutcome: "FUNDS_RECEIVED",
-        receiptMode: "CASH",
-      });
+      }, activeRow, getTodayDateKey()));
       return;
     }
     setForm(buildInitialForm());
@@ -3702,11 +3728,12 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                       value={form.visitOutcome}
                                       onChange={(event) => {
                                         const nextOutcome = event.target.value;
-                                        setForm((current) => ({
-                                          ...current,
-                                          visitOutcome: nextOutcome,
-                                          receiptMode: nextOutcome === "FUNDS_RECEIVED" && !current.receiptMode ? "CASH" : current.receiptMode,
-                                        }));
+                                        setForm((current) => {
+                                          const next = { ...current, visitOutcome: nextOutcome };
+                                          return nextOutcome === "FUNDS_RECEIVED"
+                                            ? applyFundsReceivedDefaults(next, row, getTodayDateKey())
+                                            : next;
+                                        });
                                       }}
                                     >
                                       <option value="">{t("selectOutcome")}</option>
@@ -3720,76 +3747,132 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                   </label>
                                   <label>
                                     {t("amountReceived")}
-                                    <input className="moduleInput" type="number" min="0" step="0.01" value={form.amountReceived} onChange={(event) => setForm((current) => ({ ...current, amountReceived: event.target.value }))} disabled={form.visitOutcome !== "FUNDS_RECEIVED"} />
-                                  </label>
-                                  <label>
-                                    {t("modeOfReceipt")}
-                                    <select className="moduleInput" value={form.receiptMode} onChange={(event) => setForm((current) => ({ ...current, receiptMode: event.target.value }))} disabled={form.visitOutcome !== "FUNDS_RECEIVED"}>
-                                      <option value="">{t("selectReceiptMode")}</option>
-                                      <option value="CASH">{t("cash")}</option>
-                                      <option value="CHEQUE">{t("cheque")}</option>
-                                      <option value="BANK_TRANSFER">{t("bankTransfer")}</option>
-                                      <option value="ATM_MACHINE">{t("atmMachine")}</option>
-                                    </select>
-                                  </label>
-                                  <label>
-                                    {t("nextVisit")}
                                     <input
                                       className="moduleInput"
-                                      type="date"
-                                      min={getTodayDateKey()}
-                                      value={form.nextVisitAt}
+                                      type="number"
+                                      min="0"
+                                      step="0.01"
+                                      value={form.amountReceived}
                                       onChange={(event) => {
-                                        const value = event.target.value;
-                                        try {
-                                          if (value) validateNextVisitDate(value);
-                                          setForm((current) => ({ ...current, nextVisitAt: value }));
-                                        } catch (validationError) {
-                                          setForm((current) => ({ ...current, nextVisitAt: "" }));
-                                          showPopup({
-                                            message: String(validationError?.message || "").includes("past")
-                                              ? t("msgNextVisitPast")
-                                              : t("msgNextVisitRequired"),
-                                            variant: "error",
-                                          });
-                                        }
+                                        const amountReceived = event.target.value;
+                                        setForm((current) => {
+                                          const next = { ...current, amountReceived };
+                                          if (
+                                            collectionVisitShowsFollowUp(next.visitOutcome, amountReceived, row.total_due_amount)
+                                            && !String(next.nextVisitAt || "").trim()
+                                          ) {
+                                            next.nextVisitAt = defaultCollectionNextVisitDate(getTodayDateKey(), 7);
+                                          }
+                                          return next;
+                                        });
                                       }}
+                                      disabled={form.visitOutcome !== "FUNDS_RECEIVED"}
                                     />
+                                    {form.visitOutcome === "FUNDS_RECEIVED" ? (
+                                      <span className="moduleHint" style={{ display: "block", marginTop: "4px" }}>{t("amountPrefillHint")}</span>
+                                    ) : null}
                                   </label>
-                                  <label className="moduleFieldFull">
-                                    {t("remarkArabic")}
-                                    <textarea
-                                      className="moduleTextArea"
-                                      rows={3}
-                                      value={form.remarkArabic}
-                                      required={collectionVisitRequiresRemark(
-                                        determinePaymentStatus(form.visitOutcome, form.amountReceived, row.total_due_amount),
-                                        form.visitOutcome,
-                                      )}
-                                      onChange={(event) => setForm((current) => ({ ...current, remarkArabic: event.target.value }))}
-                                    />
-                                  </label>
-                                  <div className="moduleInlineStack" style={{ marginTop: "4px", marginBottom: "4px" }}>
-                                    <button type="button" className="moduleInlineButton moduleActionButton" onClick={startDictation}>{isDictating ? `${t("dictation")}...` : t("dictation")}</button>
-                                    {isTranslating ? <span className="moduleHint">{t("translating")}</span> : null}
+                                  <div className="moduleFieldFull">
+                                    <div>{t("modeOfReceipt")}</div>
+                                    <div className="collectionChoiceRow">
+                                      {[
+                                        ["CASH", t("cash")],
+                                        ["CHEQUE", t("cheque")],
+                                        ["BANK_TRANSFER", t("bankTransfer")],
+                                        ["ATM_MACHINE", t("atmMachine")],
+                                      ].map(([mode, label]) => (
+                                        <button
+                                          key={mode}
+                                          type="button"
+                                          className={`collectionChoiceChip ${form.receiptMode === mode ? "active" : ""}`}
+                                          disabled={form.visitOutcome !== "FUNDS_RECEIVED"}
+                                          onClick={() => setForm((current) => ({ ...current, receiptMode: mode }))}
+                                        >
+                                          {label}
+                                        </button>
+                                      ))}
+                                    </div>
                                   </div>
+                                  {form.visitOutcome === "FUNDS_RECEIVED" && Number(form.amountReceived || 0) > 0 ? (
+                                    <div className="moduleFieldFull moduleHint">
+                                      {collectionVisitShowsFollowUp(form.visitOutcome, form.amountReceived, row.total_due_amount)
+                                        ? t("partialFollowUpNeeded")
+                                        : t("paidFollowUpHidden")}
+                                    </div>
+                                  ) : null}
+                                  {collectionVisitShowsFollowUp(form.visitOutcome, form.amountReceived, row.total_due_amount) ? (
+                                    <>
+                                      <label className="moduleFieldFull">
+                                        {t("nextVisit")}
+                                        <div className="collectionChoiceRow">
+                                          {[3, 7, 14].map((days) => {
+                                            const value = defaultCollectionNextVisitDate(getTodayDateKey(), days);
+                                            return (
+                                              <button
+                                                key={days}
+                                                type="button"
+                                                className={`collectionChoiceChip ${form.nextVisitAt === value ? "active" : ""}`}
+                                                onClick={() => setForm((current) => ({ ...current, nextVisitAt: value }))}
+                                              >
+                                                {t(days === 3 ? "nextVisitIn3" : days === 7 ? "nextVisitIn7" : "nextVisitIn14")}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <input
+                                          className="moduleInput"
+                                          type="date"
+                                          min={getTodayDateKey()}
+                                          value={form.nextVisitAt}
+                                          onChange={(event) => {
+                                            const value = event.target.value;
+                                            try {
+                                              if (value) validateNextVisitDate(value);
+                                              setForm((current) => ({ ...current, nextVisitAt: value }));
+                                            } catch (validationError) {
+                                              setForm((current) => ({ ...current, nextVisitAt: "" }));
+                                              showPopup({
+                                                message: String(validationError?.message || "").includes("past")
+                                                  ? t("msgNextVisitPast")
+                                                  : t("msgNextVisitRequired"),
+                                                variant: "error",
+                                              });
+                                            }
+                                          }}
+                                        />
+                                      </label>
+                                      <label className="moduleFieldFull">
+                                        {t("remark")}
+                                        <textarea
+                                          className="moduleTextArea"
+                                          rows={3}
+                                          value={language === "ar" ? form.remarkArabic : (form.remarkEnglish || form.remarkArabic)}
+                                          required={collectionVisitRequiresRemark(
+                                            determinePaymentStatus(form.visitOutcome, form.amountReceived, row.total_due_amount),
+                                            form.visitOutcome,
+                                          )}
+                                          onChange={(event) => {
+                                            const value = event.target.value;
+                                            setForm((current) => (
+                                              language === "ar"
+                                                ? { ...current, remarkArabic: value }
+                                                : { ...current, remarkEnglish: value }
+                                            ));
+                                          }}
+                                        />
+                                        <span className="moduleHint" style={{ display: "block", marginTop: "4px" }}>{t("remarkHint")}</span>
+                                      </label>
+                                      <div className="moduleInlineStack" style={{ marginTop: "4px", marginBottom: "4px" }}>
+                                        <button type="button" className="moduleInlineButton moduleActionButton" onClick={startDictation}>{isDictating ? `${t("dictation")}...` : t("dictation")}</button>
+                                        {isTranslating ? <span className="moduleHint">{t("translating")}</span> : null}
+                                      </div>
+                                    </>
+                                  ) : null}
                                   <label className="moduleFieldFull">
-                                    {t("remarkEnglish")}
-                                    <textarea
-                                      className="moduleTextArea"
-                                      rows={3}
-                                      value={form.remarkEnglish}
-                                      onChange={(event) => setForm((current) => ({ ...current, remarkEnglish: event.target.value }))}
-                                    />
-                                  </label>
-                                  <label>
                                     {t("receiptCopy")}
                                     {form.visitOutcome === "FUNDS_RECEIVED" ? (
-                                      <span className="moduleHint" style={{ display: "block", marginTop: "4px" }}>{t("receiptCopyHint")}</span>
-                                    ) : null}
-                                    <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "6px" }}>
-                                      <label className="moduleInlineButton moduleActionButton">
-                                        {t("capturePhoto")}
+                                      <label className="collectionReceiptPhotoButton" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                        {t("takeReceiptPhoto")}
                                         <input
                                           hidden
                                           type="file"
@@ -3799,6 +3882,21 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                           onChange={(event) => setForm((current) => ({ ...current, receiptCopy: event.target.files?.[0] || null }))}
                                         />
                                       </label>
+                                    ) : (
+                                      <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "6px" }}>
+                                        <label className="moduleInlineButton moduleActionButton">
+                                          {t("capturePhoto")}
+                                          <input
+                                            hidden
+                                            type="file"
+                                            accept="image/*"
+                                            capture="environment"
+                                            onChange={(event) => setForm((current) => ({ ...current, receiptCopy: event.target.files?.[0] || null }))}
+                                          />
+                                        </label>
+                                      </div>
+                                    )}
+                                    <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "6px" }}>
                                       <label className="moduleInlineButton moduleActionButton">
                                         {t("chooseFile")}
                                         <input
@@ -3822,42 +3920,48 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                       </div>
                                     ) : null}
                                   </label>
-                                  <label>
-                                    {t("paymentCopy")}
-                                    <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "6px" }}>
-                                      <label className="moduleInlineButton moduleActionButton">
-                                        {t("capturePhoto")}
-                                        <input
-                                          hidden
-                                          type="file"
-                                          accept="image/*"
-                                          capture="environment"
-                                          onChange={(event) => setForm((current) => ({ ...current, paymentCopy: event.target.files?.[0] || null }))}
-                                        />
-                                      </label>
-                                      <label className="moduleInlineButton moduleActionButton">
-                                        {t("chooseFile")}
-                                        <input
-                                          hidden
-                                          type="file"
-                                          accept="image/*,application/pdf"
-                                          onChange={(event) => setForm((current) => ({ ...current, paymentCopy: event.target.files?.[0] || null }))}
-                                        />
-                                      </label>
-                                    </div>
-                                    {form.paymentCopy ? (
-                                      <div className="moduleHint" style={{ marginTop: "6px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                                        <span>{t("attachmentSelected")}: {form.paymentCopy.name || "payment-copy"}</span>
-                                        <button
-                                          type="button"
-                                          className="moduleInlineButton moduleActionButton"
-                                          onClick={() => setForm((current) => ({ ...current, paymentCopy: null }))}
-                                        >
-                                          {t("clearAttachment")}
-                                        </button>
+                                  {showPaymentCopy || form.paymentCopy ? (
+                                    <label className="moduleFieldFull">
+                                      {t("paymentCopy")}
+                                      <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "6px" }}>
+                                        <label className="moduleInlineButton moduleActionButton">
+                                          {t("capturePhoto")}
+                                          <input
+                                            hidden
+                                            type="file"
+                                            accept="image/*"
+                                            capture="environment"
+                                            onChange={(event) => setForm((current) => ({ ...current, paymentCopy: event.target.files?.[0] || null }))}
+                                          />
+                                        </label>
+                                        <label className="moduleInlineButton moduleActionButton">
+                                          {t("chooseFile")}
+                                          <input
+                                            hidden
+                                            type="file"
+                                            accept="image/*,application/pdf"
+                                            onChange={(event) => setForm((current) => ({ ...current, paymentCopy: event.target.files?.[0] || null }))}
+                                          />
+                                        </label>
                                       </div>
-                                    ) : null}
-                                  </label>
+                                      {form.paymentCopy ? (
+                                        <div className="moduleHint" style={{ marginTop: "6px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                                          <span>{t("attachmentSelected")}: {form.paymentCopy.name || "payment-copy"}</span>
+                                          <button
+                                            type="button"
+                                            className="moduleInlineButton moduleActionButton"
+                                            onClick={() => setForm((current) => ({ ...current, paymentCopy: null }))}
+                                          >
+                                            {t("clearAttachment")}
+                                          </button>
+                                        </div>
+                                      ) : null}
+                                    </label>
+                                  ) : (
+                                    <button type="button" className="collectionMoreLink moduleFieldFull" onClick={() => setShowPaymentCopy(true)}>
+                                      {t("addAnotherPhoto")}
+                                    </button>
+                                  )}
                                 </div>
 
                                 <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "12px" }}>

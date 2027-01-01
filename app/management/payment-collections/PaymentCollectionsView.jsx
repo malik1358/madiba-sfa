@@ -11,11 +11,20 @@ import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import NearestCustomerSuggestions from "../../components/NearestCustomerSuggestions";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import ExportableTable from "../../components/ExportableTable";
+import VisitSnapshotCard from "../../components/VisitSnapshotCard";
 import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { useNearestCustomerSuggestions } from "../../hooks/useNearestCustomerSuggestions";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { resolveInvoiceAgingDays, resolveOverdueDaysFromDueDate } from "../../lib/outstanding";
+import { loadPricePayload } from "../../lib/pricePayload";
+import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
+import {
+  formatLastOrderValue,
+  formatSchemeValue,
+  formatSnapshotMoney,
+  lastInvoiceDateFromCollectionRow,
+} from "../../lib/visitSnapshot";
 import { useAppPopup } from "../../components/AppPopupProvider";
 import { usePopupMessages } from "../../hooks/usePopupMessages";
 import {
@@ -1176,6 +1185,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
   const [selectedSchedulers, setSelectedSchedulers] = useState([]);
   const [schedulerScope, setSchedulerScope] = useState(null);
   const [activeRowKey, setActiveRowKey] = useState("");
+  const [collectionSchemes, setCollectionSchemes] = useState([]);
   const [summaryForWhatsApp, setSummaryForWhatsApp] = useState("");
   const [whatsappShareFiles, setWhatsappShareFiles] = useState([]);
   const [copyStatus, setCopyStatus] = useState("");
@@ -1218,6 +1228,20 @@ export default function PaymentCollectionsView({ view = "due" }) {
   useEffect(() => {
     pendingSyncCountRef.current = pendingSyncCount;
   }, [pendingSyncCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadPricePayload("/api/pricing/cache", PRICE_CACHE_KEY)
+      .then((parsed) => {
+        if (!cancelled) setCollectionSchemes(parsed.schemes || []);
+      })
+      .catch(() => {
+        if (!cancelled) setCollectionSchemes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     activeRowKeyRef.current = activeRowKey;
@@ -3544,6 +3568,24 @@ export default function PaymentCollectionsView({ view = "due" }) {
                         {isOpen ? (
                           <tr id={`collector-detail-${key}`} className="moduleCollectorDetailRow">
                             <td colSpan={21}>
+                              <VisitSnapshotCard
+                                customerName={row.customer_name || ""}
+                                customerCode={row.customer_code || ""}
+                                outstandingLabel={formatSnapshotMoney(resolveQueueReceivableAmount(row))}
+                                overdueLabel={
+                                  Number(row.max_overdue_days || 0) > 0
+                                    ? (language === "ar"
+                                      ? `${Number(row.max_overdue_days)} يوماً`
+                                      : `${Number(row.max_overdue_days)} days`)
+                                    : (language === "ar" ? "لا يوجد" : "None")
+                                }
+                                lastOrderLabel={formatLastOrderValue({
+                                  date: lastInvoiceDateFromCollectionRow(row),
+                                  language,
+                                })}
+                                schemeLabel={formatSchemeValue(collectionSchemes, language)}
+                                language={language}
+                              />
                               {view === "legal" ? (
                                 <div className="moduleInlineStack moduleActionStack" style={{ marginBottom: "12px" }}>
                                   <button

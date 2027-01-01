@@ -25,6 +25,12 @@ import { isProspectCustomerCode } from "../../lib/customerCode";
 import { loadOpenProspectCustomers } from "../../lib/openProspectCustomers";
 import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
 import { evaluateOrderSchemes, formatSchemeDetail, lookupSchemeApplication } from "../../lib/orderSchemes";
+import {
+  formatLastOrderValue,
+  formatSchemeValue,
+  formatSnapshotMoney,
+  lastOrderFromTransactions,
+} from "../../lib/visitSnapshot";
 import { normalizeCategoryName } from "../../lib/categoryIdentity.js";
 import { isBuildingMaterialItem, loadPricePayload, pickCatalogCategory } from "../../lib/pricePayload";
 import { isTemporarilyDisabledOrderItem } from "../../lib/temporarilyDisabledOrderItems";
@@ -73,6 +79,7 @@ import { usePopupMessages } from "../../hooks/usePopupMessages";
 import { useAppPopup } from "../../components/AppPopupProvider";
 import { useNearestCustomerSuggestions } from "../../hooks/useNearestCustomerSuggestions";
 import NearestCustomerSuggestions from "../../components/NearestCustomerSuggestions";
+import VisitSnapshotCard from "../../components/VisitSnapshotCard";
 import { buildOrderPdfFileName, saveOrShareOrderPdf } from "../../lib/orderPdfExport";
 import {
   collectPreviouslySuppliedItemCodes,
@@ -2367,6 +2374,25 @@ export default function NewOrderPage() {
 
         {selectedCustomer && (
           <>
+            <VisitSnapshotCard
+              customerName={selectedCustomer.customer_name || ""}
+              customerCode={selectedCustomer.customer_code || ""}
+              outstandingLabel={formatSnapshotMoney(unpaidOutstandingSummary.total)}
+              overdueLabel={
+                unpaidOutstandingSummary.oldestDays > 0
+                  ? (language === "ar"
+                    ? `${unpaidOutstandingSummary.oldestDays} يوماً`
+                    : `${unpaidOutstandingSummary.oldestDays} days`)
+                  : (language === "ar" ? "لا يوجد" : "None")
+              }
+              lastOrderLabel={formatLastOrderValue({
+                ...lastOrderFromTransactions(transactions),
+                language,
+              })}
+              schemeLabel={formatSchemeValue(schemes, language)}
+              language={language}
+              loading={outstandingLoading || loadingCustomerHistory}
+            />
             {loadingCustomerHistory && (
               <section className="moduleSection">
                 <SkeletonHandoff loading skeleton={<CardListSkeleton cards={4} />} label="Loading customer details sections...">

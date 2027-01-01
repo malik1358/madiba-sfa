@@ -6,6 +6,7 @@ Decisions and hazards recorded from the repository (code, SQL, and git history t
 
 ## Recent agent notes
 - **2027-01-01** — Management MIS adds a **KSA sales** pack: last-7-day overview, customers, divisions, returns, salesman app orders, and a read-only pending-order snapshot. Month-end slides are unchanged. Amounts include VAT. No migration. See `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE.md`.
+- **2027-01-01** — My Day, Visit Without Order, Payment Collections, New Order, and Product Catalogue now show a Visit snapshot card before the form: outstanding, overdue aging, last order, and active schemes. No migration. See `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE.md`.
 - **2027-01-01** — Home now shows the nearest customer as a Next visit card with large Check in, New order, and Collect buttons. Other nearby customers stay below. No migration. See `docs/BUSINESS_RULES.md`.
 - **2027-01-01** — Field screens now show a bottom badge such as **3 orders waiting to sync** whenever the phone queue still has pending or failed rows. Salesmen open Old Pending Orders from it; collectors open Payment Collections. No migration. See `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE.md`.
 - **2027-01-01** — Live UI palette is Option F Palm Gold (`ACTIVE_PALETTE = "palm-gold"`). Table headers, Excel report headers, PWA theme colour, and app icons use palm `#142016` with gold brand `#854d0e`. Other named palettes stay available. No migration. See `docs/ARCHITECTURE.md`, `docs/BUSINESS_RULES.md`.

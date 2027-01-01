@@ -9,6 +9,7 @@ Rules below are implemented in code. If a screen disagrees with this file, trust
 - Slow loads on Customer Audit, ledger, collection/BI/debt reports, catalogue packing, My Day, and home nearest customers show shimmer skeletons, then crossfade to the real content.
 - On phones, customer and product search starts as an icon and expands into the search bar.
 - Home shows the nearest customer as a **Next visit** card with large **Check in**, **New order**, and **Collect** buttons. Check in opens Visit Without Order for that customer. Other nearby customers stay in the list below.
+- Before the visit or order form, My Day, Visit Without Order, Payment Collections, New Order, and Product Catalogue show a **Visit snapshot** card: outstanding, overdue aging, last order, and active schemes.
 - Colour tokens live in `app/globals.css`. The live palette is Option F Palm Gold (`ACTIVE_PALETTE = "palm-gold"`): palm shell/table header `#142016`, gold brand `#854d0e`, paper `#f7f3e6`. The previous teal scheme and options A–E and G stay available as named palettes.
 - When the phone still holds unsynced orders, collection visits, or other queue rows, every signed-in screen shows a bottom badge such as **3 orders waiting to sync**. Salesmen open Old Pending Orders from it; collectors open Payment Collections. The status bar also says the same count. The badge hides when the queue is empty.
 

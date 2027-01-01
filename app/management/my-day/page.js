@@ -193,7 +193,7 @@ const PAGE_TEXT = {
   outstanding61To90: { en: "61-90 Days", ar: "61-90 يوماً" },
   outstandingAbove90Column: { en: ">90 Days", ar: ">90 يوماً" },
   totalOutstanding: { en: "Total Outstanding", ar: "إجمالي المستحقات" },
-  searchCustomer: { en: "Search customer by name or code", ar: "ابحث عن العميل بالاسم أو الرمز" },
+  searchCustomer: { en: "Search name, code, phone, or area", ar: "ابحث بالاسم أو الرمز أو الجوال أو المنطقة" },
   searchSalesman: { en: "Salesman Filter", ar: "فلتر رجل البيع" },
   allSalesmen: { en: "All salesmen", ar: "كل رجال البيع" },
   unassignedSalesman: { en: "Unassigned", ar: "غير محدد" },
@@ -2132,6 +2132,15 @@ export default function MyDayPage({ mode = "default" } = {}) {
     });
   }
 
+  const {
+    suggestions: nearestCustomerSuggestions,
+    loading: nearestCustomersLoading,
+    locationUnavailable: nearestCustomersUnavailable,
+    refresh: refreshNearestCustomers,
+  } = useNearestCustomerSuggestions(visitStatusRows, {
+    enabled: visitOnlyMode && workdayUnlocked,
+  });
+
   const searchableVisitStatusRows = useMemo(() => {
     if (!String(visitStatusSearch || "").trim()) return visitStatusRows;
 
@@ -2147,13 +2156,15 @@ export default function MyDayPage({ mode = "default" } = {}) {
   }, [visitStatusRows, inactiveCustomers, visitStatusSearch]);
 
   const rankedVisitStatusRows = useMemo(() => {
-    const customerFiltered = filterAndRankVisitCustomers(searchableVisitStatusRows, visitStatusSearch);
+    const customerFiltered = filterAndRankVisitCustomers(searchableVisitStatusRows, visitStatusSearch, {
+      nearestCodes: nearestCustomerSuggestions.map((row) => row.customer_code),
+    });
     if (selectedVisitStatusSalesmen.length === 0) return customerFiltered;
 
     return customerFiltered.filter((row) =>
       selectedVisitStatusSalesmen.includes(String(row.salesman_name || "").trim() || "__UNASSIGNED__")
     );
-  }, [searchableVisitStatusRows, visitStatusSearch, selectedVisitStatusSalesmen]);
+  }, [searchableVisitStatusRows, visitStatusSearch, selectedVisitStatusSalesmen, nearestCustomerSuggestions]);
 
   useEffect(() => {
     if (!looksLikeCustomerCodeSearch(visitStatusSearch)) return undefined;
@@ -2207,15 +2218,6 @@ export default function MyDayPage({ mode = "default" } = {}) {
       ...splitVisitCustomersByOutstanding(rest),
     };
   }, [rankedVisitStatusRows]);
-
-  const {
-    suggestions: nearestCustomerSuggestions,
-    loading: nearestCustomersLoading,
-    locationUnavailable: nearestCustomersUnavailable,
-    refresh: refreshNearestCustomers,
-  } = useNearestCustomerSuggestions(visitStatusRows, {
-    enabled: visitOnlyMode && workdayUnlocked,
-  });
 
   function openNearestCustomer(customer) {
     const code = String(customer?.customer_code || "").trim();

@@ -414,7 +414,7 @@ const TEXT = {
 
   viewPaymentCopy: { en: "Payment Copy", ar: "صورة الدفع" },
   viewReceiptCopy: { en: "Receipt Copy", ar: "صورة الإيصال" },
-  customerFilterPlaceholder: { en: "Filter customer name/code", ar: "تصفية اسم/كود العميل" },
+  customerFilterPlaceholder: { en: "Filter name, code, phone, or area", ar: "تصفية الاسم أو الرمز أو الجوال أو المنطقة" },
   clearColumnFilters: { en: "Clear", ar: "مسح" },
   numericFilterHint: { en: "Use >1000 or >=500", ar: "استخدم >1000 أو >=500" },
   filterCode: { en: "Filter code", ar: "تصفية الكود" },

@@ -101,7 +101,7 @@ export default function UiPreviewClient({ palette: paletteParam, screen = "home"
             />
             <section className="moduleSection">
               <div className="moduleSectionHeader"><h2>Customer Search</h2></div>
-              <ExpandableSearch value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer by code or name" />
+              <ExpandableSearch value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, code, phone, or area" />
             </section>
             <section className="moduleSection">
               <div className="moduleSectionHeader"><h2>Full Item List</h2></div>

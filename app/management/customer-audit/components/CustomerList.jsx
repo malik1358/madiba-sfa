@@ -4,41 +4,44 @@ import { resolveCustomerMasterExportFields } from '../../../lib/customerCode';
 import { resolveCustomerAuditSalesmanFilter } from '../lib/helpers';
 import MultiSelectDropdown from '../../../components/MultiSelectDropdown';
 import ExpandableSearch from '../../../components/ExpandableSearch';
+import { orderAuditText } from '../../../lib/orderAuditCopy';
 
-export default function CustomerList({ customers, selectedSalesman, setSelectedSalesman, search, setSearch, salesmen, openCustomer, searching = false }) {
+export default function CustomerList({ customers, selectedSalesman, setSelectedSalesman, search, setSearch, salesmen, openCustomer, searching = false, language = "en" }) {
   const salesmanValue = resolveCustomerAuditSalesmanFilter(selectedSalesman, salesmen);
+  const t = (key) => orderAuditText(language, key);
 
   return (
     <>
       <div className="auditFilters">
         <div className="auditFilterField">
-          <label>Salesman</label>
+          <label>{t("salesman")}</label>
           <MultiSelectDropdown
-            label="Salesman"
-            allLabel="All Salesmen"
+            label={t("salesman")}
+            allLabel={t("allSalesmen")}
             options={salesmen}
             selected={salesmanValue}
             onChange={setSelectedSalesman}
           />
         </div>
         <div className="auditFilterField auditSearchField">
-          <label>Search Customer</label>
+          <label>{t("searchCustomer")}</label>
           <ExpandableSearch
             inputClassName=""
             type="search"
             value={search}
-            placeholder="Name, code, phone, or area..."
+            placeholder={t("searchCustomerPlaceholder")}
             onChange={(e) => setSearch(e.target.value)}
+            language={language}
           />
         </div>
       </div>
 
       <div className="auditCustomerCount">
         {search.trim().length < 2
-          ? "Search a customer name, code, phone, or area. Details load after you choose one."
+          ? t("searchCustomerHint")
           : searching
-            ? "Searching..."
-            : <><strong>{customers.length}</strong> matches</>}
+            ? t("searching")
+            : <><strong>{customers.length}</strong> {t("matches")}</>}
       </div>
 
       <div className="auditCustomerList">
@@ -58,8 +61,8 @@ export default function CustomerList({ customers, selectedSalesman, setSelectedS
             <div className="auditCustomerCode">{display.customer_code || customer.customer_code}</div>
             <div className="auditCustomerMain">
               <strong>{display.customer_name || customer.customer_name}</strong>
-              <span>{customer.current_salesman_code || 'No salesman'}</span>
-              <small>Last transaction: {shortDate(customer.latest_transaction_date)}</small>
+              <span>{customer.current_salesman_code || t("noSalesman")}</span>
+              <small>{t("lastTransaction")}: {shortDate(customer.latest_transaction_date)}</small>
             </div>
             <div className="auditCustomerArrow">›</div>
           </button>
@@ -68,7 +71,7 @@ export default function CustomerList({ customers, selectedSalesman, setSelectedS
       </div>
 
       {search.trim().length >= 2 && !searching && customers.length === 0 && (
-        <div className="auditEmpty">No customers match the current filters.</div>
+        <div className="auditEmpty">{t("noCustomerMatches")}</div>
       )}
     </>
   );

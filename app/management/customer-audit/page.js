@@ -614,6 +614,7 @@ function CustomerAuditPageContent() {
             salesmen={salesmen}
             openCustomer={handleOpenCustomer}
             searching={searching}
+            language={language}
           />
 
           <div className="auditVersion">Page updated: {PAGE_VERSION}</div>
@@ -681,15 +682,17 @@ function CustomerAuditPageContent() {
 
         {!analytics ? (
           <EmptyState
-            title="No sales history"
-            message={`No sales history was found for ${selectedCustomer.customer_name}. Outstanding and customer details are still shown below.`}
+            title={language === "ar" ? "لا يوجد سجل مبيعات" : "No sales history"}
+            message={language === "ar"
+              ? `لا يوجد سجل مبيعات لـ ${selectedCustomer.customer_name}. المستحقات وتفاصيل العميل ما زالت ظاهرة أدناه.`
+              : `No sales history was found for ${selectedCustomer.customer_name}. Outstanding and customer details are still shown below.`}
           />
         ) : null}
 
         <section className="auditSection">
           <div className="auditTransactionHeader">
             <div>
-              <h3>Outstanding Customerwise</h3>
+              <h3>{language === "ar" ? "المستحقات حسب العميل" : "Outstanding Customerwise"}</h3>
               <p className="auditSectionNote">
                 {outstandingInfo.uploadedAt
                   ? `Latest upload: ${formatKsaDateTime(outstandingInfo.uploadedAt)}`
@@ -944,7 +947,7 @@ function CustomerAuditPageContent() {
 
         {analytics ? (
           <>
-        <MonthlyPerformance analytics={analytics} />
+        <MonthlyPerformance analytics={analytics} language={language} />
 
             <CategoryPerformance
               analytics={analytics}
@@ -962,6 +965,7 @@ function CustomerAuditPageContent() {
               schemeApplications={schemeApplications}
               eodStock={eodStock}
               enforceEodStockCap={enforceEodStockCap}
+              language={language}
             />
 
             <QuickOrder
@@ -1064,15 +1068,15 @@ function CustomerAuditPageContent() {
 
             {draftOrderId && String(loadedOrderStatus || "DRAFT").toUpperCase() === "DRAFT" && (
               <div className="auditDraftNotice">
-                <span>Draft Order</span>
-                <small>Changes are not final until the order is submitted.</small>
+                <span>{language === "ar" ? "طلب مسودة" : "Draft Order"}</span>
+                <small>{language === "ar" ? "التعديلات ليست نهائية حتى يتم إرسال الطلب." : "Changes are not final until the order is submitted."}</small>
                 <button
                   type="button"
                   className="auditDeleteDraftButton"
                   disabled={savingOrder || submittingOrder || deletingDraft}
                   onClick={deleteDraft}
                 >
-                  {deletingDraft ? "Deleting..." : "Delete Draft"}
+                  {deletingDraft ? (language === "ar" ? "جارٍ الحذف..." : "Deleting...") : (language === "ar" ? "حذف المسودة" : "Delete Draft")}
                 </button>
               </div>
             )}
@@ -1081,19 +1085,20 @@ function CustomerAuditPageContent() {
               transactions={transactions}
               analytics={analytics}
               eodStock={eodStock}
+              language={language}
             />
           </>
         ) : null}
 
-        <VisitHistory visits={visits} loading={loadingVisits} />
+        <VisitHistory visits={visits} loading={loadingVisits} language={language} />
 
         <div className="auditVersion">Page updated: {PAGE_VERSION}</div>
         <div className="auditPageFooter">
           <span>
-            Latest sales data: <strong>{analytics ? shortDate(analytics.latestDate) : "-"}</strong>
+            {language === "ar" ? "أحدث بيانات المبيعات" : "Latest sales data"}: <strong>{analytics ? shortDate(analytics.latestDate) : "-"}</strong>
           </span>
           <span>
-            Customer: <strong>{selectedCustomer.customer_code}</strong>
+            {language === "ar" ? "العميل" : "Customer"}: <strong>{selectedCustomer.customer_code}</strong>
           </span>
         </div>
       </div>

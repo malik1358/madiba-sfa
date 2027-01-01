@@ -11,6 +11,7 @@ Rules below are implemented in code. If a screen disagrees with this file, trust
 - Home shows the nearest customer as a **Next visit** card with large **Check in**, **New order**, and **Collect** buttons. Check in opens Visit Without Order for that customer. Other nearby customers stay in the list below.
 - Before the visit or order form, My Day, Visit Without Order, Payment Collections, New Order, and Product Catalogue show a **Visit snapshot** card: outstanding, overdue aging, last order, and active schemes.
 - Field customer search on My Day, New Order, Payment Collections, and Customer Audit matches name, code, phone, city, and area. Typed search results put nearby customers first, then the most recent invoice or visit.
+- New Order and Customer Audit show Arabic labels for search, payment type, outstanding, item lists, draft/submit actions, monthly and category history, transaction history, and visit history when the user picks Arabic.
 - Colour tokens live in `app/globals.css`. The live palette is Option F Palm Gold (`ACTIVE_PALETTE = "palm-gold"`): palm shell/table header `#142016`, gold brand `#854d0e`, paper `#f7f3e6`. The previous teal scheme and options A–E and G stay available as named palettes.
 - When the phone still holds unsynced orders, collection visits, or other queue rows, every signed-in screen shows a bottom badge such as **3 orders waiting to sync**. Salesmen open Old Pending Orders from it; collectors open Payment Collections. The status bar also says the same count. The badge hides when the queue is empty.
 

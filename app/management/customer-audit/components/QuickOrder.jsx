@@ -8,6 +8,7 @@ import {
   isEodStockQtyOverAvailable,
 } from '../../../lib/eodStock.js';
 import { formatItemQtyMasterDisplay } from '../../../lib/masterUnitQty.js';
+import { orderAuditText } from '../../../lib/orderAuditCopy';
 
 export default function QuickOrder({
   quickOrderSuggestions,
@@ -25,6 +26,7 @@ export default function QuickOrder({
   pricingRegion = 'riyadh',
   language = 'en',
 }) {
+  const t = (key) => orderAuditText(language, key);
   const quickOrderAllItems = [
     ...quickOrderSuggestions.newItems,
     ...quickOrderSuggestions.notBoughtRecently,
@@ -35,20 +37,20 @@ export default function QuickOrder({
     <section className="auditSection auditQuickOrderSection">
       <div className="auditQuickOrderHeading">
         <div>
-          <h3>Quick Order</h3>
-          <p>Suggested items based on this customer's purchase history.</p>
+          <h3>{t("quickOrder")}</h3>
+          <p>{t("quickOrderHint")}</p>
         </div>
-        <span className="auditQuickOrderCount">{quickOrderAllItems.length} suggestions</span>
+        <span className="auditQuickOrderCount">{quickOrderAllItems.length} {t("suggestions")}</span>
       </div>
 
       {quickOrderAllItems.length === 0 ? (
-        <div className="auditEmpty">No quick-order suggestions available for this customer.</div>
+        <div className="auditEmpty">{t("noQuickOrder")}</div>
       ) : (
         <div className="auditQuickOrderGroups">
           {[
-            { key: 'newItems', title: 'New Items', subtitle: 'Items this customer has never bought', items: quickOrderSuggestions.newItems },
-            { key: 'notBoughtRecently', title: 'Not Bought Since Long', subtitle: 'Previously purchased items with the oldest last purchase', items: quickOrderSuggestions.notBoughtRecently },
-            { key: 'buyingLess', title: 'Buying Less', subtitle: 'Items currently buying below their historical average quantity', items: quickOrderSuggestions.buyingLess },
+            { key: 'newItems', title: t("newItems"), subtitle: t("newItemsHint"), items: quickOrderSuggestions.newItems },
+            { key: 'notBoughtRecently', title: t("notBoughtSinceLong"), subtitle: t("notBoughtHint"), items: quickOrderSuggestions.notBoughtRecently },
+            { key: 'buyingLess', title: t("buyingLess"), subtitle: t("buyingLessHint"), items: quickOrderSuggestions.buyingLess },
           ].map((group) => (
             <div key={group.key} className="auditQuickOrderGroup">
               <div className="auditQuickOrderGroupHeader">

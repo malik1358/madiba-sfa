@@ -1,5 +1,6 @@
 import ExportableTable from "../../../components/ExportableTable";
 import { formatKsaDateTime } from "../../../lib/workdayActivity";
+import { orderAuditText } from "../../../lib/orderAuditCopy";
 
 function formatAmount(value) {
   const amount = Number(value || 0);
@@ -10,37 +11,38 @@ function formatAmount(value) {
   });
 }
 
-export default function VisitHistory({ visits = [], loading = false }) {
+export default function VisitHistory({ visits = [], loading = false, language = "en" }) {
   const rows = Array.isArray(visits) ? visits : [];
+  const t = (key) => orderAuditText(language, key);
 
   return (
     <section className="auditSection">
       <div className="auditTransactionHeader">
         <div>
-          <h3>Visit History</h3>
+          <h3>{t("visitHistory")}</h3>
           <p className="auditSectionNote">
-            All field and collection visits for this customer by any user, with date and outcome.
+            {t("visitHistoryHint")}
           </p>
         </div>
         <span className="auditTransactionCount">
-          {loading ? "Loading..." : `${rows.length} visit${rows.length === 1 ? "" : "s"}`}
+          {loading ? t("loadingVisits") : `${rows.length}`}
         </span>
       </div>
 
       {loading ? (
-        <div className="auditEmpty">Loading visits...</div>
+        <div className="auditEmpty">{t("loadingVisits")}</div>
       ) : (
         <ExportableTable filename="customer-visit-history" sheetName="Visits" className="moduleTableWrap" style={{ marginTop: "10px" }}>
           <table className="moduleTable moduleBiTable">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>User</th>
-                <th>Type</th>
-                <th>Outcome</th>
-                <th>Amount</th>
-                <th>Next Visit</th>
-                <th>Remark</th>
+                <th>{t("date")}</th>
+                <th>{t("user")}</th>
+                <th>{t("type")}</th>
+                <th>{t("outcome")}</th>
+                <th>{t("amount")}</th>
+                <th>{t("nextVisit")}</th>
+                <th>{t("remark")}</th>
               </tr>
             </thead>
             <tbody>
@@ -57,7 +59,7 @@ export default function VisitHistory({ visits = [], loading = false }) {
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7}>No visits recorded for this customer.</td>
+                  <td colSpan={7}>{t("noVisits")}</td>
                 </tr>
               )}
             </tbody>

@@ -26,6 +26,7 @@ import { loadOpenProspectCustomers } from "../../lib/openProspectCustomers";
 import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
 import { evaluateOrderSchemes, formatSchemeDetail, lookupSchemeApplication } from "../../lib/orderSchemes";
 import { customerMatchesFieldSearch, rankFieldSearchRows } from "../../lib/fieldCustomerSearch";
+import { orderAuditText } from "../../lib/orderAuditCopy";
 import {
   formatLastOrderValue,
   formatSchemeValue,
@@ -145,38 +146,39 @@ function formatMoney(value) {
 }
 
 function OrderTotalsPanel({ totals, actions, remark, language = "en" }) {
+  const t = (key) => orderAuditText(language, key);
   const cashLabel = totals.cashDiscountTotal > 0
     ? formatMoneyAmount(totals.cashDiscountTotal)
-    : "None";
+    : t("none");
   const valueLabel = totals.valueDiscountTotal > 0
     ? formatMoneyAmount(totals.valueDiscountTotal)
-    : "None";
+    : t("none");
   const schemeLabel = totals.schemeDiscountTotal > 0
     ? formatMoneyAmount(totals.schemeDiscountTotal)
-    : "None";
+    : t("none");
   const vatLabel = formatOrderVatLabel(totals, { language });
 
   return (
     <>
       <div className="moduleOrderTotals">
         <div>
-          <span>Before discount</span>
+          <span>{t("beforeDiscount")}</span>
           <strong>{formatMoneyAmount(totals.wholesaleTotal)}</strong>
         </div>
         <div>
-          <span>Cash discount</span>
+          <span>{t("cashDiscount")}</span>
           <strong>{cashLabel}</strong>
         </div>
         <div>
-          <span>Value discount (SKU ≥ 5,000)</span>
+          <span>{t("valueDiscount")}</span>
           <strong>{valueLabel}</strong>
         </div>
         <div>
-          <span>Scheme discount</span>
+          <span>{t("schemeDiscount")}</span>
           <strong>{schemeLabel}</strong>
         </div>
         <div className="moduleOrderTotalsExcl">
-          <span>Amount without VAT</span>
+          <span>{t("amountWithoutVat")}</span>
           <strong>{formatMoneyAmount(totals.amountExclVat)}</strong>
         </div>
         <div>
@@ -184,7 +186,7 @@ function OrderTotalsPanel({ totals, actions, remark, language = "en" }) {
           <strong>{formatMoneyAmount(totals.vatAmount)}</strong>
         </div>
         <div className="moduleOrderTotalsIncl">
-          <span>Amount after VAT</span>
+          <span>{t("amountAfterVat")}</span>
           <strong>{formatMoneyAmount(totals.amountInclVat)}</strong>
         </div>
       </div>
@@ -194,14 +196,15 @@ function OrderTotalsPanel({ totals, actions, remark, language = "en" }) {
   );
 }
 
-function PaymentTypeControl({ paymentType, onChange, pricingRegion, pricingType = "wholesale", allowedRegions, onRegionChange }) {
+function PaymentTypeControl({ paymentType, onChange, pricingRegion, pricingType = "wholesale", allowedRegions, onRegionChange, language = "en" }) {
+  const t = (key) => orderAuditText(language, key);
   const canSelectRegion = Array.isArray(allowedRegions) && allowedRegions.length > 1;
 
   return (
     <div className="moduleFilterRow" style={{ marginTop: "12px" }}>
       {canSelectRegion ? (
         <label>
-          Pricing Region
+          {t("pricingRegion")}
           <select
             className="moduleInput"
             value={pricingRegion}
@@ -216,14 +219,14 @@ function PaymentTypeControl({ paymentType, onChange, pricingRegion, pricingType 
         </label>
       ) : null}
       <label>
-        Payment Type
+        {t("paymentType")}
         <select
           className="moduleInput"
           value={paymentType}
           onChange={(event) => onChange(normalizePaymentType(event.target.value))}
         >
-          <option value="credit">Credit</option>
-          <option value="cash">Cash</option>
+          <option value="credit">{t("credit")}</option>
+          <option value="cash">{t("cash")}</option>
         </select>
       </label>
       <div className="moduleHint" style={{ alignSelf: "end", paddingBottom: "8px" }}>
@@ -2158,7 +2161,7 @@ export default function NewOrderPage() {
 
         <section className="moduleSection">
           <div className="moduleSectionHeader">
-            <h2>Outstanding Customerwise</h2>
+            <h2>{orderAuditText(language, "outstandingCustomerwise")}</h2>
             <span>
               {displayOutstanding.source === "machine_open"
                 ? "SFA Machine Open (same as Balance Confirmation)"
@@ -2192,13 +2195,13 @@ export default function NewOrderPage() {
             </div>
           )}
 
-          {!selectedCustomer && <div className="moduleHint">Select a customer to view outstanding details.</div>}
+          {!selectedCustomer && <div className="moduleHint">{orderAuditText(language, "selectCustomerOutstanding")}</div>}
 
-          {selectedCustomer && outstandingLoading && <div className="moduleLoading">Loading outstanding details...</div>}
+          {selectedCustomer && outstandingLoading && <div className="moduleLoading">{orderAuditText(language, "loadingOutstanding")}</div>}
 
           {selectedCustomer && !outstandingLoading && analytics?.paymentBehavior ? (
             <div className="moduleHint" style={{ marginTop: "10px" }}>
-              <strong>Payment behavior:</strong>{" "}
+              <strong>{orderAuditText(language, "paymentBehavior")}</strong>{" "}
               {analytics.paymentBehavior.avgDaysToPay != null
                 ? `Avg ${analytics.paymentBehavior.avgDaysToPay} days to pay`
                   + (Number(analytics.paymentBehavior.openAmountInAvg || 0) > 0.009
@@ -2238,12 +2241,12 @@ export default function NewOrderPage() {
                 <table className="moduleTable">
                   <thead>
                     <tr>
-                      <th>Customer</th>
+                      <th>{orderAuditText(language, "customer")}</th>
                       {visibleOutstandingBuckets.map((label) => (
                         <th key={`bucket-head-${label}`}>{label} days</th>
                       ))}
-                      <th>Open Invoices</th>
-                      <th>Total Outstanding</th>
+                      <th>{orderAuditText(language, "openInvoices")}</th>
+                      <th>{orderAuditText(language, "totalOutstanding")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2263,13 +2266,13 @@ export default function NewOrderPage() {
                 <table className="moduleTable">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Ref. No.</th>
-                      <th>Pending Amount</th>
-                      <th>Due Date</th>
-                      <th>Overdue Days</th>
-                      <th>Invoice Day</th>
-                      <th>Salesman</th>
+                      <th>{orderAuditText(language, "date")}</th>
+                      <th>{orderAuditText(language, "refNo")}</th>
+                      <th>{orderAuditText(language, "pendingAmount")}</th>
+                      <th>{orderAuditText(language, "dueDate")}</th>
+                      <th>{orderAuditText(language, "overdueDays")}</th>
+                      <th>{orderAuditText(language, "invoiceDay")}</th>
+                      <th>{orderAuditText(language, "salesman")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2308,7 +2311,7 @@ export default function NewOrderPage() {
 
         <section className="moduleSection" id="catalogue-customer">
           <div className="moduleSectionHeader">
-            <h2>Customer Search</h2>
+            <h2>{orderAuditText(language, "customerSearch")}</h2>
             {editOrderId && <span>Editing order #{editOrderId}</span>}
           </div>
           <NearestCustomerSuggestions
@@ -2317,7 +2320,7 @@ export default function NewOrderPage() {
             locationUnavailable={nearestCustomersUnavailable}
             onSelect={(customer) => selectCustomer(customer.customer_code, customer.customer_name)}
             onRefresh={refreshNearestCustomers}
-            actionLabel="Select"
+            actionLabel={language === "ar" ? "اختيار" : "Select"}
           />
           <div className="moduleFilterRow">
             <div className="moduleCustomerSearch">
@@ -2339,7 +2342,7 @@ export default function NewOrderPage() {
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => selectCustomer(customer.customer_code, customer.customer_name)}
                     >
-                      <strong>{customer.customer_name || "Unnamed customer"}{customer.is_prospect ? " (Prospect)" : ""}</strong>
+                      <strong>{customer.customer_name || orderAuditText(language, "unnamedCustomer")}{customer.is_prospect ? ` (${orderAuditText(language, "prospect")})` : ""}</strong>
                       <span>{customer.customer_code || "-"}</span>
                     </button>
                   ))}
@@ -2351,10 +2354,10 @@ export default function NewOrderPage() {
               value={selectedCustomerCode}
               onChange={(event) => selectCustomer(event.target.value)}
             >
-              <option value="">Select customer</option>
+              <option value="">{orderAuditText(language, "selectCustomer")}</option>
               {filteredCustomers.map((customer) => (
                 <option key={customer.customer_code} value={customer.customer_code}>
-                  {customer.customer_code} - {customer.customer_name}{customer.is_prospect ? " (Prospect)" : ""}
+                  {customer.customer_code} - {customer.customer_name}{customer.is_prospect ? ` (${orderAuditText(language, "prospect")})` : ""}
                 </option>
               ))}
             </select>
@@ -2367,10 +2370,11 @@ export default function NewOrderPage() {
             pricingType={pricingType}
             allowedRegions={allowedPricingRegions}
             onRegionChange={setSelectedPricingRegion}
+            language={language}
           />
 
           {!selectedCustomer && (
-            <div className="moduleHint">Select a customer to start building an order.</div>
+            <div className="moduleHint">{orderAuditText(language, "selectCustomerHint")}</div>
           )}
         </section>
 
@@ -2398,7 +2402,7 @@ export default function NewOrderPage() {
             {loadingCustomerHistory && (
               <section className="moduleSection">
                 <SkeletonHandoff loading skeleton={<CardListSkeleton cards={4} />} label="Loading customer details sections...">
-                  <div className="moduleLoading">Loading customer details sections...</div>
+                  <div className="moduleLoading">{orderAuditText(language, "loadingHistory")}</div>
                 </SkeletonHandoff>
               </section>
             )}
@@ -2415,7 +2419,7 @@ export default function NewOrderPage() {
                   language={language}
                   showOrderLink={!catalogueMode}
                 />
-                <MonthlyPerformance analytics={analytics} />
+                <MonthlyPerformance analytics={analytics} language={language} />
                 <CategoryPerformance
                   analytics={analytics}
                   itemCatalog={mergedItemsMaster}
@@ -2432,6 +2436,7 @@ export default function NewOrderPage() {
                   schemeApplications={schemeApplications}
                   eodStock={eodStock}
                   enforceEodStockCap={enforceEodStockCap}
+                  language={language}
                 />
                 <QuickOrder
                   quickOrderSuggestions={quickOrderSuggestions}
@@ -2488,14 +2493,14 @@ export default function NewOrderPage() {
             {!loadingCustomerHistory && !analytics && (
               <section className="moduleSection">
                 <div className="moduleHint">
-                  No customer transaction history found for audit sections. You can still create the order using the full item list below.
+                  {orderAuditText(language, "noHistoryForOrder")}
                 </div>
               </section>
             )}
 
             <section className="moduleSection">
               <div className="moduleSectionHeader">
-                <h2>Full Item List</h2>
+                <h2>{orderAuditText(language, "fullItemList")}</h2>
                 <span>
                   {mergedItemsMaster.length} catalog items • {orderSummary.itemCount} selected • {qtyFormat(orderSummary.totalQuantity)} units
                 </span>
@@ -2505,7 +2510,7 @@ export default function NewOrderPage() {
                 <ExpandableSearch
                   inputClassName="moduleInput"
                   type="text"
-                  placeholder="Search item code, name, or category"
+                  placeholder={orderAuditText(language, "searchItems")}
                   value={itemSearch}
                   onChange={(event) => setItemSearch(event.target.value)}
                   language={language}
@@ -2524,14 +2529,14 @@ export default function NewOrderPage() {
                 <table className="moduleTable moduleOrderTable">
                   <thead>
                     <tr>
-                      <th>Category</th>
-                      <th>Item</th>
-                      <th>Qty</th>
-                      <th>Total</th>
-                      <th>Price</th>
-                      <th>Cash Discount</th>
-                      <th>Value Discount</th>
-                      <th>Scheme</th>
+                      <th>{orderAuditText(language, "category")}</th>
+                      <th>{orderAuditText(language, "item")}</th>
+                      <th>{orderAuditText(language, "qty")}</th>
+                      <th>{orderAuditText(language, "total")}</th>
+                      <th>{orderAuditText(language, "price")}</th>
+                      <th>{orderAuditText(language, "cashDiscountShort")}</th>
+                      <th>{orderAuditText(language, "valueDiscountShort")}</th>
+                      <th>{orderAuditText(language, "scheme")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2677,6 +2682,7 @@ export default function NewOrderPage() {
                 pricingType={pricingType}
                 allowedRegions={allowedPricingRegions}
                 onRegionChange={setSelectedPricingRegion}
+                language={language}
               />
               <OrderTotalsPanel
                 totals={orderTotals}
@@ -2684,12 +2690,12 @@ export default function NewOrderPage() {
                 actions={(
                   <div className="moduleOrderBar">
                     <div>
-                      <span>Current Order after VAT</span>
+                      <span>{orderAuditText(language, "currentOrderAfterVat")}</span>
                       <strong>{formatMoneyAmount(orderTotals.amountInclVat)}</strong>
                     </div>
                     <div className="moduleOrderActions">
                       <button type="button" onClick={handleSaveDraft} disabled={savingOrder || submittingOrder || deletingDraft || downloadingPdf || orderSubmissionBlocked}>
-                        {savingOrder && !savingQuotation ? "Saving..." : draftOrderId ? "Update Draft" : "Save Draft"}
+                        {savingOrder && !savingQuotation ? orderAuditText(language, "saving") : draftOrderId ? orderAuditText(language, "updateDraft") : orderAuditText(language, "saveDraft")}
                       </button>
                       {canSaveQuotation ? (
                         <button
@@ -2767,6 +2773,7 @@ export default function NewOrderPage() {
                 showTransactions={showTransactions}
                 setShowTransactions={setShowTransactions}
                 analytics={analytics}
+                language={language}
               />
             )}
 

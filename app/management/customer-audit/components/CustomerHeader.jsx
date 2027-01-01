@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatPaymentDaysLabel, HISTORIC_PERFORMANCE_PERIOD_LABEL, HISTORIC_PERFORMANCE_SHORT_LABEL } from "../../../lib/paymentBehavior.js";
 import { blockedByAvgDaysMessage } from "../../../lib/customerOrderBlock.js";
 import GenerateOrderLinkButton from "../../../components/GenerateOrderLinkButton";
+import { orderAuditText } from "../../../lib/orderAuditCopy";
 
 export default function CustomerHeader({
   customer,
@@ -18,9 +19,10 @@ export default function CustomerHeader({
   language = "en",
   showOrderLink = true,
 }) {
+  const t = (key) => orderAuditText(language, key);
   const salesmanLabel = String(outstandingSalesman || "").trim()
     || String(customer.current_salesman_code || "").trim()
-    || "NO SALESMAN";
+    || t("noSalesman");
   const payment = analytics?.paymentBehavior || null;
   const avgDaysLabel = formatPaymentDaysLabel(payment);
   const unpaidTotal = Number(payment?.outstandingTotal || 0);
@@ -56,18 +58,18 @@ export default function CustomerHeader({
 
       <section className="auditSummaryGrid">
         <div className="auditSummaryCard">
-          <span>Orders</span>
+          <span>{t("orders")}</span>
           <strong>{analytics?.orderCount ?? 0}</strong>
         </div>
         <div className="auditSummaryCard">
-          <span>Last Purchase</span>
+          <span>{t("lastPurchase")}</span>
           <strong>{analytics?.latestDate || "-"}</strong>
         </div>
         <div className="auditSummaryCard">
-          <span>Avg Days to Pay</span>
+          <span>{t("avgDaysToPay")}</span>
           <strong>{receiptsPending ? "…" : avgDaysLabel}</strong>
           {receiptsPending ? (
-            <em className="auditSummaryCardMeta">Loading receipts…</em>
+            <em className="auditSummaryCardMeta">{t("loadingReceipts")}</em>
           ) : payment?.avgDaysToPay != null ? (
             <em className="auditSummaryCardMeta">
               Lifetime
@@ -97,11 +99,11 @@ export default function CustomerHeader({
             </em>
           ) : null}
           <Link href={settlementHref} className="auditSummaryCardLink">
-            Settlement detail
+            {t("settlementDetail")}
           </Link>
         </div>
         <div className="auditSummaryCard">
-          <span>Unpaid Bills</span>
+          <span>{t("unpaidBills")}</span>
           <strong>
             {unpaidTotal > 0
               ? unpaidTotal.toLocaleString("en-US", { maximumFractionDigits: 0 })
@@ -117,7 +119,7 @@ export default function CustomerHeader({
           ) : null}
         </div>
         <div className="auditSummaryCard">
-          <span>Receipt amount (last 10 days)</span>
+          <span>{t("receiptLast10")}</span>
           <strong>
             {receiptsPending
               ? "…"
@@ -127,9 +129,9 @@ export default function CustomerHeader({
           </strong>
         </div>
         <div className="auditSummaryCard">
-          <span>Order block (Avg ≥ 120)</span>
+          <span>{t("orderBlock")}</span>
           <strong style={{ color: orderBlock?.blocked ? "#b42318" : "var(--sfa-success)" }}>
-            {orderBlock?.blocked ? "Blocked" : "Allowed"}
+            {orderBlock?.blocked ? t("blocked") : t("allowed")}
           </strong>
           {orderBlock?.isAdminUnblocked ? (
             <em className="auditSummaryCardMeta">

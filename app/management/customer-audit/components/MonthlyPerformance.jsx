@@ -1,21 +1,23 @@
 import { monthName, numberFormat, trendClass } from '../lib/format';
 import ExportableTable from '../../../components/ExportableTable';
+import { orderAuditText } from '../../../lib/orderAuditCopy';
 
-export default function MonthlyPerformance({ analytics }) {
+export default function MonthlyPerformance({ analytics, language = "en" }) {
+  const t = (key) => orderAuditText(language, key);
   return (
     <section className="auditSection">
-      <h3>Monthly Performance</h3>
+      <h3>{t("monthlyPerformance")}</h3>
       <ExportableTable filename="customer-monthly-performance" sheetName="Monthly" className="auditTableScroll">
         <table className="auditMatrix auditPerformanceMatrix">
           <thead>
             <tr className="auditYearRow">
-              <th rowSpan="2">Metric</th>
+              <th rowSpan="2">{t("metric")}</th>
               {analytics.yearGroups.map((group) => (
                 <th key={group.year} colSpan={group.months.length} className="auditYearHeader">
                   {group.year}
                 </th>
               ))}
-              <th rowSpan="2" className="auditTotalHeader">Total</th>
+              <th rowSpan="2" className="auditTotalHeader">{t("total")}</th>
             </tr>
             <tr className="auditMonthRow">
               {analytics.months.map((month) => (
@@ -25,7 +27,7 @@ export default function MonthlyPerformance({ analytics }) {
           </thead>
           <tbody>
             <tr>
-              <th>Sales</th>
+              <th>{t("sales")}</th>
               {analytics.monthlySummary.map((month, index) => {
                 const previous = index > 0 ? analytics.monthlySummary[index - 1].sales : 0;
                 return (
@@ -37,7 +39,7 @@ export default function MonthlyPerformance({ analytics }) {
               <td className="auditMatrixTotal">{numberFormat(analytics.monthlySummary.reduce((total, month) => total + month.sales, 0))}</td>
             </tr>
             <tr>
-              <th>Receipts</th>
+              <th>{language === "ar" ? "الإيصالات" : "Receipts"}</th>
               {analytics.monthlySummary.map((month, index) => {
                 const previous = index > 0 ? Number(analytics.monthlySummary[index - 1].receipts || 0) : 0;
                 const value = Number(month.receipts || 0);
@@ -55,7 +57,7 @@ export default function MonthlyPerformance({ analytics }) {
               </td>
             </tr>
             <tr>
-              <th>SKUs Sold</th>
+              <th>{t("skusSold")}</th>
               {analytics.monthlySummary.map((month, index) => {
                 const previous = index > 0 ? analytics.monthlySummary[index - 1].skuCount : 0;
                 return (

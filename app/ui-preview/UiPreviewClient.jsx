@@ -5,6 +5,8 @@ import HoldToConfirmButton from "../components/HoldToConfirmButton";
 import ProgressSubmitButton from "../components/ProgressSubmitButton";
 import SkeletonHandoff, { CardListSkeleton, TableSkeleton } from "../components/SkeletonHandoff";
 import ExpandableSearch from "../components/ExpandableSearch";
+import NextVisitCard from "../components/NextVisitCard";
+import NearestCustomerSuggestions from "../components/NearestCustomerSuggestions";
 import { PALETTE_OPTIONS, THEME_PALETTES, resolvePaletteId } from "../lib/themePalettes";
 
 export default function UiPreviewClient({ palette: paletteParam, screen = "home" }) {
@@ -52,19 +54,25 @@ export default function UiPreviewClient({ palette: paletteParam, screen = "home"
               <h2>Field Salesman</h2>
               <div className="roleBadge">SALESMAN</div>
             </section>
-            <section className="moduleNearestCustomers">
-              <div className="moduleSectionHeader"><h2>Nearest customers</h2></div>
-              <div className="moduleNearestCustomersList">
-                <article className="moduleNearestCustomersCard">
-                  <div className="moduleNearestCustomersInfo"><strong>Al Noor Trading</strong><div className="moduleCode">1748</div></div>
-                  <span className="moduleNearestCustomersDistance">0.4 km</span>
-                </article>
-                <article className="moduleNearestCustomersCard">
-                  <div className="moduleNearestCustomersInfo"><strong>Jeddah Mart</strong><div className="moduleCode">1690</div></div>
-                  <span className="moduleNearestCustomersDistance">0.8 km</span>
-                </article>
-              </div>
-            </section>
+            <div className="dashboardNearestCustomers">
+              <NextVisitCard
+                customer={{ customer_name: "Al Noor Stationery", customer_code: "3001", distanceKm: 0 }}
+                language="en"
+                actions={[
+                  { key: "visit", label: "Check in" },
+                  { key: "order", label: "New order" },
+                  { key: "collection", label: "Collect" },
+                ]}
+              />
+              <NearestCustomerSuggestions
+                suggestions={[{ customer_name: "Jeddah Mart", customer_code: "1690", distanceKm: 0.8 }]}
+                actions={() => ([
+                  { key: "visit", label: "Check in", href: "#visit" },
+                  { key: "order", label: "New order", href: "#order" },
+                  { key: "collection", label: "Collect", href: "#collect" },
+                ])}
+              />
+            </div>
             <div className="menuGrid">
               <button type="button" className="menuCard"><strong>My Day</strong><span>Attendance and visits</span></button>
               <button type="button" className="menuCard"><strong>New Order</strong><span>Create a customer order</span></button>

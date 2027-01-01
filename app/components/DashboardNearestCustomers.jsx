@@ -11,11 +11,12 @@ import { fetchSalesScope } from "../lib/salesScope.js";
 import { getSupabaseClient } from "../lib/supabase.js";
 import { useNearestCustomerSuggestions } from "../hooks/useNearestCustomerSuggestions.js";
 import NearestCustomerSuggestions from "./NearestCustomerSuggestions.jsx";
+import NextVisitCard from "./NextVisitCard.jsx";
 
 const ACTION_LABELS = {
-  visit: { en: "Visit without order", ar: "زيارة بدون طلب" },
+  visit: { en: "Check in", ar: "تسجيل حضور" },
   order: { en: "New order", ar: "طلب جديد" },
-  collection: { en: "Collection", ar: "تحصيل" },
+  collection: { en: "Collect", ar: "تحصيل" },
 };
 
 export default function DashboardNearestCustomers({ moduleAccess, language = "en" }) {
@@ -78,17 +79,35 @@ export default function DashboardNearestCustomers({ moduleAccess, language = "en
     return null;
   }
 
+  const nextVisit = !finding && suggestions.length > 0 ? suggestions[0] : null;
+  const laterSuggestions = nextVisit ? suggestions.slice(1) : suggestions;
+  const nextActions = nextVisit
+    ? buildNearestCustomerActions(nextVisit, moduleAccess, labels, navigateHandlers)
+    : [];
+
   return (
     <div className="dashboardNearestCustomers">
-      <NearestCustomerSuggestions
-        suggestions={suggestions}
-        loading={finding}
-        locationUnavailable={locationUnavailable}
-        onRefresh={refresh}
-        actions={(customer) =>
-          buildNearestCustomerActions(customer, moduleAccess, labels, navigateHandlers)
-        }
-      />
+      {nextVisit ? (
+        <NextVisitCard
+          customer={nextVisit}
+          actions={nextActions}
+          language={language}
+          onAction={(action) => {
+            if (typeof action.onClick === "function") action.onClick(nextVisit);
+          }}
+        />
+      ) : null}
+      {finding || locationUnavailable || laterSuggestions.length > 0 ? (
+        <NearestCustomerSuggestions
+          suggestions={laterSuggestions}
+          loading={finding}
+          locationUnavailable={locationUnavailable}
+          onRefresh={refresh}
+          actions={(customer) =>
+            buildNearestCustomerActions(customer, moduleAccess, labels, navigateHandlers)
+          }
+        />
+      ) : null}
     </div>
   );
 }

@@ -39,7 +39,7 @@ The service role is server-only. Losing the scope checks in an API route would e
 
 ## App shell
 
-Theme colours live as CSS variables on `:root` / `html[data-palette]`. `ACTIVE_PALETTE` in `app/lib/themePalettes.js` is `palm-gold` (Option F). Other named palettes remain available: `current`, A `desert-ink`, B `oasis-green`, C `riyadh-slate`, D `saffron-indigo`, E `red-sea`, and G `copper-dusk`. Optional dark tokens exist on `html[data-theme="dark"]` and stay inactive. Field micro-interactions are `HoldToConfirmButton`, `ProgressSubmitButton`, `SkeletonHandoff`, and `ExpandableSearch`. Local-only `/ui-preview` renders palette and motion samples when `NEXT_PUBLIC_APP_ENV` is non-production.
+Theme colours live as CSS variables on `:root` / `html[data-palette]`. `ACTIVE_PALETTE` in `app/lib/themePalettes.js` is `palm-gold` (Option F). Other named palettes remain available: `current`, A `desert-ink`, B `oasis-green`, C `riyadh-slate`, D `saffron-indigo`, E `red-sea`, and G `copper-dusk`. Optional dark tokens exist on `html[data-theme="dark"]` and stay inactive. Field micro-interactions are `HoldToConfirmButton`, `ProgressSubmitButton`, `SkeletonHandoff`, and `ExpandableSearch`. Local-only `/ui-preview` renders palette and motion samples when `NEXT_PUBLIC_APP_ENV` is non-production. Home promotes the nearest customer through `NextVisitCard`.
 
 `OfflineSyncBadge` reads pending and failed rows from `app/lib/offlineSyncQueue.js` and shows a fixed bottom badge while anything is still waiting to sync. It refreshes on `madiba-offline-queue-changed` and when the phone comes back online.
 

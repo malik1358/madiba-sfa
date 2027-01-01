@@ -25,8 +25,13 @@ import {
   hasCollectionVisit,
   injectAdvanceCustomerIntoQueues,
   sumCollectionReceivedInLastDays,
+  addCalendarDays,
+  applyFundsReceivedDefaults,
   assertCollectionVisitRemark,
   collectionVisitRequiresRemark,
+  collectionVisitShowsFollowUp,
+  defaultCollectionAmountReceived,
+  defaultCollectionNextVisitDate,
   hasCollectionVisitRemark,
   resolveCollectionVisitCopyFiles,
   COLLECTION_VISIT_RECEIPT_REQUIRED_ERROR,
@@ -1252,6 +1257,32 @@ test("collection visit remark is required when full overdue is not received", ()
     }),
     { message: COLLECTION_VISIT_REMARK_REQUIRED_ERROR },
   );
+});
+
+test("funds received form defaults amount, cash, and a 7-day follow-up only when partial", () => {
+  assert.equal(defaultCollectionAmountReceived({ total_receivable_amount: 12450 }), "12450");
+  assert.equal(defaultCollectionAmountReceived({ total_receivable_amount: 0 }), "");
+  assert.equal(addCalendarDays("2027-01-01", 7), "2027-01-08");
+  assert.equal(defaultCollectionNextVisitDate("2027-01-01"), "2027-01-08");
+
+  assert.equal(collectionVisitShowsFollowUp("FUNDS_RECEIVED", "12450", 5000), false);
+  assert.equal(collectionVisitShowsFollowUp("FUNDS_RECEIVED", "2000", 5000), true);
+  assert.equal(collectionVisitShowsFollowUp("FUNDS_RECEIVED", "", 5000), false);
+  assert.equal(collectionVisitShowsFollowUp("ASKED_COME_LATER", "", 5000), true);
+  assert.equal(collectionVisitShowsFollowUp("TRANSFER_TO_LEGAL", "", 5000), false);
+
+  const paid = applyFundsReceivedDefaults({}, { total_receivable_amount: 12450, total_due_amount: 5000 }, "2027-01-01");
+  assert.equal(paid.amountReceived, "12450");
+  assert.equal(paid.receiptMode, "CASH");
+  assert.equal(paid.nextVisitAt, undefined);
+
+  const partial = applyFundsReceivedDefaults(
+    { amountReceived: "2000" },
+    { total_receivable_amount: 12450, total_due_amount: 5000 },
+    "2027-01-01",
+  );
+  assert.equal(partial.receiptMode, "CASH");
+  assert.equal(partial.nextVisitAt, "2027-01-08");
 });
 
 test("funds received promotes a payment-only photo to the compulsory receipt copy", () => {

@@ -1,13 +1,15 @@
 import { customerVisibilityScope } from "./customerAccess.js";
 import { canonicalCustomerCode, removeDuplicateNameCodeCustomers } from "./customerCode.js";
+import { normalizeKsaMobile } from "./customerContact.js";
 import { customerMatchesSharedCodeSet } from "./customerShares.js";
 import {
   applyCustomerSalesmanScopeFilter,
   customerAssignmentMatchesScope,
 } from "./customerSalesmanAssignment.js";
 import { profileHasCompanyWideSalesScope } from "./salesScopeAccess.js";
+import { rankFieldSearchRows } from "./fieldCustomerSearch.js";
 
-const SEARCH_SELECT = "customer_code,customer_name,current_salesman_code,previous_salesman_code,latest_transaction_date,is_active";
+const SEARCH_SELECT = "customer_code,customer_name,current_salesman_code,previous_salesman_code,latest_transaction_date,is_active,city,area,mobile,latitude,longitude";
 const SEARCH_LIMIT = 20;
 
 function normalizeSearchText(value) {
@@ -18,7 +20,22 @@ export function customerSearchOrFilter(query) {
   const needle = String(query || "").trim().replace(/[%_,()*"]/g, "");
   if (needle.length < 2) return "";
   const pattern = /[^A-Za-z0-9]/.test(needle) ? `"%${needle}%"` : `%${needle}%`;
-  return `customer_code.ilike.${pattern},customer_name.ilike.${pattern}`;
+  const parts = [
+    `customer_code.ilike.${pattern}`,
+    `customer_name.ilike.${pattern}`,
+    `city.ilike.${pattern}`,
+    `area.ilike.${pattern}`,
+    `mobile.ilike.${pattern}`,
+  ];
+  const digits = needle.replace(/\D/g, "");
+  if (digits.length >= 4 && digits !== needle) {
+    parts.push(`mobile.ilike.%${digits}%`);
+  }
+  const normalizedMobile = normalizeKsaMobile(needle);
+  if (normalizedMobile && normalizedMobile !== needle && normalizedMobile !== digits) {
+    parts.push(`mobile.ilike.%${normalizedMobile}%`);
+  }
+  return parts.join(",");
 }
 
 /**
@@ -52,16 +69,27 @@ function searchScore(customer, needle) {
   if (code.includes(needle)) return 60;
   if (name.startsWith(needle)) return 40;
   if (name.includes(needle)) return 20;
+  const city = normalizeSearchText(customer?.city);
+  const area = normalizeSearchText(customer?.area);
+  if (city.includes(needle) || area.includes(needle)) return 15;
+  const mobile = normalizeKsaMobile(customer?.mobile);
+  const queryMobile = normalizeKsaMobile(needle);
+  if (mobile && queryMobile && mobile.includes(queryMobile)) return 50;
   return 0;
 }
 
-export function rankCustomerSearchRows(rows, query) {
+export function rankCustomerSearchRows(rows, query, options = {}) {
   const needle = normalizeSearchText(query);
-  return [...(rows || [])].sort((left, right) => {
+  const scored = [...(rows || [])].sort((left, right) => {
     const scoreDelta = searchScore(right, needle) - searchScore(left, needle);
     if (scoreDelta) return scoreDelta;
     return normalizeSearchText(left?.customer_code).localeCompare(normalizeSearchText(right?.customer_code));
   });
+  if (!needle) return scored;
+  const topScore = searchScore(scored[0], needle);
+  const top = scored.filter((row) => searchScore(row, needle) === topScore);
+  const rest = scored.filter((row) => searchScore(row, needle) !== topScore);
+  return [...rankFieldSearchRows(top, options), ...rest];
 }
 
 async function readCustomerRows(request) {
@@ -165,5 +193,10 @@ export async function findCustomersForSettlementSearch(admin, scope, query) {
     current_salesman_code: row.current_salesman_code || "",
     previous_salesman_code: row.previous_salesman_code || "",
     latest_transaction_date: row.latest_transaction_date || "",
+    city: row.city || "",
+    area: row.area || "",
+    mobile: row.mobile || "",
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
   }));
 }

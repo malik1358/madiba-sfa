@@ -16,20 +16,23 @@ import {
 test("customer search waits for at least two characters", () => {
   assert.equal(customerSearchOrFilter(""), "");
   assert.equal(customerSearchOrFilter("1"), "");
-  assert.equal(customerSearchOrFilter("13"), "customer_code.ilike.%13%,customer_name.ilike.%13%");
+  assert.equal(
+    customerSearchOrFilter("13"),
+    "customer_code.ilike.%13%,customer_name.ilike.%13%,city.ilike.%13%,area.ilike.%13%,mobile.ilike.%13%",
+  );
 });
 
 test("customer search drops characters that would break the filter", () => {
   assert.equal(
     customerSearchOrFilter("13,16"),
-    "customer_code.ilike.%1316%,customer_name.ilike.%1316%",
+    "customer_code.ilike.%1316%,customer_name.ilike.%1316%,city.ilike.%1316%,area.ilike.%1316%,mobile.ilike.%1316%",
   );
 });
 
 test("customer search quotes names that contain spaces", () => {
   assert.equal(
     customerSearchOrFilter("Al Furs"),
-    `customer_code.ilike."%Al Furs%",customer_name.ilike."%Al Furs%"`,
+    `customer_code.ilike."%Al Furs%",customer_name.ilike."%Al Furs%",city.ilike."%Al Furs%",area.ilike."%Al Furs%",mobile.ilike."%Al Furs%"`,
   );
 });
 

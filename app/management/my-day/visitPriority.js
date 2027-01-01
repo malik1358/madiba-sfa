@@ -1,4 +1,5 @@
 import { customerMatchesMasterSearch } from "../../lib/customerMasterQuery.js";
+import { customerMatchesFieldSearch, rankFieldSearchRows } from "../../lib/fieldCustomerSearch.js";
 import { customerAccountCodesMatch } from "../../lib/outstanding.js";
 import { canonicalizeSalesmanDisplayText } from "../../lib/salesmanSpellingAliases.js";
 
@@ -16,6 +17,7 @@ export function customerMatchesVisitSearch(row, search = "") {
   }
 
   if (customerMatchesMasterSearch(row, query)) return true;
+  if (customerMatchesFieldSearch(row, query)) return true;
   return customerAccountCodesMatch(row?.customer_code, query);
 }
 
@@ -79,9 +81,12 @@ export function outstandingVisitBand(row) {
   return 4;
 }
 
-export function filterAndRankVisitCustomers(rows, search = "") {
-  return (rows || [])
-    .filter((row) => customerMatchesVisitSearch(row, search))
+export function filterAndRankVisitCustomers(rows, search = "", options = {}) {
+  const matched = (rows || []).filter((row) => customerMatchesVisitSearch(row, search));
+  if (String(search || "").trim()) {
+    return rankFieldSearchRows(matched, options);
+  }
+  return matched
     .sort((a, b) => {
       const byAging = outstandingVisitBand(a) - outstandingVisitBand(b);
       if (byAging !== 0) return byAging;

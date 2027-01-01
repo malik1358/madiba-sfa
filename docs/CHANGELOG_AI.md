@@ -5,6 +5,7 @@ Decisions and hazards recorded from the repository (code, SQL, and git history t
 **Living doc for Cursor and Copilot.** Both tools develop this app. At the start of a task, read this file with the other `docs/` files. When a later change alters a rule in `docs/BUSINESS_RULES.md`, architecture in `docs/ARCHITECTURE.md`, schema in `docs/DATABASE.md`, or deploy in `docs/DEPLOYMENT.md`, add a short dated note at the top of the “Recent agent notes” section below and update the matching doc in the same change.
 
 ## Recent agent notes
+- **2027-01-01** — Field customer search on My Day, New Order, Payment Collections, and Customer Audit now matches phone, city, and area. Typed results put nearby customers first, then the most recent. No migration. See `docs/BUSINESS_RULES.md`.
 - **2027-01-01** — Management MIS adds a **KSA sales** pack: last-7-day overview, customers, divisions, returns, salesman app orders, and a read-only pending-order snapshot. Month-end slides are unchanged. Amounts include VAT. No migration. See `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE.md`.
 - **2027-01-01** — My Day, Visit Without Order, Payment Collections, New Order, and Product Catalogue now show a Visit snapshot card before the form: outstanding, overdue aging, last order, and active schemes. No migration. See `docs/BUSINESS_RULES.md`, `docs/ARCHITECTURE.md`.
 - **2027-01-01** — Home now shows the nearest customer as a Next visit card with large Check in, New order, and Collect buttons. Other nearby customers stay below. No migration. See `docs/BUSINESS_RULES.md`.

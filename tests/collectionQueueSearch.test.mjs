@@ -19,6 +19,8 @@ test("matchesCollectionCustomerQuery finds Art Mart by name tokens and compact t
   assert.equal(matchesCollectionCustomerQuery(row, "1071c"), true);
   assert.equal(matchesCollectionCustomerQuery(row, "2280"), true);
   assert.equal(matchesCollectionCustomerQuery(row, "unknown party"), false);
+  assert.equal(matchesCollectionCustomerQuery({ ...row, area: "Balad", mobile: "0551112233" }, "Balad"), true);
+  assert.equal(matchesCollectionCustomerQuery({ ...row, area: "Balad", mobile: "0551112233" }, "0551112233"), true);
 });
 
 test("matchesCollectionCustomerQuery uses outstanding invoice party name after code merge", () => {

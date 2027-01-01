@@ -27,7 +27,7 @@ export default function CustomerList({ customers, selectedSalesman, setSelectedS
             inputClassName=""
             type="search"
             value={search}
-            placeholder="Code or customer name..."
+            placeholder="Name, code, phone, or area..."
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
@@ -35,7 +35,7 @@ export default function CustomerList({ customers, selectedSalesman, setSelectedS
 
       <div className="auditCustomerCount">
         {search.trim().length < 2
-          ? "Search a customer code or name. Details load after you choose one."
+          ? "Search a customer name, code, phone, or area. Details load after you choose one."
           : searching
             ? "Searching..."
             : <><strong>{customers.length}</strong> matches</>}

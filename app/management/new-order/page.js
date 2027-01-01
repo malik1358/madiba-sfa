@@ -25,6 +25,7 @@ import { isProspectCustomerCode } from "../../lib/customerCode";
 import { loadOpenProspectCustomers } from "../../lib/openProspectCustomers";
 import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
 import { evaluateOrderSchemes, formatSchemeDetail, lookupSchemeApplication } from "../../lib/orderSchemes";
+import { customerMatchesFieldSearch, rankFieldSearchRows } from "../../lib/fieldCustomerSearch";
 import {
   formatLastOrderValue,
   formatSchemeValue,
@@ -966,29 +967,30 @@ export default function NewOrderPage() {
     [catalogueMode, mergedItemsMaster, suggestionItems]
   );
 
-  const filteredCustomers = useMemo(() => {
-    const q = customerSearch.trim().toLowerCase();
-    return customers.filter((customer) => {
-      if (!customer?.is_prospect && isExcludedNewOrderCustomer(customer)) return false;
-      if (!q) return true;
-      return (
-        String(customer.customer_code || "").toLowerCase().includes(q) ||
-        String(customer.customer_name || "").toLowerCase().includes(q)
-      );
-    });
-  }, [customers, customerSearch]);
-
-  const customerNameSuggestions = useMemo(
-    () => customerSearch.trim() ? filteredCustomers.slice(0, 10) : [],
-    [customerSearch, filteredCustomers]
-  );
-
   const {
     suggestions: nearestCustomerSuggestions,
     loading: nearestCustomersLoading,
     locationUnavailable: nearestCustomersUnavailable,
     refresh: refreshNearestCustomers,
   } = useNearestCustomerSuggestions(customers);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim();
+    const matched = customers.filter((customer) => {
+      if (!customer?.is_prospect && isExcludedNewOrderCustomer(customer)) return false;
+      if (!q) return true;
+      return customerMatchesFieldSearch(customer, q);
+    });
+    if (!q) return matched;
+    return rankFieldSearchRows(matched, {
+      nearestCodes: nearestCustomerSuggestions.map((row) => row.customer_code),
+    });
+  }, [customers, customerSearch, nearestCustomerSuggestions]);
+
+  const customerNameSuggestions = useMemo(
+    () => customerSearch.trim() ? filteredCustomers.slice(0, 10) : [],
+    [customerSearch, filteredCustomers]
+  );
 
   const filteredItems = useMemo(() => {
     const q = itemSearch.trim().toLowerCase();
@@ -2322,7 +2324,7 @@ export default function NewOrderPage() {
               <ExpandableSearch
                 inputClassName="moduleInput"
                 type="text"
-                placeholder="Search customer by code or name"
+                placeholder={language === "ar" ? "ابحث بالاسم أو الرمز أو الجوال أو المنطقة" : "Search name, code, phone, or area"}
                 value={customerSearch}
                 onChange={(event) => setCustomerSearch(event.target.value)}
                 autoComplete="off"

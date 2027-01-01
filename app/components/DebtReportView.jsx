@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "./AppLanguageSwitch";
 import ExportableTable from "./ExportableTable";
+import SkeletonHandoff, { TableSkeleton } from "./SkeletonHandoff";
 import MorningAttendanceGate from "./MorningAttendanceGate";
 import SupabaseUnavailable from "./SupabaseUnavailable";
 import BiExcelHead, { useBiExcelFilters } from "../management/business-dashboard/BiExcelHead";
@@ -266,7 +267,9 @@ export default function DebtReportView({ view = "bad-debts" }) {
               ) : null}
               {error && !denied && !signedOut ? <p className="moduleHint">{error}</p> : null}
               {loading || accessLoading ? (
-                <div className="moduleLoading">{t("loading")}</div>
+                <SkeletonHandoff loading skeleton={<TableSkeleton rows={8} columns={6} />} label={t("loading")}>
+                  <div className="moduleLoading">{t("loading")}</div>
+                </SkeletonHandoff>
               ) : showTable && rows.length === 0 ? (
                 <div className="moduleHint">{t("noRows")}</div>
               ) : showTable ? (

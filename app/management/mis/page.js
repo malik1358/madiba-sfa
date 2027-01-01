@@ -790,7 +790,7 @@ function buildSlides(report, language) {
     {
       key: "monthly-sales",
       label: "Monthly sales",
-      color: "#0f4c5c",
+      color: "#142016",
       values: months.map((ym) => Number(report.monthlySales?.[ym] || 0)),
     },
     {
@@ -803,7 +803,7 @@ function buildSlides(report, language) {
   ];
   const madibaFocusCats = ["Sundry", "Personal Care", "Fragrance", "Baby Care"];
   const madibaCatColors = {
-    Sundry: "#0f4c5c",
+    Sundry: "#854d0e",
     "Personal Care": "#0891b2",
     Fragrance: "#7c3aed",
     "Baby Care": "#ea580c",
@@ -826,7 +826,7 @@ function buildSlides(report, language) {
     {
       key: "monthly-gp",
       label: "Monthly GP",
-      color: "#0f4c5c",
+      color: "#142016",
       values: months.map((ym) => Number(report.monthlyGp?.[ym] || 0)),
     },
     {
@@ -841,7 +841,7 @@ function buildSlides(report, language) {
     {
       key: "repeat-pct",
       label: "Repeat mix %",
-      color: "#0f4c5c",
+      color: "#142016",
       values: months.map((ym) => Number(report.monthlyRepeat?.[ym]?.pct || 0)),
     },
     {

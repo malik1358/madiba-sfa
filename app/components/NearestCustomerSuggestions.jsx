@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { formatDistanceKm } from "../lib/geo.js";
 import { translate, useAppLanguage } from "../lib/appLanguage.js";
+import SkeletonHandoff, { CardListSkeleton } from "./SkeletonHandoff.jsx";
 
 const TEXT = {
   title: { en: "Nearest customers", ar: "أقرب العملاء" },
@@ -53,7 +54,9 @@ export default function NearestCustomerSuggestions({
       <div className="moduleHint">{t("hint")}</div>
 
       {loading ? (
-        <div className="moduleLoading">{t("loading")}</div>
+        <SkeletonHandoff loading skeleton={<CardListSkeleton cards={3} />} label={t("loading")}>
+          <div className="moduleLoading">{t("loading")}</div>
+        </SkeletonHandoff>
       ) : suggestions.length > 0 ? (
         <div className="moduleNearestCustomersList">
           {suggestions.map((customer) => {

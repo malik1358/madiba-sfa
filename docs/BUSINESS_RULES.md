@@ -2,6 +2,14 @@
 
 Rules below are implemented in code. If a screen disagrees with this file, trust the code and update this file. Amounts and dates are KSA (`Asia/Riyadh`) unless a job comment says the window is India time.
 
+## Field UI motion and colour
+
+- Destructive or irreversible field actions use hold-to-confirm: Delete Draft on New Order / Customer Audit, End of Day on My Day and the workday bar, and Save Collection Visit. The fill grows from the left in English and from the right in Arabic. Releasing early cancels. Keyboard users hold Enter or Space; `prefers-reduced-motion` uses a two-step confirm.
+- Submit Order / Submit Final Order show **Please wait…**, then **Order placed ✓**, or **Saved, will sync** when the offline order queue keeps the row on the phone. The button stays disabled while pending.
+- Slow loads on Customer Audit, ledger, collection/BI/debt reports, catalogue packing, My Day, and home nearest customers show shimmer skeletons, then crossfade to the real content.
+- On phones, customer and product search starts as an icon and expands into the search bar.
+- Colour tokens live in `app/globals.css`. The live palette is Option F Palm Gold (`ACTIVE_PALETTE = "palm-gold"`): palm shell/table header `#142016`, gold brand `#854d0e`, paper `#f7f3e6`. The previous teal scheme and options A–E and G stay available as named palettes.
+
 ## App speed history
 
 - One speed sample is taken at 09:00, 12:00, 15:00 and 18:00 KSA, including Friday. Each sample records the same public build-info time, Auth health time, keyed settings read, customer count, and two-day order count. The Actions job keeps the fastest of three public build-info hits. Auth health keeps the fastest of two attempts. Database probes warm one connection first and keep the fastest of two attempts. History is `system_settings.app_performance_daily_v1`, one row per KSA hour, kept for 90 days. The first samples are `baseline` / `collecting`. After three earlier samples, a timing is `slower` only when it is at least 2× the median, at least 500 ms above that median, and above the metric absolute floor (1s for network/DB probes; 400 ms for the in-region build-info probe). A slower or failed run emails `malik@pinasz.com`. A repeat in the same KSA hour does not send a second email.

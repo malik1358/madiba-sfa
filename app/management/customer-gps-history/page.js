@@ -217,7 +217,7 @@ export default function CustomerGpsHistoryPage() {
                       <table className="moduleTable" style={{ minWidth: "1150px" }}>
                         <thead><tr>
                           {["code", "customer", "oldGps", "newGps", "distance", "actor", "savedAt", "source", "approval"].map((key) => (
-                            <th key={key} scope="col" style={{ background: "#0f4c5c", color: "#fff" }}>{t(key)}</th>
+                            <th key={key} scope="col" style={{ background: "var(--sfa-table-header)", color: "var(--sfa-table-header-text)" }}>{t(key)}</th>
                           ))}
                         </tr></thead>
                         <tbody>{history.map((row) => (

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
+import SkeletonHandoff, { TableSkeleton } from "../../components/SkeletonHandoff";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
@@ -1497,7 +1498,11 @@ export default function BusinessDashboardPage() {
           </section>
           ) : null}
 
-          {view === "operations" && loading && <div className="moduleLoading">{t("loading")}</div>}
+          {view === "operations" && loading && (
+            <SkeletonHandoff loading skeleton={<TableSkeleton rows={8} columns={6} />} label={t("loading")}>
+              <div className="moduleLoading">{t("loading")}</div>
+            </SkeletonHandoff>
+          )}
 
           {view === "operations" && !loading && dashboard && (
             <>

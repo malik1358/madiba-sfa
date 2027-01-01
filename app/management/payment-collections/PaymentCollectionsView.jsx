@@ -4,6 +4,8 @@ import { isManagementRole } from "../../lib/moduleAccess.js";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
+import ExpandableSearch from "../../components/ExpandableSearch";
+import HoldToConfirmButton from "../../components/HoldToConfirmButton";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import NearestCustomerSuggestions from "../../components/NearestCustomerSuggestions";
@@ -1167,6 +1169,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
   const [legalCustomers, setLegalCustomers] = useState([]);
   const [form, setForm] = useState(buildInitialForm());
   const [savingCustomerCode, setSavingCustomerCode] = useState("");
+  const [collectionSavePhase, setCollectionSavePhase] = useState("idle");
   const [legalBusyCode, setLegalBusyCode] = useState("");
   const [customerFilter, setCustomerFilter] = useState("");
   const [selectedSalesmen, setSelectedSalesmen] = useState([]);
@@ -2166,6 +2169,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
     }
 
     setSavingCustomerCode(row.customer_code);
+    setCollectionSavePhase("pending");
     setError("");
     let saveWatchdog = 0;
     if (typeof window !== "undefined") {
@@ -2474,6 +2478,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
         : payload?.whatsapp?.error
           ? `${t("msgVisitSaved")} ${t("msgWhatsappNotSent")}: ${payload.whatsapp.error}`
           : t("msgVisitSaved");
+      setCollectionSavePhase(saveResult.queued ? "queued" : "success");
 
       const isNative = await isNativeMobilePlatform();
       await presentWhatsappSummaryAfterSave(whatsappSummary, {
@@ -2511,6 +2516,7 @@ export default function PaymentCollectionsView({ view = "due" }) {
         void processOfflineQueue(async () => session.access_token);
       }
     } catch (err) {
+      setCollectionSavePhase("idle");
       showPopup({ message: localizeApiMessage(err.message || t("msgSaveFailed")), variant: "error" });
     } finally {
       if (saveWatchdog && typeof window !== "undefined") {
@@ -3040,8 +3046,8 @@ export default function PaymentCollectionsView({ view = "due" }) {
 
             <div className="moduleCollectorFilterGrid" style={{ marginBottom: "10px" }}>
               <div>
-                <input
-                  className="moduleInput"
+                <ExpandableSearch
+                  inputClassName="moduleInput"
                   value={customerFilter}
                   onChange={(event) => setCustomerFilter(event.target.value)}
                   placeholder={t("customerFilterPlaceholder")}
@@ -3813,9 +3819,20 @@ export default function PaymentCollectionsView({ view = "due" }) {
                                 </div>
 
                                 <div className="moduleInlineStack moduleActionStack" style={{ marginTop: "12px" }}>
-                                  <button type="button" className="modulePrimaryButton" onClick={() => saveVisit(row)} disabled={savingCustomerCode === row.customer_code}>
-                                    {savingCustomerCode === row.customer_code ? t("saving") : t("saveVisit")}
-                                  </button>
+                                  <HoldToConfirmButton
+                                    className="modulePrimaryButton progressSubmitButton"
+                                    onConfirm={() => saveVisit(row)}
+                                    disabled={savingCustomerCode === row.customer_code}
+                                    data-state={savingCustomerCode === row.customer_code ? "pending" : collectionSavePhase}
+                                  >
+                                    {savingCustomerCode === row.customer_code
+                                      ? t("saving")
+                                      : collectionSavePhase === "queued"
+                                        ? (language === "ar" ? "تم الحفظ، ستتم المزامنة" : "Saved, will sync")
+                                        : collectionSavePhase === "success"
+                                          ? (language === "ar" ? "تم حفظ التحصيل ✓" : "Collection saved ✓")
+                                          : t("saveVisit")}
+                                  </HoldToConfirmButton>
                                   {view === "legal" || row.legal_transfer?.is_transferred ? (
                                     <button type="button" className="moduleInlineButton moduleActionButton" onClick={() => toggleLegal(row, "remove")} disabled={legalBusyCode === row.customer_code}>{legalBusyCode === row.customer_code ? t("removingLegal") : t("removeLegal")}</button>
                                   ) : (

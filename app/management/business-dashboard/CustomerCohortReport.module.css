@@ -28,13 +28,13 @@
 
 .table tbody th {
   top: auto;
-  background: #ffffff;
-  color: #0f4c5c;
+  background: var(--sfa-surface);
+  color: var(--sfa-table-header);
   vertical-align: middle;
 }
 
 .table tbody tr:nth-child(even) th {
-  background: #f3fbfb;
+  background: var(--sfa-bg);
 }
 
 .table tfoot th {

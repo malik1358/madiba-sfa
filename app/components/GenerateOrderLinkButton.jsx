@@ -272,7 +272,7 @@ export default function GenerateOrderLinkButton({
       {link?.url ? (
         <div style={{ display: "grid", gap: "6px", maxWidth: "100%" }}>
           <em className="moduleHint">{t(language, "validFor")}</em>
-          <strong style={{ color: "#0f4c5c" }}>
+          <strong style={{ color: "var(--sfa-table-header)" }}>
             {pricingRegionLabel(link.pricingRegion)} · {pricingTypeLabel(language, link.pricingType)}
           </strong>
           <code style={{

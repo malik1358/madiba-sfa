@@ -182,9 +182,9 @@ export default function StaleOrderBlockRolloutPanel({ language = "en" }) {
               "all",
             )}
             style={{
-              background: policy.enabledForAll ? "#b91c1c" : "#0f4c5c",
+              background: policy.enabledForAll ? "#b91c1c" : "var(--sfa-table-header)",
               color: "#ffffff",
-              borderColor: policy.enabledForAll ? "#991b1b" : "#0a3a45",
+              borderColor: policy.enabledForAll ? "#991b1b" : "var(--sfa-shell)",
             }}
           >
             {busyKey === "all"
@@ -262,7 +262,7 @@ export default function StaleOrderBlockRolloutPanel({ language = "en" }) {
                               enabled: !row.enrolledIndividually,
                             }, toggleKey)}
                             style={{
-                              background: row.enrolledIndividually ? "#b91c1c" : "#0f766e",
+                              background: row.enrolledIndividually ? "#b91c1c" : "var(--sfa-success)",
                               color: "#ffffff",
                               borderColor: "transparent",
                               opacity: policy?.enabledForAll ? 0.55 : 1,

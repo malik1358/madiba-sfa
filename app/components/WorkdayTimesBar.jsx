@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { translate, useAppLanguage } from "../lib/appLanguage";
 import { useAppPopup } from "./AppPopupProvider";
+import HoldToConfirmButton from "./HoldToConfirmButton";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { useTodayWorkdayLogs } from "../hooks/useTodayWorkdayLogs";
 import { insertMorningAttendanceOnce, notifyMorningAttendanceComplete, notifyWorkdayTimesUpdated } from "../lib/morningAttendance";
@@ -231,14 +232,13 @@ export default function WorkdayTimesBar() {
         <strong>{t("lunchIn")}:</strong> {formatKsaTime(lunchTimes.lunchInAt)}
       </span>
       <span className="workdayTimesPunch">
-        <button
-          type="button"
+        <HoldToConfirmButton
           className="workdayTimesPunchButton"
-          onClick={() => punchDay("END_OF_DAY")}
+          onConfirm={() => punchDay("END_OF_DAY")}
           disabled={!loginDone || dayOutDone || Boolean(busy)}
         >
           {busy === "END_OF_DAY" ? t("saving") : t("dayOut")}
-        </button>
+        </HoldToConfirmButton>
       </span>
     </div>
   );

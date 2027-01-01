@@ -138,7 +138,7 @@ export default function ReceivableDaysReport({
     {
       key: "receivable_days",
       label: t("receivableDays"),
-      color: "#0f4c5c",
+      color: "#142016",
       values: rows.map((row) => Number(row.receivable_days || 0)),
     },
     {

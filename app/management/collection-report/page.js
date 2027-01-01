@@ -7,6 +7,7 @@ import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import AccessibleHeaderLink from "../../components/AccessibleHeaderLink";
 import DaySummaryBox from "../../components/DaySummaryBox";
 import ExportableTable from "../../components/ExportableTable";
+import SkeletonHandoff, { TableSkeleton } from "../../components/SkeletonHandoff";
 import MultiSelectDropdown from "../../components/MultiSelectDropdown";
 import { serializeMultiSelectParam } from "../../lib/multiSelect";
 import { UNLOGGED_IDLE_THRESHOLD_MINUTES } from "../../lib/collectionDaySummary";
@@ -446,7 +447,11 @@ export default function CollectionReportPage() {
               <Link href="/" className="moduleInlineButton">Go to login</Link>
             </div>
           ) : null}
-          {loading && <div className="moduleLoading">{t("loading")}</div>}
+          {loading && (
+            <SkeletonHandoff loading skeleton={<TableSkeleton rows={8} columns={6} />} label={t("loading")}>
+              <div className="moduleLoading">{t("loading")}</div>
+            </SkeletonHandoff>
+          )}
 
           {!loading && report && (
             <>

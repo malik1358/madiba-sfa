@@ -1,6 +1,8 @@
 import { qtyFormat } from '../lib/format';
 import { calculateGrandTotal } from '../lib/orderHelpers';
 import StaleCustomerBlockPanel from '../../../components/StaleCustomerBlockPanel';
+import HoldToConfirmButton from '../../../components/HoldToConfirmButton';
+import ProgressSubmitButton from '../../../components/ProgressSubmitButton';
 
 export default function OrderReview({
   showOrderReview,
@@ -16,6 +18,8 @@ export default function OrderReview({
   language = 'en',
   deleteDraft = null,
   submitOrder,
+  submitQueued = false,
+  submitSuccess = false,
   setShowOrderReview,
   draftOrderId,
   loadedOrderStatus = 'DRAFT',
@@ -61,7 +65,7 @@ export default function OrderReview({
               </div>
               <div className="auditOrderReviewRate">
                 <span>Rate</span>
-                <strong style={{ color: priceList[String(item.item_code).trim().toUpperCase()] ? '#0f766e' : 'red' }}>
+                <strong style={{ color: priceList[String(item.item_code).trim().toUpperCase()] ? 'var(--sfa-success)' : 'red' }}>
                   {priceList[String(item.item_code).trim().toUpperCase()] ? Number(priceList[String(item.item_code).trim().toUpperCase()]).toLocaleString('en-US', { maximumFractionDigits: 0 }) : 'PRICE NOT FOUND'}
                 </strong>
               </div>
@@ -99,18 +103,27 @@ export default function OrderReview({
             </button>
           ) : null}
           {canDeleteDraft ? (
-            <button
-              type="button"
+            <HoldToConfirmButton
               className="auditDeleteDraftButton"
               disabled={savingOrder || submittingOrder || deletingDraft}
-              onClick={deleteDraft}
+              onConfirm={deleteDraft}
+              language={language}
             >
               {deletingDraft ? 'Deleting...' : 'Delete Draft'}
-            </button>
+            </HoldToConfirmButton>
           ) : null}
-          <button type="button" className="auditSubmitOrderButton" disabled={savingOrder || submittingOrder || deletingDraft || orderWriteBlocked || Boolean(staleOrderBlock?.blocked)} onClick={submitOrder}>
-            {submittingOrder ? 'Submitting...' : 'Submit Final Order'}
-          </button>
+          <ProgressSubmitButton
+            className="auditSubmitOrderButton"
+            disabled={savingOrder || submittingOrder || deletingDraft || orderWriteBlocked || Boolean(staleOrderBlock?.blocked)}
+            onClick={submitOrder}
+            pending={submittingOrder}
+            success={submitSuccess}
+            queued={submitQueued}
+            idleLabel={language === 'ar' ? 'إرسال الطلب النهائي' : 'Submit Final Order'}
+            successLabel={language === 'ar' ? 'تم تقديم الطلب ✓' : 'Order placed ✓'}
+            queuedLabel={language === 'ar' ? 'تم الحفظ، ستتم المزامنة' : 'Saved, will sync'}
+            language={language}
+          />
         </div>
       </div>
     </div>

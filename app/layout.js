@@ -1,4 +1,6 @@
 import "./globals.css";
+import { ACTIVE_PALETTE, paletteById } from "./lib/themePalettes";
+import ThemePaletteBoot from "./components/ThemePaletteBoot";
 import BuildUpdateWatcher from "./components/BuildUpdateWatcher";
 import GlobalAppStatus from "./components/GlobalAppStatus";
 import WorkdayTimesBar from "./components/WorkdayTimesBar";
@@ -32,7 +34,7 @@ export const metadata = {
     title: "MADIBA SFA",
     statusBarStyle: "default",
   },
-  themeColor: "#073f4c",
+  themeColor: paletteById(ACTIVE_PALETTE).colors.shell,
   icons: {
     icon: "/icons/icon.svg",
     apple: "/icons/icon.svg",
@@ -44,7 +46,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#073f4c",
+  themeColor: paletteById(ACTIVE_PALETTE).colors.shell,
 };
 
 export default function RootLayout({ children }) {
@@ -54,10 +56,11 @@ export default function RootLayout({ children }) {
   const buildTime = formatBuildDateTime(resolveBuildTime());
 
   return (
-    <html lang="en" translate="no" className="notranslate">
+    <html lang="en" translate="no" className="notranslate" data-palette={ACTIVE_PALETTE} data-theme="light">
       <body data-build-id={buildId} data-build-time={buildTime}>
         <AppLanguageProvider>
           <AppPopupProvider>
+            <ThemePaletteBoot />
             {isLocal && (
               <div className="environmentBanner" role="status">
                 LOCAL / DEV - TEST DATA ONLY

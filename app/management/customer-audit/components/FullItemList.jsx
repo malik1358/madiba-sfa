@@ -4,6 +4,7 @@ import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { getPrice, normalizeCode } from "../lib/helpers";
 import { buildOrderCatalog } from "../lib/orderHelpers";
 import { formatSchemeDetail, lookupSchemeApplication } from "../../../lib/orderSchemes";
+import ExpandableSearch from "../../../components/ExpandableSearch";
 import { formatAppliedDiscount, getPricedOrderLine, lookupDiscountRate, lookupValueDiscountSlabs, previewValueDiscountRate } from "../../../lib/regionalPricing";
 import {
   countryEodStockDisplayQty,
@@ -93,7 +94,7 @@ export default function FullItemList({
       </div>
 
       <div className="moduleFilterRow">
-        <input className="moduleInput" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search item name, code, or category" aria-label="Search full item list" />
+        <ExpandableSearch inputClassName="moduleInput" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search item name, code, or category" aria-label="Search full item list" language={language} />
         <MultiSelectDropdown
           label={language === "ar" ? "الفئة" : "Category"}
           allLabel={language === "ar" ? "كل الفئات" : "All categories"}

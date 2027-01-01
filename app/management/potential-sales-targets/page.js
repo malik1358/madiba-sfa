@@ -258,18 +258,18 @@ export default function PotentialSalesTargetsPage() {
                       </tbody>
                       <tfoot>
                         <tr>
-                          <td colSpan={report.showSalesmanColumn ? 6 : 5} style={{ background: "#0f4c5c", color: "#ffffff", fontWeight: 700 }}>
+                          <td colSpan={report.showSalesmanColumn ? 6 : 5} style={{ background: "var(--sfa-table-header)", color: "#ffffff", fontWeight: 700 }}>
                             {t("totals")} · {rows.length}
                           </td>
-                          <td style={{ background: "#0f4c5c", color: "#ffffff", fontWeight: 700, textAlign: "right" }}>
+                          <td style={{ background: "var(--sfa-table-header)", color: "#ffffff", fontWeight: 700, textAlign: "right" }}>
                             {formatAmount(report.summary.totalOutstanding, language)}
                           </td>
                           {monthKeys.map((month) => (
-                            <td key={month} style={{ background: "#0f4c5c", color: "#ffffff", fontWeight: 700, textAlign: "right" }}>
+                            <td key={month} style={{ background: "var(--sfa-table-header)", color: "#ffffff", fontWeight: 700, textAlign: "right" }}>
                               {formatAmount(monthTotals[month], language)}
                             </td>
                           ))}
-                          <td style={{ background: "#0f4c5c", color: "#ffffff", fontWeight: 700, textAlign: "right" }}>
+                          <td style={{ background: "var(--sfa-table-header)", color: "#ffffff", fontWeight: 700, textAlign: "right" }}>
                             {formatAmount(totalExpectedSale, language)}
                           </td>
                         </tr>

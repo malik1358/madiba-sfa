@@ -1,6 +1,6 @@
 # Project overview
 
-MADIBA SFA is an internal sales-force application for a KSA distribution business. Field users record attendance, visits, orders, collections, and GPS. Office users approve orders, upload Tally/Excel datasets, and read management reports. The live UI is a Next.js app on Vercel. The live colour palette is Option F Palm Gold (`ACTIVE_PALETTE` in `app/lib/themePalettes.js`). The Android app is a Capacitor shell around that site (`capacitor.config.js` loads `https://madiba-sfa.vercel.app` unless `CAPACITOR_SERVER_URL` is set).
+MADIBA SFA is an internal sales-force application for a KSA distribution business. Field users record attendance, visits, orders, collections, and GPS. Office users approve orders, upload Tally/Excel datasets, and read management reports. The live UI is a Next.js app on Vercel. The live colour palette is Option F Palm Gold (`ACTIVE_PALETTE` in `app/lib/themePalettes.js`). Unsynced phone work shows a bottom badge, for example **3 orders waiting to sync**. The Android app is a Capacitor shell around that site (`capacitor.config.js` loads `https://madiba-sfa.vercel.app` unless `CAPACITOR_SERVER_URL` is set).
 
 This document was written from the repository (handover branch including docs through 2026-09-21). It does not describe a database that was queried live. Schema details come from `supabase/migrations/` and `sql/`. See `docs/CHANGELOG_AI.md` → “Incomplete repository evidence” for known gaps.
 

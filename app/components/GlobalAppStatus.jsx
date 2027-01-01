@@ -228,7 +228,9 @@ export default function GlobalAppStatus({ environment, buildId, buildTime = "" }
       </span>
       <span><strong>{t("network")}:</strong> {online ? t("online") : t("offline")}</span>
       {pendingSync > 0 ? (
-        <span><strong>{t("sync")}:</strong> {pendingSync} {t("pending")}</span>
+        <span className="globalAppStatusSync">
+          <strong>{pendingSync}</strong> {language === "ar" ? "بانتظار المزامنة" : "waiting to sync"}
+        </span>
       ) : null}
       <span className={dataStale || dataStatus.error ? "globalAppStatusDataWarn" : undefined}>
         <strong>{t("data")}:</strong>{" "}

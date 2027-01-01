@@ -3,6 +3,7 @@ import { ACTIVE_PALETTE, paletteById } from "./lib/themePalettes";
 import ThemePaletteBoot from "./components/ThemePaletteBoot";
 import BuildUpdateWatcher from "./components/BuildUpdateWatcher";
 import GlobalAppStatus from "./components/GlobalAppStatus";
+import OfflineSyncBadge from "./components/OfflineSyncBadge";
 import WorkdayTimesBar from "./components/WorkdayTimesBar";
 import GlobalLogoutButton from "./components/GlobalLogoutButton";
 import AdminLoginAsControl from "./components/AdminLoginAsControl";
@@ -75,6 +76,7 @@ export default function RootLayout({ children }) {
             <CollectorLoginNearCustomerPrompt />
             <MorningStaleCustomersPrompt />
             <GlobalAppStatus environment={environment} buildId={buildId} buildTime={buildTime} />
+            <OfflineSyncBadge />
             <WorkdayTimesBar />
             <AppMainNav />
             <ReportTableSorter />

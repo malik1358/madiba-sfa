@@ -192,6 +192,14 @@ export async function countUnresolvedOfflineQueue() {
   return pending.length + failed.length;
 }
 
+export async function listUnresolvedOfflineQueue() {
+  const [pending, failed] = await Promise.all([
+    listOfflineQueue("pending"),
+    listOfflineQueue("failed"),
+  ]);
+  return [...pending, ...failed];
+}
+
 /**
  * Move failed queue rows back to pending so money-critical collection visits
  * keep retrying after a deploy or reconnect. Optional predicate filters rows.

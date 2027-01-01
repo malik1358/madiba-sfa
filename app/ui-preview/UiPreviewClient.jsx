@@ -6,6 +6,7 @@ import ProgressSubmitButton from "../components/ProgressSubmitButton";
 import SkeletonHandoff, { CardListSkeleton, TableSkeleton } from "../components/SkeletonHandoff";
 import ExpandableSearch from "../components/ExpandableSearch";
 import NextVisitCard from "../components/NextVisitCard";
+import VisitSnapshotCard from "../components/VisitSnapshotCard";
 import NearestCustomerSuggestions from "../components/NearestCustomerSuggestions";
 import { PALETTE_OPTIONS, THEME_PALETTES, resolvePaletteId } from "../lib/themePalettes";
 
@@ -89,6 +90,15 @@ export default function UiPreviewClient({ palette: paletteParam, screen = "home"
 
         {screen === "order" ? (
           <>
+            <VisitSnapshotCard
+              customerName="Prompt Payer Trading"
+              customerCode="2003"
+              outstandingLabel="12,450"
+              overdueLabel="47 days"
+              lastOrderLabel="3,180 · 2026-12-14"
+              schemeLabel="A005425 + mix 40 CTN"
+              language="en"
+            />
             <section className="moduleSection">
               <div className="moduleSectionHeader"><h2>Customer Search</h2></div>
               <ExpandableSearch value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer by code or name" />

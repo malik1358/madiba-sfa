@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
   assertCollectionVisitRemark,
@@ -106,11 +107,12 @@ import {
   linkAttachmentsToEntity,
   storeAttachment,
 } from "../../lib/storage/attachmentRecords.js";
+import { rebuildPreparedManagementReports } from "../../lib/preparedManagementReportsServer.js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 function normalizeCode(value) {
   return String(value || "").trim().toUpperCase();
@@ -1618,6 +1620,13 @@ export async function POST(request) {
         }
         throw legalError;
       }
+      after(async () => {
+        try {
+          await rebuildPreparedManagementReports(admin, { trigger: "legal", timeBudgetMs: 90000 });
+        } catch (preparedError) {
+          console.error("Prepared expected collection rebuild after legal transfer failed:", preparedError);
+        }
+      });
     }
 
     queueTransactionBossAlerts(admin, {
@@ -1805,6 +1814,14 @@ export async function PATCH(request) {
         throw gpsLogError;
       }
     }
+
+    after(async () => {
+      try {
+        await rebuildPreparedManagementReports(admin, { trigger: "legal", timeBudgetMs: 90000 });
+      } catch (preparedError) {
+        console.error("Prepared expected collection rebuild after legal transfer failed:", preparedError);
+      }
+    });
 
     queueTransactionBossAlerts(admin, {
       actorUserId: user.id,

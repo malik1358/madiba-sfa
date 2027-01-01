@@ -83,7 +83,7 @@ UI strings are English and Arabic through `app/lib/appLanguage.js`. `profiles.pr
 
 ## Reporting in one paragraph
 
-Management BI reads the active sales batch (`active_sales`), optionally a monthly cube (`sales_bi_cube_v1` and, if created, `sales_bi_monthly`). When an outstanding workbook has been uploaded, collection queues read that JSON in `system_settings` and do not merge the `invoices` table. Settlement recomputes open balances with FIFO from sales and receipts (`app/lib/paymentBehavior.js`) and shows that next to Tally’s open amount. Do not collapse those two numbers into one.
+Management BI reads the active sales batch (`active_sales`), optionally a monthly cube (`sales_bi_cube_v1` and, if created, `sales_bi_monthly`). Reports that change only when sales, outstanding, receipts, EOD stock, or discontinued items are uploaded — including Expected Collection and Expected Stocked Sales — are calculated on that upload and stored in `system_settings`, so opening the screen reads the saved pack. Visit, GPS, attendance, and order screens stay live. When an outstanding workbook has been uploaded, collection queues read that JSON in `system_settings` and do not merge the `invoices` table. Settlement recomputes open balances with FIFO from sales and receipts (`app/lib/paymentBehavior.js`) and shows that next to Tally’s open amount. Do not collapse those two numbers into one.
 
 ## Docs in this handover
 

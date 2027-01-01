@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
-import { loadExpectedStockedSalesReport } from "../../lib/expectedStockedSalesServer.js";
+import { servePreparedManagementReport } from "../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ export async function GET(request) {
       }, 403);
     }
 
-    const report = await loadExpectedStockedSalesReport(admin);
+    const report = await servePreparedManagementReport(admin, "expectedStockedSales");
     return json({ success: true, ...report });
   } catch (error) {
     console.error("Expected stocked sales report failed:", String(error?.message || error));

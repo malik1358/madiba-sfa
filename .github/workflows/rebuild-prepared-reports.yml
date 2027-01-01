@@ -1,0 +1,56 @@
+name: Rebuild Prepared Reports
+
+on:
+  schedule:
+    # Hourly. Rebuilds upload-bound management reports that are missing, dirty, or date-stale.
+    - cron: "20 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild every prepared report even if it is already current"
+        required: false
+        default: "false"
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Rebuild prepared management reports
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          REBUILD_PREPARED_REPORTS_URL: ${{ secrets.REBUILD_PREPARED_REPORTS_URL }}
+          INPUT_FORCE: ${{ github.event.inputs.force }}
+        run: |
+          DEFAULT_URL='https://madiba-sfa.vercel.app/api/cron/rebuild-prepared-reports'
+          TARGET_URL="$(printf '%s' "$REBUILD_PREPARED_REPORTS_URL" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ -z "$TARGET_URL" || ! "$TARGET_URL" =~ /api/cron/rebuild-prepared-reports([/?].*)?$ ]]; then
+            TARGET_URL="$DEFAULT_URL"
+          fi
+
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "CRON_SECRET secret is missing"
+            exit 1
+          fi
+
+          CRON_SECRET_TRIMMED="$(printf '%s' "$CRON_SECRET" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          FORCE_VALUE="$(printf '%s' "${INPUT_FORCE:-false}" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ "$FORCE_VALUE" == "true" || "$FORCE_VALUE" == "1" ]]; then
+            TARGET_URL="${TARGET_URL}?force=1"
+          fi
+
+          status_code="$(curl -sS -L --post301 --post302 --post303 --max-time 280 -o response.json -w "%{http_code}" -X POST "$TARGET_URL" \
+            -H "x-cron-secret: $CRON_SECRET_TRIMMED" \
+            -H "Content-Type: application/json" \
+            --data '{}')"
+
+          if [[ "$status_code" -lt 200 || "$status_code" -ge 300 ]]; then
+            echo "Prepared report rebuild failed with HTTP $status_code"
+            cat response.json
+            exit 1
+          fi
+
+          echo "Prepared report rebuild succeeded with HTTP $status_code"
+          cat response.json

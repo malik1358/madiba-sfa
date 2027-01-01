@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { loadLedgerInvoicesReport } from "../../lib/ledgerInvoicesReportServer.js";
+import { servePreparedManagementReport } from "../../lib/preparedManagementReportsServer.js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
 import { getKsaDateString } from "../../lib/workdayActivity.js";
 
@@ -50,7 +50,7 @@ export async function GET(request) {
     }
 
     const params = new URL(request.url).searchParams;
-    const report = await loadLedgerInvoicesReport(admin, {
+    const report = await servePreparedManagementReport(admin, "ledgerInvoices", {
       from: params.get("from") || "",
       to: params.get("to") || "",
       todayIso: getKsaDateString(),

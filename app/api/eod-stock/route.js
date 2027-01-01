@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import {
@@ -17,9 +18,10 @@ import { loadCatalogueSheetPacking } from "../../lib/productCatalogueServer.js";
 import { canViewManagementReports, isCollectionOnlyAccess } from "../../lib/moduleAccess.js";
 import { storeUploadedExcel } from "../../lib/uploadFilesStorage.js";
 import { getKsaDateString } from "../../lib/workdayActivity.js";
+import { rebuildPreparedManagementReports } from "../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -220,6 +222,19 @@ export async function POST(request) {
     };
 
     await saveDataset(admin, payload);
+
+    after(async () => {
+      try {
+        if (!supabaseUrl || !serviceKey) return;
+        const prepared = await rebuildPreparedManagementReports(adminClient(), {
+          trigger: "eod",
+          timeBudgetMs: 120000,
+        });
+        console.info("Prepared management reports rebuilt after EOD stock upload:", prepared);
+      } catch (preparedError) {
+        console.error("Prepared management reports after EOD stock upload failed:", preparedError);
+      }
+    });
 
     const summary = summarizeEodStock(payload);
     const cityNames = applied.citiesPresent.map(eodCityLabel).filter(Boolean).join(", ");

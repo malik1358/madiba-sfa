@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
-import { loadInterCityStockTransferReport } from "../../lib/interCityStockTransferServer.js";
+import { servePreparedManagementReport } from "../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ export async function GET(request) {
       }, 403);
     }
 
-    const report = await loadInterCityStockTransferReport(admin);
+    const report = await servePreparedManagementReport(admin, "interCityStockTransfer");
     return json({ success: true, ...report });
   } catch (error) {
     console.error("Inter-city stock transfer report failed:", String(error?.message || error));

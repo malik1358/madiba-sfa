@@ -16,11 +16,23 @@ test("live palette stays on the current teal scheme", () => {
   assert.equal(THEME_PALETTES.current.colors.tableHeader, "#0f4c5c");
 });
 
-test("three named palette options are available but inactive", () => {
-  assert.deepEqual(PALETTE_OPTIONS, ["desert-ink", "oasis-green", "riyadh-slate"]);
+test("named palette options are available but inactive", () => {
+  assert.deepEqual(PALETTE_OPTIONS, [
+    "desert-ink",
+    "oasis-green",
+    "riyadh-slate",
+    "saffron-indigo",
+    "red-sea",
+    "palm-gold",
+    "copper-dusk",
+  ]);
   assert.equal(THEME_PALETTES["desert-ink"].option, "A");
   assert.equal(THEME_PALETTES["oasis-green"].option, "B");
   assert.equal(THEME_PALETTES["riyadh-slate"].option, "C");
+  assert.equal(THEME_PALETTES["saffron-indigo"].option, "D");
+  assert.equal(THEME_PALETTES["red-sea"].option, "E");
+  assert.equal(THEME_PALETTES["palm-gold"].option, "F");
+  assert.equal(THEME_PALETTES["copper-dusk"].option, "G");
 });
 
 test("each palette meets WCAG AA contrast for text, headers, and status colours", () => {

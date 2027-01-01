@@ -2,7 +2,8 @@
    THEME TOKENS
    Default palette is the current teal scheme.
    Switch ACTIVE_PALETTE in app/lib/themePalettes.js, or set
-   html[data-palette] to desert-ink | oasis-green | riyadh-slate.
+   html[data-palette] to desert-ink | oasis-green | riyadh-slate |
+   saffron-indigo | red-sea | palm-gold | copper-dusk.
    ========================================================== */
 
 :root,
@@ -94,6 +95,94 @@ html[data-palette="riyadh-slate"] {
   --sfa-danger: #be123c;
   --sfa-danger-bg: #fde8ee;
   --sfa-focus: #1e3a5f;
+}
+
+html[data-palette="saffron-indigo"] {
+  --sfa-bg: #f6f0e4;
+  --sfa-bg-accent: #efe4cf;
+  --sfa-surface: #fffdf8;
+  --sfa-text: #1a1430;
+  --sfa-text-strong: #120e24;
+  --sfa-muted: #5b5470;
+  --sfa-border: #ddd2bc;
+  --sfa-brand: #3b1d8f;
+  --sfa-brand-strong: #2a146e;
+  --sfa-shell: #241456;
+  --sfa-table-header: #2a146e;
+  --sfa-table-header-text: #ffffff;
+  --sfa-success: #0b6b3a;
+  --sfa-success-bg: #e5f6ec;
+  --sfa-warning: #9a3b00;
+  --sfa-warning-bg: #ffe8cc;
+  --sfa-danger: #9f1239;
+  --sfa-danger-bg: #fde8ee;
+  --sfa-focus: #3b1d8f;
+}
+
+html[data-palette="red-sea"] {
+  --sfa-bg: #f4f7f6;
+  --sfa-bg-accent: #e4eeec;
+  --sfa-surface: #ffffff;
+  --sfa-text: #1f1214;
+  --sfa-text-strong: #140c0e;
+  --sfa-muted: #6b5558;
+  --sfa-border: #e4d4d6;
+  --sfa-brand: #9f1239;
+  --sfa-brand-strong: #881337;
+  --sfa-shell: #6b1028;
+  --sfa-table-header: #9f1239;
+  --sfa-table-header-text: #ffffff;
+  --sfa-success: #0f6b3c;
+  --sfa-success-bg: #e5f6ec;
+  --sfa-warning: #9a3412;
+  --sfa-warning-bg: #ffedd5;
+  --sfa-danger: #9f1239;
+  --sfa-danger-bg: #fde8ee;
+  --sfa-focus: #9f1239;
+}
+
+html[data-palette="palm-gold"] {
+  --sfa-bg: #f7f3e6;
+  --sfa-bg-accent: #ece4cc;
+  --sfa-surface: #fffdf6;
+  --sfa-text: #142016;
+  --sfa-text-strong: #0c140e;
+  --sfa-muted: #5c5644;
+  --sfa-border: #ddd4b8;
+  --sfa-brand: #854d0e;
+  --sfa-brand-strong: #6b3d0b;
+  --sfa-shell: #142016;
+  --sfa-table-header: #142016;
+  --sfa-table-header-text: #ffffff;
+  --sfa-success: #166534;
+  --sfa-success-bg: #e7f6ec;
+  --sfa-warning: #8a4b08;
+  --sfa-warning-bg: #fff1cc;
+  --sfa-danger: #9f1239;
+  --sfa-danger-bg: #fde8ee;
+  --sfa-focus: #854d0e;
+}
+
+html[data-palette="copper-dusk"] {
+  --sfa-bg: #f8efe6;
+  --sfa-bg-accent: #f0e0d0;
+  --sfa-surface: #fffaf5;
+  --sfa-text: #2a160f;
+  --sfa-text-strong: #1c0e09;
+  --sfa-muted: #6d5648;
+  --sfa-border: #e4d0be;
+  --sfa-brand: #9a3412;
+  --sfa-brand-strong: #7c2d12;
+  --sfa-shell: #5c2410;
+  --sfa-table-header: #7c2d12;
+  --sfa-table-header-text: #ffffff;
+  --sfa-success: #0f6b3c;
+  --sfa-success-bg: #e5f6ec;
+  --sfa-warning: #9a3412;
+  --sfa-warning-bg: #ffedd5;
+  --sfa-danger: #9f1239;
+  --sfa-danger-bg: #fde8ee;
+  --sfa-focus: #9a3412;
 }
 
 html[data-theme="dark"] {

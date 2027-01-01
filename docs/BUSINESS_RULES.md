@@ -8,7 +8,7 @@ Rules below are implemented in code. If a screen disagrees with this file, trust
 - Submit Order / Submit Final Order show **Please wait…**, then **Order placed ✓**, or **Saved, will sync** when the offline order queue keeps the row on the phone. The button stays disabled while pending.
 - Slow loads on Customer Audit, ledger, collection/BI/debt reports, catalogue packing, My Day, and home nearest customers show shimmer skeletons, then crossfade to the real content.
 - On phones, customer and product search starts as an icon and expands into the search bar.
-- Colour tokens live in `app/globals.css`. The live palette remains the current teal scheme. Options A/B/C are implemented but inactive until Malik chooses.
+- Colour tokens live in `app/globals.css`. The live palette remains the current teal scheme. Options A–G are implemented but inactive until Malik chooses.
 
 ## App speed history
 

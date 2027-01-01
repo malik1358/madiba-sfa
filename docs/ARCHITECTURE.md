@@ -39,7 +39,7 @@ The service role is server-only. Losing the scope checks in an API route would e
 
 ## App shell
 
-Theme colours live as CSS variables on `:root` / `html[data-palette]`. `ACTIVE_PALETTE` in `app/lib/themePalettes.js` stays `current` until Malik chooses Option A (`desert-ink`), B (`oasis-green`), or C (`riyadh-slate`). Optional dark tokens exist on `html[data-theme="dark"]` and stay inactive. Field micro-interactions are `HoldToConfirmButton`, `ProgressSubmitButton`, `SkeletonHandoff`, and `ExpandableSearch`. Local-only `/ui-preview` renders palette and motion samples when `NEXT_PUBLIC_APP_ENV` is non-production.
+Theme colours live as CSS variables on `:root` / `html[data-palette]`. `ACTIVE_PALETTE` in `app/lib/themePalettes.js` stays `current` until Malik chooses a named option: A `desert-ink`, B `oasis-green`, C `riyadh-slate`, D `saffron-indigo`, E `red-sea`, F `palm-gold`, or G `copper-dusk`. Optional dark tokens exist on `html[data-theme="dark"]` and stay inactive. Field micro-interactions are `HoldToConfirmButton`, `ProgressSubmitButton`, `SkeletonHandoff`, and `ExpandableSearch`. Local-only `/ui-preview` renders palette and motion samples when `NEXT_PUBLIC_APP_ENV` is non-production.
 
 `app/layout.js` wraps every page with:
 

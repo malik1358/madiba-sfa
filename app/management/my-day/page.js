@@ -21,6 +21,7 @@ import SkeletonHandoff, { TableSkeleton } from "../../components/SkeletonHandoff
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import GenerateOrderLinkButton from "../../components/GenerateOrderLinkButton";
 import ExportableTable from "../../components/ExportableTable";
+import VisitSnapshotCard from "../../components/VisitSnapshotCard";
 import { useModuleAccess } from "../../hooks/useModuleAccess";
 import { detectTable } from "../../lib/schemaGuards";
 import { looksLikeCustomerCodeSearch } from "../../lib/customerMasterQuery";
@@ -45,6 +46,15 @@ import { isVisitStatusCustomer, removeDuplicateNameCodeCustomers } from "./custo
 import { daysSinceKsaDate } from "../../lib/latestCustomerVisits.js";
 import { buildProspectScheduleRows, filterAndRankVisitCustomers, mergePlannedVisitRows, splitVisitCustomersByOutstanding, visitScheduleSalesmanKey } from "./visitPriority";
 import { resolveVisitLastInvoiceDate, customerHasOutstandingBalance, customerOutstandingBreakdown, CUSTOMER_INACTIVE_WITH_OUTSTANDING_ERROR } from "../../lib/outstanding";
+import { loadPricePayload } from "../../lib/pricePayload";
+import { PRICE_CACHE_KEY } from "../../lib/priceApiConfig";
+import {
+  formatLastOrderValue,
+  formatSchemeValue,
+  formatSnapshotMoney,
+  outstandingFromMyDayRow,
+  overdueLabelFromMyDayRow,
+} from "../../lib/visitSnapshot";
 import {
   CUSTOMER_LOCATION_UPDATE_REPORT_ONLY,
   CUSTOMER_LOCATION_UPDATE_SKIP,
@@ -491,7 +501,22 @@ export default function MyDayPage({ mode = "default" } = {}) {
     customerMobile: "",
     stockChecks: [],
   });
+  const [visitSchemes, setVisitSchemes] = useState([]);
   useUnsavedEntryGuard(Boolean(activeVisitCustomerCode));
+
+  useEffect(() => {
+    let cancelled = false;
+    loadPricePayload("/api/pricing/cache", PRICE_CACHE_KEY)
+      .then((parsed) => {
+        if (!cancelled) setVisitSchemes(parsed.schemes || []);
+      })
+      .catch(() => {
+        if (!cancelled) setVisitSchemes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -2347,6 +2372,18 @@ export default function MyDayPage({ mode = "default" } = {}) {
     if (!row) return null;
     return (
       <div id="visit-report-panel" className="moduleVisitPanel" data-entry-form="open">
+        <VisitSnapshotCard
+          customerName={row.customer_name || ""}
+          customerCode={row.customer_code || ""}
+          outstandingLabel={formatSnapshotMoney(outstandingFromMyDayRow(row))}
+          overdueLabel={overdueLabelFromMyDayRow(row, language)}
+          lastOrderLabel={formatLastOrderValue({
+            date: row.last_invoice_date || row.latest_transaction_date || "",
+            language,
+          })}
+          schemeLabel={formatSchemeValue(visitSchemes, language)}
+          language={language}
+        />
         <div className="moduleSectionHeader">
           <h2>{t("visitReport")}</h2>
           <div className="moduleInlineStack">

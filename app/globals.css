@@ -9734,6 +9734,25 @@ tr.paymentSettleStatementLead td {
 .misDeckTab--active {
   background: var(--sfa-table-header); border-color: var(--sfa-table-header); color: var(--sfa-surface);
 }
+.misKsaSales { display: grid; gap: 12px; }
+.misKsaToolbar select { min-width: 140px; }
+.misKsaBars {
+  display: flex; align-items: flex-end; gap: 8px; overflow-x: auto;
+  padding: 8px 2px 4px; min-height: 160px;
+}
+.misKsaBar {
+  flex: 0 0 72px; display: grid; justify-items: center; gap: 4px; text-align: center;
+  font-size: 11px; color: var(--sfa-text);
+}
+.misKsaBarTrack {
+  width: 28px; height: 110px; display: flex; align-items: flex-end;
+  background: color-mix(in srgb, var(--sfa-table-header) 8%, white);
+  border-radius: 6px 6px 2px 2px;
+}
+.misKsaBarFill {
+  width: 100%; background: var(--sfa-table-header); border-radius: 6px 6px 2px 2px;
+}
+.misKsaBar span { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .misDeckStage {
   min-height: min(70vh, 720px);
 }

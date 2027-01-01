@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
-import { loadReturnsAboveSalesReport } from "../../lib/returnsAboveSalesServer.js";
+import { servePreparedManagementReport } from "../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,7 +48,7 @@ export async function GET(request) {
       }, 403);
     }
 
-    const report = await loadReturnsAboveSalesReport(admin);
+    const report = await servePreparedManagementReport(admin, "returnsAboveSales");
     return json({ success: true, ...report });
   } catch (error) {
     const message = String(error?.message || "");

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
-import { loadLocalRepeatOrderReport } from "../../lib/localRepeatOrderServer.js";
+import { servePreparedManagementReport } from "../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,7 +54,7 @@ export async function GET(request) {
 
     const requestUrl = new URL(request.url);
     const includeOk = truthyFlag(requestUrl.searchParams.get("includeOk"));
-    const report = await loadLocalRepeatOrderReport(admin, { includeOk });
+    const report = await servePreparedManagementReport(admin, "localRepeatOrder", { includeOk });
     return json({ success: true, ...report });
   } catch (error) {
     console.error("Local repeat order report failed:", error?.message || error);

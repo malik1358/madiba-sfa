@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { isCronAuthorized } from "../../../../lib/cronAuth.js";
 import { isCollectionOnlyAccess } from "../../../../lib/moduleAccess.js";
 import { syncDiscontinuedItemsFromItemMasterSheet } from "../../../../lib/discontinuedItemsSheetSync.js";
+import { rebuildPreparedManagementReports } from "../../../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -71,6 +72,11 @@ export async function POST(request) {
     }
 
     const result = await syncDiscontinuedItemsFromItemMasterSheet(admin);
+    try {
+      await rebuildPreparedManagementReports(admin, { trigger: "discontinued", timeBudgetMs: 90000 });
+    } catch (preparedError) {
+      console.error("Prepared management reports after discontinued sheet sync failed:", preparedError);
+    }
     return json({
       success: true,
       items: result.master.items,

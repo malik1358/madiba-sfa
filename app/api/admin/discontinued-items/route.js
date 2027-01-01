@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isCollectionOnlyAccess } from "../../../lib/moduleAccess.js";
 import {
@@ -10,6 +11,7 @@ import {
   loadDiscontinuedItemsMaster,
   saveDiscontinuedItemsMaster,
 } from "../../../lib/discontinuedItemsServer.js";
+import { rebuildPreparedManagementReports } from "../../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -118,6 +120,14 @@ export async function POST(request) {
       discontinuedBy: access.profile?.id || access.user?.id || "",
     });
 
+    after(async () => {
+      try {
+        await rebuildPreparedManagementReports(admin, { trigger: "discontinued", timeBudgetMs: 90000 });
+      } catch (preparedError) {
+        console.error("Prepared management reports after discontinue failed:", preparedError);
+      }
+    });
+
     return json({
       success: true,
       items: saved.master.items,
@@ -152,6 +162,13 @@ export async function PUT(request) {
         ? body.master.items
         : [];
     const saved = await saveDiscontinuedItemsMaster(admin, { items });
+    after(async () => {
+      try {
+        await rebuildPreparedManagementReports(admin, { trigger: "discontinued", timeBudgetMs: 90000 });
+      } catch (preparedError) {
+        console.error("Prepared management reports after discontinued save failed:", preparedError);
+      }
+    });
     return json({
       success: true,
       items: saved.master.items,
@@ -192,6 +209,13 @@ export async function DELETE(request) {
     }
 
     const saved = await deleteDiscontinuedItem(admin, itemCode);
+    after(async () => {
+      try {
+        await rebuildPreparedManagementReports(admin, { trigger: "discontinued", timeBudgetMs: 90000 });
+      } catch (preparedError) {
+        console.error("Prepared management reports after discontinue restore failed:", preparedError);
+      }
+    });
     return json({
       success: true,
       items: saved.master.items,

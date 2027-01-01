@@ -25,11 +25,12 @@ import { storeUploadedExcel } from "../../lib/uploadFilesStorage.js";
 import { runOutstandingReconcileCycle } from "../../lib/outstandingReconcileEmailServer.js";
 import { rebuildReceivableDaysDataset } from "../../lib/receivableDaysServer.js";
 import { scheduleKpiUploadSummaryEmail } from "../../lib/kpiUploadSummaryEmailServer.js";
+import { rebuildPreparedManagementReports } from "../../lib/preparedManagementReportsServer.js";
 import { shouldRejectOutstandingUpload } from "../../lib/outstandingDatasetGuard.js";
 import { resolveSalesScopeForUserId } from "../user/sales-scope/route.js";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -381,6 +382,16 @@ export async function POST(request) {
         console.info("Management MIS prepared after outstanding upload.");
       } catch (misError) {
         console.error("Management MIS prepare after outstanding upload failed:", misError);
+      }
+
+      try {
+        if (!supabaseUrl || !serviceKey) return;
+        const prepared = await rebuildPreparedManagementReports(createClient(supabaseUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        }), { trigger: "outstanding", timeBudgetMs: 90000 });
+        console.info("Prepared management reports rebuilt after outstanding upload:", prepared);
+      } catch (preparedError) {
+        console.error("Prepared management reports after outstanding upload failed:", preparedError);
       }
     });
 

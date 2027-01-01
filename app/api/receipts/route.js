@@ -31,9 +31,10 @@ import { enqueueDeferredTeamEmail } from "../../lib/deferredTeamEmail.js";
 import { isWithinTeamEmailWindow } from "../../lib/workdayActivity.js";
 import { warmPerformanceKpiCachesAfterUpload } from "../../lib/performanceKpisServer.js";
 import { scheduleKpiUploadSummaryEmail } from "../../lib/kpiUploadSummaryEmailServer.js";
+import { rebuildPreparedManagementReports } from "../../lib/preparedManagementReportsServer.js";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -384,6 +385,16 @@ export async function POST(request) {
       } catch (misError) {
         console.error("Management MIS prepare after receipt upload failed:", misError);
       }
+
+      try {
+        if (!supabaseUrl || !serviceKey) return;
+        const prepared = await rebuildPreparedManagementReports(createClient(supabaseUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        }), { trigger: "receipts", timeBudgetMs: 90000 });
+        console.info("Prepared management reports rebuilt after receipt upload:", prepared);
+      } catch (preparedError) {
+        console.error("Prepared management reports after receipt upload failed:", preparedError);
+      }
     });
 
     const paymentNote = includePaymentVouchers
@@ -571,6 +582,15 @@ export async function DELETE(request) {
         });
       } catch (broadcastError) {
         console.error("Offline data broadcast after receipt delete failed:", broadcastError);
+      }
+
+      try {
+        if (!supabaseUrl || !serviceKey) return;
+        await rebuildPreparedManagementReports(createClient(supabaseUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        }), { trigger: "receipts", timeBudgetMs: 90000 });
+      } catch (preparedError) {
+        console.error("Prepared management reports after receipt delete failed:", preparedError);
       }
     });
 

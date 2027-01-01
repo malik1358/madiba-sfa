@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isAdminRole } from "../../../lib/moduleAccess.js";
-import { loadItemsSoldAtLossReport } from "../../../lib/itemsSoldAtLossServer.js";
+import { servePreparedManagementReport } from "../../../lib/preparedManagementReportsServer.js";
 import { normalizeItemsSoldAtLossDate } from "../../../lib/itemsSoldAtLoss.js";
 
 export const runtime = "nodejs";
@@ -52,7 +52,10 @@ export async function GET(request) {
     const requestUrl = new URL(request.url);
     const dateFrom = normalizeItemsSoldAtLossDate(requestUrl.searchParams.get("from"));
     const dateTo = normalizeItemsSoldAtLossDate(requestUrl.searchParams.get("to"));
-    const report = await loadItemsSoldAtLossReport(admin, { dateFrom, dateTo });
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      return json({ success: false, error: "From date must not be after To date." }, 400);
+    }
+    const report = await servePreparedManagementReport(admin, "itemsSoldAtLoss", { dateFrom, dateTo });
     return json({ success: true, ...report });
   } catch (error) {
     const message = String(error?.message || "");

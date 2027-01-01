@@ -12,6 +12,7 @@ import { rebuildReceivableDaysDataset } from "../../lib/receivableDaysServer.js"
 import { runOutstandingReconcileCycle } from "../../lib/outstandingReconcileEmailServer.js";
 import { warmPerformanceKpiCachesAfterUpload } from "../../lib/performanceKpisServer.js";
 import { scheduleKpiUploadSummaryEmail } from "../../lib/kpiUploadSummaryEmailServer.js";
+import { rebuildPreparedManagementReports } from "../../lib/preparedManagementReportsServer.js";
 import {
   describePartialDateOverwrites,
   detectPartialDateOverwrites,
@@ -1325,6 +1326,16 @@ export async function POST(request) {
         }), { trigger: "sales-upload" });
       } catch (reconcileError) {
         console.error("Outstanding reconcile after sales upload failed:", reconcileError);
+      }
+
+      try {
+        if (!supabaseUrl || !serviceKey) return;
+        const prepared = await rebuildPreparedManagementReports(createClient(supabaseUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        }), { trigger: "sales", timeBudgetMs: 90000 });
+        console.info("Prepared management reports rebuilt after sales upload:", prepared);
+      } catch (preparedError) {
+        console.error("Prepared management reports after sales upload failed:", preparedError);
       }
     });
 

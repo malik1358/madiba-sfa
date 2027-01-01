@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { canDeleteSettlementTransaction } from "../../lib/moduleAccess.js";
 import { hashOfflineDataContent, publishOfflineDataUpdate } from "../../lib/offlineDataBroadcast.js";
+import { rebuildPreparedManagementReports } from "../../lib/preparedManagementReportsServer.js";
 import { removeReceiptRowsFromDataset } from "../../lib/receiptRegister.js";
 import {
   OUTSTANDING_DATASET_KEY,
@@ -20,7 +21,7 @@ import {
 } from "../../lib/settlementTransactionDelete.js";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -413,6 +414,15 @@ async function deleteSalesVoucher(admin, profile, body) {
     } catch (broadcastError) {
       console.error("Offline data broadcast after settlement delete failed:", broadcastError);
     }
+
+    try {
+      if (!supabaseUrl || !serviceKey) return;
+      await rebuildPreparedManagementReports(createClient(supabaseUrl, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }), { trigger: matched.length ? "sales" : "outstanding", timeBudgetMs: 90000 });
+    } catch (preparedError) {
+      console.error("Prepared management reports after settlement delete failed:", preparedError);
+    }
   });
 
   return NextResponse.json({
@@ -540,6 +550,15 @@ async function deleteReceiptRegisterVoucher(admin, profile, body) {
       });
     } catch (broadcastError) {
       console.error("Offline data broadcast after settlement delete failed:", broadcastError);
+    }
+
+    try {
+      if (!supabaseUrl || !serviceKey) return;
+      await rebuildPreparedManagementReports(createClient(supabaseUrl, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }), { trigger: "receipts", timeBudgetMs: 90000 });
+    } catch (preparedError) {
+      console.error("Prepared management reports after receipt delete failed:", preparedError);
     }
   });
 

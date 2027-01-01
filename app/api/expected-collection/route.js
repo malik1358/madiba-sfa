@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { loadExpectedCollectionReport } from "../../lib/expectedCollectionReportServer.js";
+import { servePreparedManagementReport } from "../../lib/preparedManagementReportsServer.js";
 import { canViewManagementReports } from "../../lib/moduleAccess.js";
 
 export const runtime = "nodejs";
@@ -49,7 +49,7 @@ export async function GET(request) {
     }
 
     const month = new URL(request.url).searchParams.get("month") || "";
-    const report = await loadExpectedCollectionReport(admin, { month });
+    const report = await servePreparedManagementReport(admin, "expectedCollection", { month });
     return json({ success: true, ...report });
   } catch (error) {
     console.error("Expected collection report failed:", error?.message || error);

@@ -10,6 +10,7 @@ import {
 } from "./outstanding.js";
 import { installArabicPdfText, registerArabicPdfFont } from "./pdfArabicText.js";
 import { settlementInvoiceDays } from "./settlementOpenDelta.js";
+import { saveOrShareOrderPdf } from "./orderPdfExport.js";
 import { getKsaDateString } from "./workdayActivity.js";
 import {
   COMPANY_ADDRESS_LINES,
@@ -1279,7 +1280,11 @@ export async function createCustomerLedgerPdfDoc(model) {
 export async function downloadCustomerLedgerPdf(model) {
   const doc = await createCustomerLedgerPdfDoc(model);
   const filename = `${String(model.filename || "balance-confirmation").replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`;
-  doc.save(filename);
+  // Android WebView ignores jsPDF doc.save(); native share/download is the same path as order PDFs.
+  await saveOrShareOrderPdf(doc, filename, {
+    title: "Balance confirmation",
+    dialogTitle: "Save or share ledger PDF",
+  });
   return filename;
 }
 
@@ -1610,6 +1615,9 @@ export async function createOpenInvoicesOnlyPdfDoc(model) {
 export async function downloadOpenInvoicesOnlyPdf(model) {
   const doc = await createOpenInvoicesOnlyPdfDoc(model);
   const filename = `${String(model.filename || "open-invoices").replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`;
-  doc.save(filename);
+  await saveOrShareOrderPdf(doc, filename, {
+    title: "Open invoices",
+    dialogTitle: "Save or share open invoices PDF",
+  });
   return filename;
 }

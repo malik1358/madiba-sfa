@@ -18,6 +18,7 @@ export default function CustomerHeader({
   paymentType = "credit",
   language = "en",
   showOrderLink = true,
+  showSettlementLink = true,
 }) {
   const t = (key) => orderAuditText(language, key);
   const salesmanLabel = String(outstandingSalesman || "").trim()
@@ -98,9 +99,11 @@ export default function CustomerHeader({
               Oldest unpaid invoice: {unpaidOldest}d
             </em>
           ) : null}
-          <Link href={settlementHref} className="auditSummaryCardLink">
-            {t("settlementDetail")}
-          </Link>
+          {showSettlementLink ? (
+            <Link href={settlementHref} className="auditSummaryCardLink">
+              {t("settlementDetail")}
+            </Link>
+          ) : null}
         </div>
         <div className="auditSummaryCard">
           <span>{t("unpaidBills")}</span>

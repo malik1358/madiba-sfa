@@ -164,6 +164,7 @@ function CustomerAuditPageContent() {
 
   const { access } = useModuleAccess();
   const isAdmin = isAdminRole(access?.role);
+  const collectorLedgerOnly = Boolean(access?.collectionOnly);
   const analytics = useAnalytics(transactions, receipts, {}, {
     customer: outstandingInfo.customer,
     customerInvoices: outstandingInfo.customerInvoices,
@@ -690,6 +691,8 @@ function CustomerAuditPageContent() {
           pricingType={pricingType}
           paymentType={paymentType}
           language={language}
+          showOrderLink={!collectorLedgerOnly}
+          showSettlementLink={!collectorLedgerOnly}
         />
 
         {!analytics ? (
@@ -875,6 +878,7 @@ function CustomerAuditPageContent() {
           </>
         ) : null}
 
+        {collectorLedgerOnly ? null : (
         <section className="auditSection">
           <div className="auditTransactionHeader">
             <div>
@@ -956,16 +960,21 @@ function CustomerAuditPageContent() {
             </div>
           ) : null}
         </section>
+        )}
 
         {analytics ? (
           <>
+            {collectorLedgerOnly ? null : (
             <RepeatLastOrderButton
               itemCount={repeatLastOrder.itemCount}
               language={language}
               onRepeat={() => setOrderQuantities(repeatLastOrder.quantities)}
             />
+            )}
         <MonthlyPerformance analytics={analytics} language={language} />
 
+            {collectorLedgerOnly ? null : (
+            <>
             <CategoryPerformance
               analytics={analytics}
               itemCatalog={itemMaster}
@@ -1096,6 +1105,9 @@ function CustomerAuditPageContent() {
                   {deletingDraft ? (language === "ar" ? "جارٍ الحذف..." : "Deleting...") : (language === "ar" ? "حذف المسودة" : "Delete Draft")}
                 </button>
               </div>
+            )}
+
+            </>
             )}
 
             <TransactionHistory

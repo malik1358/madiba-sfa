@@ -379,7 +379,8 @@ export function buildModuleAccess(context = {}) {
       dashboard: true,
       management: isAdmin || isManager || isInvoiceMaker || isCollector,
       myDay: isFieldSales && !isCollector,
-      customerAudit: isFieldSales && !isCollector,
+      // Collectors open Customer Audit for the customer ledger and Export Ledger PDF.
+      customerAudit: isCollector || (isFieldSales && !isCollector),
       paymentSettlement: isFieldSales && !isCollector,
       outstandingCompare: isFieldSales && !isCollector,
       newOrder: isFieldSales && !isCollector,
@@ -585,10 +586,14 @@ function applyRoleModuleMatrixOverrides(access, context = {}) {
     access.modules.businessDashboard = true;
   }
 
-  // Collectors always keep Collector Visit Plan (Role Access cannot hide tonight's list).
+  // Collectors always keep Collector Visit Plan (Role Access cannot hide tonight's list)
+  // and Customer Audit, so they can open a customer ledger and export it.
   if (roleKey === "collector" || isCollectionOnlyAccess(context)) {
     if (Object.prototype.hasOwnProperty.call(access.modules, "collectorVisitPlan")) {
       access.modules.collectorVisitPlan = true;
+    }
+    if (Object.prototype.hasOwnProperty.call(access.modules, "customerAudit")) {
+      access.modules.customerAudit = true;
     }
   }
 
@@ -759,7 +764,7 @@ export const PINNED_MODULE_KEYS = {
   "report-user": ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
   manager: ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
   salesman: ["myDay", "customerAudit", "newOrder", "paymentCollections", "monthlyAttendance"],
-  collector: ["collectorVisitPlan", "paymentCollections", "collectionReport", "receiptsNotInTally", "dailyVisitReport", "userActivity", "monthlyAttendance"],
+  collector: ["collectorVisitPlan", "paymentCollections", "customerAudit", "collectionReport", "receiptsNotInTally", "dailyVisitReport", "monthlyAttendance"],
   "invoice-maker": ["customerAudit", "pendingOrders", "upload", "paymentCollections"],
   "product-promoter": ["myDay", "customerAudit", "newOrder", "gpsMap", "promoterCoverage"],
 };

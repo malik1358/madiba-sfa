@@ -39,7 +39,9 @@ test("collector-only users only see collection modules", () => {
 
   assert.equal(access.canAccess("paymentCollections"), true);
   assert.equal(access.canAccess("collectionReport"), true);
+  assert.equal(access.canAccess("customerAudit"), true);
   assert.equal(access.canAccess("myDay"), false);
+  assert.equal(access.canAccess("newOrder"), false);
   assert.equal(access.canAccess("mySalesInvoices"), false);
   assert.equal(access.canAccess("salesmanHierarchy"), false);
   assert.equal(access.canAccess("upload"), false);
@@ -555,6 +557,28 @@ test("collector visit plan stays on for collectors even when Role Access turns i
     roleModuleMatrix: matrix,
   });
   assert.equal(access.canAccess("collectorVisitPlan"), true);
+});
+
+test("collectors can open Customer Audit and Role Access cannot hide it", () => {
+  const collector = buildModuleAccess({
+    role: "collector",
+    salesmanCode: "SM001",
+    collectionOnlyMetadata: true,
+  });
+  assert.equal(collector.canAccess("customerAudit"), true);
+  assert.equal(collector.canAccessPath("/management/customer-audit"), true);
+  assert.equal(pinnedModuleKeysForAccess(collector).includes("customerAudit"), true);
+
+  const matrix = buildDefaultRoleModuleMatrix();
+  assert.equal(matrix.collector.customerAudit, true);
+  matrix.collector.customerAudit = false;
+  const forced = buildModuleAccess({
+    role: "collector",
+    salesmanCode: "SM001",
+    collectionOnlyMetadata: true,
+    roleModuleMatrix: matrix,
+  });
+  assert.equal(forced.canAccess("customerAudit"), true);
 });
 
 test("Sohail (collector boss SM005) sees the same Collections screens as the collector", () => {

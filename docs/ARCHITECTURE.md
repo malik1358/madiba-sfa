@@ -101,7 +101,7 @@ Source of truth: `app/lib/moduleAccess.js` (covered by `tests/moduleAccess.test.
 
 - `normalizeAccessRole` lowercases and turns `_` into `-` (`invoice_maker` → `invoice-maker`).
 - `isCollectionOnlyAccess`: role `collector`, or `collection_only` metadata, or salesman code matching `/^CL\d+$/i`.
-- `isFieldSales` for module flags: salesman, manager, admin, invoice-maker, or product-promoter (collectors are then excluded from field modules).
+- `isFieldSales` for module flags: salesman, manager, admin, invoice-maker, or product-promoter (collectors are then excluded from field modules except Customer Audit).
 - GPS helpers: `shouldRequireTransactionGps` (false for invoice makers), `shouldRequireGpsAccessGate` (false for admin/manager), `shouldEnableBackgroundGps` (false for admin and invoice makers). Visit-report save uses `captureOptionalGpsLocation` and still saves and shares when that read fails.
 - Invoice management: `canManageOrderInvoice` for invoice-maker, admin, manager.
 - Management report viewing: invoice makers can view the Reports group and collection reports, including cross-user data where the report API grants that scope. Report email sending and setup/configuration remain separately gated.
@@ -117,7 +117,8 @@ Module access summary from `buildModuleAccess` (Y = true for that role group; co
 | --- | --- | --- | --- | --- | --- | --- |
 | dashboard | Y | Y | Y | Y | Y | Y |
 | management | Y | Y | | Y | Y | |
-| myDay, customerAudit, newOrder, visitWithoutOrder, pendingOrders, newCustomer, myPerformance, mySalesInvoices, paymentSettlement, outstandingCompare | Y | Y | Y | | Y | Y |
+| customerAudit | Y | Y | Y | Y | Y | Y |
+| myDay, newOrder, visitWithoutOrder, pendingOrders, newCustomer, myPerformance, mySalesInvoices, paymentSettlement, outstandingCompare | Y | Y | Y | | Y | Y |
 | paymentCollections | Y | Y | Y | Y | Y | |
 | collectorVisitPlan | Y | Y | Y† | Y | Y | |
 | collectionReport, receiptsNotInTally, userActivity, workingHours | Y | Y | Y† | Y | Y | |
@@ -135,7 +136,7 @@ Module access summary from `buildModuleAccess` (Y = true for that role group; co
 | stockTake | Y / flag | flag | flag | flag | flag | flag |
 
 \*Visit plan for non-admin field roles requires the env flag above. “flag” means `stock_take_access` on the profile.
-†Only the collector’s boss (Sohail/Sohal via `COLLECTOR_BOSS_*` code, user id, email, or name tokens), not every salesman. Role Access cannot hide these from that boss or hide `collectorVisitPlan` from collectors.
+†Only the collector’s boss (Sohail/Sohal via `COLLECTOR_BOSS_*` code, user id, email, or name tokens), not every salesman. Role Access cannot hide these from that boss or hide `collectorVisitPlan` or `customerAudit` from collectors.
 
 Pinned home shortcuts: `PINNED_MODULE_KEYS` in the same file.
 
@@ -380,7 +381,7 @@ These are large or shared. Read them fully enough to see callers before editing:
 - `app/lib/outstanding.js`
 - `app/lib/workdayActivity.js`
 - `app/lib/moduleAccess.js`
-- `app/management/customer-audit/page.js` — includes `CustomerLedgerExport` / `customerLedgerPdf.js` (Arabic-then-English Noor Shukran balance-confirmation PDF via `pdfArabicText.js`; letterhead includes street, Jeddah national address, and VAT like the Tally statement; per-year tables + month gaps + Machine Open aging tied to closing; leftover non-voiding CNs kept on the ledger; reversed invoices excluded; Asrar/Zia/Malik/admin Export Ledger PDF also triggers `downloadOpenInvoicesOnlyPdf` via `openInvoicesAutoPdfUsers.js`; `ledgerPdfBalanceGate.js` blocks that PDF when Tally vs SFA receivable differs by more than SAR 10)
+- `app/management/customer-audit/page.js` — includes `CustomerLedgerExport` / `customerLedgerPdf.js` (Arabic-then-English Noor Shukran balance-confirmation PDF via `pdfArabicText.js`; letterhead includes street, Jeddah national address, and VAT like the Tally statement; per-year tables + month gaps + Machine Open aging tied to closing; leftover non-voiding CNs kept on the ledger; reversed invoices excluded; Asrar/Zia/Malik/admin Export Ledger PDF also triggers `downloadOpenInvoicesOnlyPdf` via `openInvoicesAutoPdfUsers.js`; `ledgerPdfBalanceGate.js` blocks that PDF when Tally vs SFA receivable differs by more than SAR 10). Collectors can open Customer Audit for the ledger and **Export Ledger PDF**; order entry stays hidden. Ledger PDFs save through `saveOrShareOrderPdf` so the Android app can share or download the file.
 - Customer quotation PDFs (`orderQuotationPdf.js`, from Pending Orders **Make Quotation**) reuse the same official company letterhead constants in `companyLetterhead.js` and print English + Arabic labels. Sales-order PDFs stay on the internal MADIBA SFA header.
 - `app/management/pending-orders/page.js`
 - Training videos: `app/lib/trainingVideos.js` maps each video to module keys. Files are `public/training/<id>-<ar|en>.mp4` plus a `.jpg` poster, 720x1280 H.264. Bump `version` when replacing a file, because `/training/*` is cached for 30 days (`next.config.mjs`). `TrainingVideoPlayer` is shared by the Training page and `PageTrainingButton`.

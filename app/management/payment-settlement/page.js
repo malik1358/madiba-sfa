@@ -356,7 +356,8 @@ export default function PaymentSettlementPage() {
   const autoLoadedRef = useRef("");
   const searchRequestRef = useRef(0);
 
-  const canAccess = access.canAccess("paymentSettlement") || access.canAccess("customerAudit");
+  const canAccess = access.canAccess("paymentSettlement")
+    || (access.canAccess("customerAudit") && !access.collectionOnly);
 
   const unpaidSummary = useMemo(() => {
     if (!ledger?.totals) return null;

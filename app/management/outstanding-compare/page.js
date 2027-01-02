@@ -252,7 +252,7 @@ export default function OutstandingComparePage() {
 
   const canAccess = access.canAccess("outstandingCompare")
     || access.canAccess("paymentSettlement")
-    || access.canAccess("customerAudit");
+    || (access.canAccess("customerAudit") && !access.collectionOnly);
 
   const customerRows = useMemo(() => {
     const needle = String(customerSearch || "").trim().toLowerCase();

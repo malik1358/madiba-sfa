@@ -279,6 +279,12 @@ test("catalogue customer search reuses scoped code/name suggestions and explicit
   assert.doesNotMatch(component, /customers\.map/);
 });
 
+test("retired New Order links redirect to Product Catalogue and keep the query", () => {
+  const page = fs.readFileSync(new URL("../app/management/new-order/page.js", import.meta.url), "utf8");
+  assert.match(page, /retiredNewOrderPath/);
+  assert.match(page, /router\.replace\(`\/management\/product-catalogue\$\{search\}`\)/);
+});
+
 test("catalogue navigation follows field order access and keeps collector exclusions", () => {
   for (const role of ["admin", "manager", "salesman", "invoice_maker", "product-promoter"]) {
     const access = buildModuleAccess({ role });

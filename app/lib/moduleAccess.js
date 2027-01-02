@@ -88,7 +88,6 @@ export const NAV_GROUPS = [
     modules: [
       "myDay",
       "customerAudit",
-      "newOrder",
       "productCatalogue",
       "visitWithoutOrder",
       "pendingOrders",
@@ -383,7 +382,7 @@ export function buildModuleAccess(context = {}) {
       customerAudit: isCollector || (isFieldSales && !isCollector),
       paymentSettlement: isFieldSales && !isCollector,
       outstandingCompare: isFieldSales && !isCollector,
-      newOrder: isFieldSales && !isCollector,
+      newOrder: false,
       productCatalogue: isFieldSales && !isCollector,
       visitWithoutOrder: isFieldSales && !isCollector,
       pendingOrders: isFieldSales && !isCollector,
@@ -456,6 +455,13 @@ export function buildModuleAccess(context = {}) {
 
   applyRoleModuleMatrixOverrides(access, context);
 
+  // New Order is retired. A saved Role Access tick must not reopen it.
+  // Anyone who still had New Order keeps Product Catalogue so they can order.
+  if (access.modules.newOrder) {
+    access.modules.productCatalogue = true;
+  }
+  access.modules.newOrder = false;
+
   access.hasManagementPanel = Boolean(access.modules.management);
   access.canAccess = (moduleKey) => Boolean(access.modules[moduleKey]);
   access.canAccessPath = (href) => {
@@ -465,6 +471,10 @@ export function buildModuleAccess(context = {}) {
       && (access.canAccess("myCollections") || access.canAccess("paymentCollections"))
     ) {
       return true;
+    }
+    // Old New Order links redirect to Product Catalogue.
+    if (normalizedHref === MODULES.newOrder.href) {
+      return access.canAccess("productCatalogue");
     }
     const match = Object.entries(MODULES).find(([, module]) => module.href === normalizedHref);
     return match ? access.canAccess(match[0]) : true;
@@ -763,10 +773,10 @@ export const PINNED_MODULE_KEYS = {
   admin: ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
   "report-user": ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
   manager: ["customerAudit", "paymentCollections", "upload", "dailyVisitReport"],
-  salesman: ["myDay", "customerAudit", "newOrder", "paymentCollections", "monthlyAttendance"],
+  salesman: ["myDay", "customerAudit", "productCatalogue", "paymentCollections", "monthlyAttendance"],
   collector: ["collectorVisitPlan", "paymentCollections", "customerAudit", "collectionReport", "receiptsNotInTally", "dailyVisitReport", "monthlyAttendance"],
   "invoice-maker": ["customerAudit", "pendingOrders", "upload", "paymentCollections"],
-  "product-promoter": ["myDay", "customerAudit", "newOrder", "gpsMap", "promoterCoverage"],
+  "product-promoter": ["myDay", "customerAudit", "productCatalogue", "gpsMap", "promoterCoverage"],
 };
 
 export function pinnedModuleKeysForAccess(access) {

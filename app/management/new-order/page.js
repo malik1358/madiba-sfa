@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import ExpandableSearch from "../../components/ExpandableSearch";
@@ -677,7 +677,11 @@ function parsePricePayload(payload) {
 }
 
 export default function NewOrderPage() {
-  const catalogueMode = usePathname() === "/management/product-catalogue";
+  const pathname = usePathname();
+  const router = useRouter();
+  const retiredNewOrderPath = pathname === "/management/new-order";
+  // Standalone New Order is retired. The shared workspace always runs as Product Catalogue.
+  const catalogueMode = true;
   const { language, dir, setLanguage } = useAppLanguage();
   const t = translate(language, TEXT);
   const [loading, setLoading] = useState(true);
@@ -2086,6 +2090,22 @@ export default function NewOrderPage() {
   useEffect(() => {
     fetchCustomerDocuments(selectedCustomer);
   }, [fetchCustomerDocuments, selectedCustomer]);
+
+  useEffect(() => {
+    if (!retiredNewOrderPath) return;
+    const search = typeof window === "undefined" ? "" : window.location.search;
+    router.replace(`/management/product-catalogue${search}`);
+  }, [retiredNewOrderPath, router]);
+
+  if (retiredNewOrderPath) {
+    return (
+      <main className="modulePage" dir={dir}>
+        <div className="moduleShell">
+          <div className="moduleLoading">{language === "ar" ? "جاري فتح كتالوج المنتجات..." : "Opening Product Catalogue..."}</div>
+        </div>
+      </main>
+    );
+  }
 
   const supabaseClient = getSupabaseClient();
   if (!supabaseClient) {

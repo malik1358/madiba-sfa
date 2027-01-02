@@ -21,7 +21,7 @@ export const TRAINING_VIDEOS = [
   {
     id: "new-order",
     version: 1,
-    moduleKeys: ["newOrder"],
+    moduleKeys: ["productCatalogue"],
     title: { en: "Make a new order", ar: "إنشاء طلب جديد" },
     description: {
       en: "Choose the customer, add items, save a draft or submit, and share the PDF on WhatsApp.",
@@ -120,7 +120,7 @@ export const TRAINING_VIDEOS = [
   {
     id: "blocked-customer-quotation",
     version: 1,
-    moduleKeys: ["newOrder", "productCatalogue", "customerAudit"],
+    moduleKeys: ["productCatalogue", "customerAudit"],
     title: { en: "Save a quotation for a blocked customer", ar: "حفظ عرض سعر لعميل محظور" },
     description: {
       en: "When a blocked customer has zero outstanding, save a quotation and share it on WhatsApp.",

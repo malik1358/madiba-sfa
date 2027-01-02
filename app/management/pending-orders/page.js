@@ -2499,13 +2499,13 @@ export default function PendingOrdersPage() {
                                   </button>
                                   {!isInvoiceMaker && (
                                     <Link
-                                      href={`/management/new-order?order_id=${encodeURIComponent(order.id)}&customer_code=${encodeURIComponent(order.customer_code || "")}&customer_name=${encodeURIComponent(order.customer_name || "")}&salesman_code=${encodeURIComponent(order.salesman_code || "")}`}
+                                      href={`/management/product-catalogue?order_id=${encodeURIComponent(order.id)}&customer_code=${encodeURIComponent(order.customer_code || "")}&customer_name=${encodeURIComponent(order.customer_name || "")}&salesman_code=${encodeURIComponent(order.salesman_code || "")}`}
                                       className="moduleInlineButton"
                                     >
                                       Edit Order
                                     </Link>
                                   )}
-                                  {!isInvoiceMaker && <Link href="/management/new-order" className="moduleInlineButton">Open Order Workflow</Link>}
+                                  {!isInvoiceMaker && <Link href="/management/product-catalogue" className="moduleInlineButton">Open Order Workflow</Link>}
                                   {!isInvoiceMaker && <Link href="/management/customer-audit" className="moduleInlineButton">Go to Customer Details</Link>}
                                 </div>
 

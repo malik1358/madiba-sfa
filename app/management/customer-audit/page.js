@@ -17,6 +17,9 @@ import Link from "next/link";
 import AppLanguageSwitch from "../../components/AppLanguageSwitch";
 import MorningAttendanceGate from "../../components/MorningAttendanceGate";
 import ExportableTable from "../../components/ExportableTable";
+import RepeatLastOrderButton from "../../components/RepeatLastOrderButton";
+import { buildRepeatLastOrderQuantities } from "../../lib/repeatLastOrder";
+import { maxOrderQtyForEodStock } from "../../lib/eodStock.js";
 import SupabaseUnavailable from "../../components/SupabaseUnavailable";
 import { translate, useAppLanguage } from "../../lib/appLanguage";
 import { getSupabaseClient } from "../../lib/supabase";
@@ -307,6 +310,15 @@ function CustomerAuditPageContent() {
   const schemeApplications = useMemo(
     () => evaluateOrderSchemes(orderQuantities || {}, schemes),
     [orderQuantities, schemes],
+  );
+  const repeatLastOrder = useMemo(
+    () => buildRepeatLastOrderQuantities(transactions, {
+      masterUnits: eodStock?.masterUnits,
+      allowedCodes: orderCatalog.map((item) => item.item_code),
+      priceList: regionPriceList,
+      maxQtyFor: enforceEodStockCap ? (code) => maxOrderQtyForEodStock(eodStock, code) : null,
+    }),
+    [eodStock, enforceEodStockCap, orderCatalog, regionPriceList, transactions],
   );
 
   const displayPriceList = useMemo(
@@ -947,6 +959,11 @@ function CustomerAuditPageContent() {
 
         {analytics ? (
           <>
+            <RepeatLastOrderButton
+              itemCount={repeatLastOrder.itemCount}
+              language={language}
+              onRepeat={() => setOrderQuantities(repeatLastOrder.quantities)}
+            />
         <MonthlyPerformance analytics={analytics} language={language} />
 
             <CategoryPerformance

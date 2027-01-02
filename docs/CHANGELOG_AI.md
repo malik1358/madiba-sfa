@@ -5,6 +5,7 @@ Decisions and hazards recorded from the repository (code, SQL, and git history t
 **Living doc for Cursor and Copilot.** Both tools develop this app. At the start of a task, read this file with the other `docs/` files. When a later change alters a rule in `docs/BUSINESS_RULES.md`, architecture in `docs/ARCHITECTURE.md`, schema in `docs/DATABASE.md`, or deploy in `docs/DEPLOYMENT.md`, add a short dated note at the top of the “Recent agent notes” section below and update the matching doc in the same change.
 
 ## Recent agent notes
+- **2027-01-02** — New Order, Customer Audit, and Product Catalogue now have **Repeat last order**, which copies the last sales invoice into the cart. No migration. See `docs/BUSINESS_RULES.md`.
 - **2027-01-01** — Payment Collections Funds Received now fills the open balance, defaults Cash, and hides next visit and remark when full overdue is received. Partial payments still need a 7-day next visit and one remark. No migration. See `docs/BUSINESS_RULES.md`.
 - **2027-01-01** — New Order and Customer Audit now show Arabic labels for search, submit, outstanding, and history when the user picks Arabic. No migration. See `docs/BUSINESS_RULES.md`.
 - **2027-01-01** — Field customer search on My Day, New Order, Payment Collections, and Customer Audit now matches phone, city, and area. Typed results put nearby customers first, then the most recent. No migration. See `docs/BUSINESS_RULES.md`.

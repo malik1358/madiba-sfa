@@ -66,6 +66,7 @@ export const ORDER_AUDIT_COPY = {
   metric: { en: "Metric", ar: "المؤشر" },
   sales: { en: "Sales", ar: "المبيعات" },
   skusSold: { en: "SKUs Sold", ar: "الأصناف المباعة" },
+  repeatLastOrder: { en: "Repeat last order", ar: "إعادة آخر طلب" },
   quickOrder: { en: "Quick Order", ar: "طلب سريع" },
   quickOrderHint: { en: "Suggested items based on this customer's purchase history.", ar: "أصناف مقترحة حسب سجل شراء هذا العميل." },
   suggestions: { en: "suggestions", ar: "اقتراحات" },

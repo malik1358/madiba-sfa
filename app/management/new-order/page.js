@@ -36,6 +36,7 @@ import {
 import { normalizeCategoryName } from "../../lib/categoryIdentity.js";
 import { isBuildingMaterialItem, loadPricePayload, pickCatalogCategory } from "../../lib/pricePayload";
 import { isTemporarilyDisabledOrderItem } from "../../lib/temporarilyDisabledOrderItems";
+import { buildRepeatLastOrderQuantities } from "../../lib/repeatLastOrder";
 import {
   buildEffectivePriceList,
   formatDiscountDetail,
@@ -82,6 +83,7 @@ import { useAppPopup } from "../../components/AppPopupProvider";
 import { useNearestCustomerSuggestions } from "../../hooks/useNearestCustomerSuggestions";
 import NearestCustomerSuggestions from "../../components/NearestCustomerSuggestions";
 import VisitSnapshotCard from "../../components/VisitSnapshotCard";
+import RepeatLastOrderButton from "../../components/RepeatLastOrderButton";
 import { buildOrderPdfFileName, saveOrShareOrderPdf } from "../../lib/orderPdfExport";
 import {
   collectPreviouslySuppliedItemCodes,
@@ -118,6 +120,7 @@ import {
   countryEodStockQty,
   formatEodStockAvailableLabel,
   isEodStockQtyOverAvailable,
+  maxOrderQtyForEodStock,
 } from "../../lib/eodStock.js";
 import { canonicalizeCatalogItemRow } from "../../lib/itemName.js";
 import {
@@ -1133,6 +1136,7 @@ export default function NewOrderPage() {
     orderItems,
     orderSummary,
     orderQuantities,
+    setOrderQuantities,
     savingOrder,
     savingQuotation,
     submittingOrder,
@@ -1178,6 +1182,15 @@ export default function NewOrderPage() {
   const schemeApplications = useMemo(
     () => evaluateOrderSchemes(orderQuantities || {}, schemes),
     [orderQuantities, schemes],
+  );
+  const repeatLastOrder = useMemo(
+    () => buildRepeatLastOrderQuantities(transactions, {
+      masterUnits: eodStock?.masterUnits,
+      allowedCodes: suggestionItems.map((item) => item.item_code),
+      priceList: regionPriceList,
+      maxQtyFor: enforceEodStockCap ? (code) => maxOrderQtyForEodStock(eodStock, code) : null,
+    }),
+    [eodStock, enforceEodStockCap, regionPriceList, suggestionItems, transactions],
   );
 
   const displayPriceList = useMemo(
@@ -2418,6 +2431,12 @@ export default function NewOrderPage() {
               schemeLabel={formatSchemeValue(schemes, language)}
               language={language}
               loading={outstandingLoading || loadingCustomerHistory}
+            />
+            <RepeatLastOrderButton
+              itemCount={repeatLastOrder.itemCount}
+              language={language}
+              disabled={loadingCustomerHistory}
+              onRepeat={() => setOrderQuantities(repeatLastOrder.quantities)}
             />
             {loadingCustomerHistory && (
               <section className="moduleSection">

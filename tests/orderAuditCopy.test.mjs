@@ -9,6 +9,7 @@ test("order and audit copy switches search, submit, and history labels to Arabic
   assert.equal(orderAuditText("ar", "saveDraft"), "حفظ المسودة");
   assert.equal(orderAuditText("ar", "transactionHistory"), "سجل الحركات");
   assert.equal(orderAuditText("ar", "visitHistory"), "سجل الزيارات");
+  assert.equal(orderAuditText("ar", "repeatLastOrder"), "إعادة آخر طلب");
 });
 
 test("New Order and Customer Audit use the shared bilingual copy", () => {

@@ -72,6 +72,7 @@ export const LUNCH_IN_SUGGESTION_STORAGE_KEY = "madiba_lunch_in_suggestion_dismi
 
 export const LUNCH_IN_SUGGESTION_PATHS = [
   "/management/new-order",
+  "/management/product-catalogue",
   "/management/new-customer",
   "/management/payment-collections",
   "/management/my-collections",

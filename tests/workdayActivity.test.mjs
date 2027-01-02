@@ -129,6 +129,7 @@ test("suggests lunch in on transaction pages while lunch is still open", () => {
   const now = Date.parse("2026-09-08T10:48:00.000Z");
 
   assert.equal(isLunchInSuggestionPath("/management/new-order"), true);
+  assert.equal(isLunchInSuggestionPath("/management/product-catalogue"), true);
   assert.equal(isLunchInSuggestionPath("/management/daily-visit-report"), false);
   assert.equal(shouldSuggestLunchIn({
     userLogs: logs,

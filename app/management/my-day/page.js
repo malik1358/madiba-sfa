@@ -2722,7 +2722,7 @@ export default function MyDayPage({ mode = "default" } = {}) {
                             {row.is_prospect ? (
                               <>
                                 <Link
-                                  href={`/management/new-order?customer_code=${encodeURIComponent(row.customer_code)}&customer_name=${encodeURIComponent(row.customer_name)}&salesman_code=${encodeURIComponent(row.salesman_code)}&source=prospect`}
+                                  href={`/management/product-catalogue?customer_code=${encodeURIComponent(row.customer_code)}&customer_name=${encodeURIComponent(row.customer_name)}&salesman_code=${encodeURIComponent(row.salesman_code)}&source=prospect`}
                                   className="moduleInlineButton moduleActionButton"
                                 >
                                   {t("createOrder")}

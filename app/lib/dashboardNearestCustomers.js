@@ -29,11 +29,11 @@ export function buildNearestCustomerActionLinks(customer, access, labels = {}) {
     });
   }
 
-  if (canAccessModule(access, "newOrder")) {
+  if (canAccessModule(access, "productCatalogue") || canAccessModule(access, "newOrder")) {
     actions.push({
       key: "order",
       label: labels.order || "New order",
-      href: `/management/new-order?${query}`,
+      href: `/management/product-catalogue?${query}`,
     });
   }
 
@@ -75,7 +75,7 @@ export function buildNearestCustomerNavigateHandlers(router, access = {}) {
     order: (customer) => {
       const query = customerQuery(customer);
       if (!query) return;
-      router.push(`/management/new-order?${query}`);
+      router.push(`/management/product-catalogue?${query}`);
     },
     collection: (customer) => {
       const code = String(customer?.customer_code || "").trim();

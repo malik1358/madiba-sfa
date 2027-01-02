@@ -49,7 +49,6 @@ export default function Home() {
   const dashboardModules = listAccessibleModules(moduleAccess, [
     "myDay",
     "customerAudit",
-    "newOrder",
     "visitWithoutOrder",
     "productCatalogue",
     "pendingOrders",
@@ -97,7 +96,7 @@ export default function Home() {
       customerAudit: ar ? "بحث وسجل العملاء" : "Search & customer history",
       newOrder: ar ? "إنشاء طلب للعميل" : "Create customer order",
       visitWithoutOrder: ar ? "تسجيل زيارة بدون إنشاء طلب" : "Record a visit without an order",
-      productCatalogue: ar ? "صور المنتجات والأسعار" : "Product photos and prices",
+      productCatalogue: ar ? "صور المنتجات والأسعار وإنشاء طلب" : "Product photos, prices, and customer orders",
       pendingOrders: ar ? "عرض الطلبات غير المكتملة" : "View unfinished draft orders",
       newCustomer: ar ? "تسجيل عميل محتمل" : "Register a new prospect",
       myPerformance: ar ? "الأهداف والنتائج" : "KRA & KPI progress",

@@ -58,7 +58,9 @@ test("salesmen see field modules and payment collections", () => {
   const access = buildModuleAccess({ role: "salesman", salesmanCode: "PARVEZ" });
 
   assert.equal(access.canAccess("myDay"), true);
-  assert.equal(access.canAccess("newOrder"), true);
+  assert.equal(access.canAccess("newOrder"), false);
+  assert.equal(access.canAccess("productCatalogue"), true);
+  assert.equal(access.canAccessPath("/management/new-order"), true);
   assert.equal(access.canAccess("visitWithoutOrder"), true);
   assert.equal(access.canAccess("itemPriceHistory"), true);
   assert.equal(access.canAccess("myCollections"), false);
@@ -71,6 +73,21 @@ test("salesmen see field modules and payment collections", () => {
   assert.equal(access.canAccess("promoterCoverage"), true);
   assert.equal(access.canAccess("salesmanHierarchy"), false);
   assert.equal(access.canAccess("upload"), false);
+});
+
+test("saved Role Access cannot reopen the retired New Order screen", () => {
+  const access = buildModuleAccess({
+    role: "salesman",
+    salesmanCode: "PARVEZ",
+    roleModuleMatrix: {
+      salesman: { newOrder: true, productCatalogue: false },
+    },
+  });
+
+  assert.equal(access.canAccess("newOrder"), false);
+  assert.equal(access.canAccess("productCatalogue"), true);
+  assert.equal(access.canAccessPath("/management/new-order"), true);
+  assert.equal(access.canAccessPath("/management/product-catalogue"), true);
 });
 
 test("potential sales targets is available to salesmen and report viewers, not collectors", () => {
@@ -636,7 +653,7 @@ test("salesman shortcut buttons include payment collections", () => {
   assert.deepEqual(pinnedModuleKeysForAccess(access), [
     "myDay",
     "customerAudit",
-    "newOrder",
+    "productCatalogue",
     "paymentCollections",
     "monthlyAttendance",
   ]);

@@ -15,7 +15,7 @@ const customer = {
 const fullAccess = {
   modules: {
     visitWithoutOrder: true,
-    newOrder: true,
+    productCatalogue: true,
     paymentCollections: true,
   },
 };
@@ -25,13 +25,13 @@ test("salesman sees visit, new order, and payment-collections links", () => {
 
   assert.deepEqual(actions.map((action) => action.key), ["visit", "order", "collection"]);
   assert.equal(actions[0].href, "/management/visit-without-order?customer_code=C100&customer_name=Al+Madina&salesman_code=S12");
-  assert.equal(actions[1].href, "/management/new-order?customer_code=C100&customer_name=Al+Madina&salesman_code=S12");
+  assert.equal(actions[1].href, "/management/product-catalogue?customer_code=C100&customer_name=Al+Madina&salesman_code=S12");
   assert.equal(actions[2].href, "/management/payment-collections?customer=C100");
 });
 
 test("manager sees payment-collections instead of my-collections", () => {
   const actions = buildNearestCustomerActionLinks(customer, {
-    canAccess: (key) => ["visitWithoutOrder", "newOrder", "paymentCollections"].includes(key),
+    canAccess: (key) => ["visitWithoutOrder", "productCatalogue", "paymentCollections"].includes(key),
   });
 
   assert.equal(actions.at(-1).href, "/management/payment-collections?customer=C100");
@@ -47,14 +47,14 @@ test("legacy myCollections access still links to my-collections", () => {
 
 test("skips modules the user cannot access", () => {
   const actions = buildNearestCustomerActionLinks(customer, {
-    modules: { newOrder: true },
+    modules: { productCatalogue: true },
   });
 
   assert.deepEqual(actions.map((action) => action.key), ["order"]);
 });
 
 test("returns no actions without a customer code", () => {
-  assert.deepEqual(buildNearestCustomerActionLinks({ customer_name: "Al Madina" }, { modules: { newOrder: true } }), []);
+  assert.deepEqual(buildNearestCustomerActionLinks({ customer_name: "Al Madina" }, { modules: { productCatalogue: true } }), []);
 });
 
 test("replaces visit link with onClick when a visit handler is provided", () => {
@@ -65,7 +65,7 @@ test("replaces visit link with onClick when a visit handler is provided", () => 
 
   assert.equal(actions[0].href, undefined);
   assert.equal(typeof actions[0].onClick, "function");
-  assert.equal(actions[1].href, "/management/new-order?customer_code=C100&customer_name=Al+Madina&salesman_code=S12");
+  assert.equal(actions[1].href, "/management/product-catalogue?customer_code=C100&customer_name=Al+Madina&salesman_code=S12");
   assert.equal(actions[2].href, "/management/payment-collections?customer=C100");
 
   actions[0].onClick();
@@ -87,7 +87,7 @@ test("navigate handlers push visit-without-order with the customer query", () =>
 
   assert.deepEqual(pushed, [
     "/management/visit-without-order?customer_code=C100&customer_name=Al+Madina&salesman_code=S12",
-    "/management/new-order?customer_code=C100&customer_name=Al+Madina&salesman_code=S12",
+    "/management/product-catalogue?customer_code=C100&customer_name=Al+Madina&salesman_code=S12",
     "/management/payment-collections?customer=C100",
   ]);
 });
